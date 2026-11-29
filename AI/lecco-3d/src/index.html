@@ -49,6 +49,11 @@
     background: rgba(20,20,20,.62); padding: 1px 6px; border-radius: 4px; text-shadow: 0 1px 1px #000; }
   .lbl span { font-weight: 400; color: rgba(255,255,255,.75); }
   .lbl.dim { font-weight: 400; background: rgba(20,20,20,.45); }
+  .lbl.route { font-size: 12.5px; padding: 2px 8px; z-index: 2; }
+  .lbl.route.start { background: rgba(28,150,70,.92); }
+  .lbl.route.end { background: rgba(205,32,28,.95); box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0,0,0,.5); font-size: 13px; margin-top: -14px; }
+  .lbl.route.end::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 14px; background: #fff; transform: translateX(-1px); }
+  .lbl.route span { color: rgba(255,255,255,.85); }
   #trails .it.hub { padding-left: 6px; align-items: start; }
   #trails .it.hub .n b { font-weight: 600; } #trails .it.hub .dim { color: var(--dim); }
   body.nohud #labels { display: none; }

@@ -182,13 +182,16 @@ export async function loadOsm() {
     places.find((p) => p.id === it.place).its.push(it);
   }
   for (const p of places) p.its.sort((a, b) => (a.ref || 'zzz').localeCompare(b.ref || 'zzz', 'it', { numeric: true }) || a.length - b.length);
-  // pins: x, y, z, selection bit | r, g, b, kind (0 trailhead, 1 junction / destination)
+  // pins: x, y, z, selection bit | r, g, b, kind (0 trailhead, 1 junction / destination, 2 route start, 3 route end)
   const pinList = [];
   for (const t of ths) pinList.push([t.x, t.y, t.z, peakBit(t.peak), ...(t.connector ? [0.7, 0.7, 0.7] : [1.0, 0.45, 0.1]), t.connector ? 1 : 0]);
   for (const p of places) {
     pinList.push([p.x, p.y, p.z, peakBit(p.id), 1.0, 0.45, 0.1, 0]);
     for (const it of p.its) pinList.push([it.ex, it.h1, it.ez, peakBit(p.id), 0.75, 0.75, 0.75, 1]);
   }
+  // two reserved slots at the end: start / end markers of the selected itinerary (owner 0 = hidden,
+  // written by renderer.setRoutePins)
+  pinList.push([0, 0, 0, 0, 0.15, 0.85, 0.35, 2], [0, 0, 0, 0, 0.9, 0.15, 0.12, 3]);
   const pins = new Float32Array(pinList.length * 8);
   pinList.forEach((v, k) => pins.set(v, k * 8));
 

@@ -171,7 +171,7 @@ function sampleItinerary(it) {
 }
 function clearItinerary() {
   selRow?.classList.remove('sel'); selRow = null; profile = null;
-  renderer?.setItinerary(0, 0); renderer?.setCursor(1e9, 1e9);
+  renderer?.setItinerary(0, 0); renderer?.setCursor(1e9, 1e9); renderer?.setRoutePins(null, null); setRouteLabels(null, null);
   $('profile').hidden = true;
 }
 function selectItinerary(it, row, fromName, toName) {
@@ -181,6 +181,9 @@ function selectItinerary(it, row, fromName, toName) {
   profile = { it, pts, fromName, toName };
   // dashes run uphill: towards the higher end of the itinerary
   renderer.setItinerary(it.segA, it.segB, pts[pts.length - 1].h >= pts[0].h ? 1 : -1);
+  const p0 = pts[0], p1 = pts[pts.length - 1];
+  renderer.setRoutePins({ x: p0.x, y: p0.h, z: p0.z }, null);   // arrival: a red label instead of a marker
+  setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza · ${fromName}`, h: p0.h }, { x: p1.x, y: p1.h, z: p1.z, text: `Arrivo · ${toName}`, h: p1.h });
   renderer.setCursor(1e9, 1e9);
   drawProfile();
   frameItinerary(pts);
@@ -202,15 +205,22 @@ function frameItinerary(pts) {
   const tanV = Math.tan(camera.fov / 2), tanH = tanV * aspect;
   // free area in NDC: right of the panel, above the profile window (both may be hidden on phones)
   const ui = $('ui').getBoundingClientRect(), pr = $('profile').getBoundingClientRect();
-  const fx0 = W > 700 ? -1 + 2 * (ui.right + 20) / W : -0.92, fx1 = 0.94;
-  const fy0 = W > 700 ? -1 + 2 * (H - pr.top + 20) / H : -0.6, fy1 = 0.86;
+  // generous margins: start / end markers stand ~80 px above their point with a label on top, and
+  // their labels are centred on them (half a label width beside the panel and the screen edge)
+  const LBL = 120, PIN_TOP = 135;
+  const uiRight = $('ui').hidden ? 0 : ui.right;
+  // right: keep clear of the HUD / light pill column in the top-right corner
+  const hud = $('hud').getBoundingClientRect();
+  const rightClear = W > 700 ? Math.max(LBL + 10, W - hud.left + 20 + LBL * 0.75) : LBL;   // + part of a centred label
+  const fx0 = W > 700 ? -1 + 2 * (uiRight + 20 + LBL) / W : -0.8, fx1 = 1 - 2 * rightClear / W;
+  const fy0 = W > 700 ? -1 + 2 * (H - pr.top + 30) / H : -0.55, fy1 = 1 - 2 * PIN_TOP / H;
   const el = (34 * Math.PI) / 180;
   let ext = 0;
   for (const p of pts) ext = Math.max(ext, Math.hypot(p.x - cx, p.z - cz));
   let dist = Math.max(450, ext * 2.2), yawOff = 0, pitchOff = 0;
   let x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
   perspectiveReverseZ(fp.P, camera.fov, aspect, 0.5);
-  for (let iter = 0; iter < 6; iter++) {
+  for (let iter = 0; iter < 8; iter++) {
     x = cx + vx * dist * Math.cos(el); z = cz + vz * dist * Math.cos(el);
     y = Math.max(ch + dist * Math.sin(el), groundHeight(x, z) + 150);
     yaw = Math.atan2(cx - x, -(cz - z)) + yawOff;
@@ -218,7 +228,7 @@ function frameItinerary(pts) {
     viewFromYawPitch(fp.V, yaw, pitch); multiply(fp.VP, fp.P, fp.V);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const M = fp.VP;
-    for (let k = 0; k < pts.length; k += 2) {
+    for (let k = 0; k < pts.length; k = k + 2 >= pts.length && k !== pts.length - 1 ? pts.length - 1 : k + 2) {   // every other point + the end
       const X = pts[k].x - x, Y = pts[k].h - y, Z = pts[k].z - z;
       const w = M[3] * X + M[7] * Y + M[11] * Z + M[15];
       if (w <= 1) { x0 = -9; x1 = 9; y0 = -9; y1 = 9; break; }
@@ -226,7 +236,7 @@ function frameItinerary(pts) {
       x0 = Math.min(x0, nx); x1 = Math.max(x1, nx); y0 = Math.min(y0, ny); y1 = Math.max(y1, ny);
     }
     const s = Math.max((x1 - x0) / (fx1 - fx0), (y1 - y0) / (fy1 - fy0));
-    dist = Math.max(400, dist * Math.min(3, Math.max(0.4, s * 1.08)));
+    dist = Math.max(500, dist * Math.min(3, Math.max(0.4, s * 1.15)));
     yawOff += Math.atan(((x0 + x1) / 2 - (fx0 + fx1) / 2) * tanH) * 0.9;
     pitchOff += Math.atan(((y0 + y1) / 2 - (fy0 + fy1) / 2) * tanV) * 0.9;
   }
@@ -342,9 +352,10 @@ const placed = [];
 function updatePeakLabels(vp, cam, w, h) {
   placed.length = 0;
   let count = 0;
+  const rEnd = routeLbls[1]?.t;
   for (const p of peakLbls) {
     let vis = false;
-    if (showPeakNames && count < 28) {
+    if (showPeakNames && count < 28 && !(rEnd && Math.hypot(p.x - rEnd.x, p.z - rEnd.z) < 150)) {
       const dx = p.x - cam.x, dz = p.z - cam.z, dy = p.y - cam.y, d = Math.hypot(dx, dz);
       if (d > 120 && d < 26000) {
         const top = p.y + 2;
@@ -445,15 +456,38 @@ function buildLabels(ths) {
     return { t, el };
   });
 }
+// start / end labels of the selected itinerary, above the big route markers
+const routeLbls = [];
+function setRouteLabels(a, b) {
+  for (const r of routeLbls) r.el.remove();
+  routeLbls.length = 0;
+  if (!a) return;
+  [[a, 'start'], [b, 'end']].forEach(([t, cls]) => {
+    const el = document.createElement('div');
+    el.className = `lbl route ${cls}`;
+    el.innerHTML = `${esc(t.text)} <span>${Math.round(t.h)} m</span>`;
+    $('labels').appendChild(el);
+    routeLbls.push({ t: { x: t.x, y: t.y, z: t.z, k: cls === 'start' ? 1.75 : 0.02 }, el });
+  });
+}
 function updateLabels(vp, cam, w, h) {
+  for (const { t, el } of routeLbls) placeLabel(t, el, vp, cam, w, h);
+  const r0 = routeLbls[0]?.t, r1 = routeLbls[1]?.t;
   for (const { t, el } of labels) {
+    // the trailhead label under a route marker would repeat its name
+    if ((r0 && Math.hypot(t.x - r0.x, t.z - r0.z) < 60) || (r1 && Math.hypot(t.x - r1.x, t.z - r1.z) < 60)) { el.style.display = 'none'; continue; }
+    placeLabel(t, el, vp, cam, w, h);
+  }
+}
+function placeLabel(t, el, vp, cam, w, h) {
+  {
     const dx = t.x - cam.x, dz = t.z - cam.z, dist = Math.hypot(dx, dz, t.y - cam.y);
-    const H = Math.max(9, dist * 45 * 2 * Math.tan(camera.fov / 2) / h);
+    const H = Math.max(9, dist * 45 * 2 * Math.tan(camera.fov / 2) / h) * (t.k || 1);
     const X = dx, Y = t.y + H - cam.y, Z = dz;
     const cw = vp[3] * X + vp[7] * Y + vp[11] * Z + vp[15];
-    if (cw <= 0.1) { el.style.display = 'none'; continue; }
+    if (cw <= 0.1) { el.style.display = 'none'; return; }
     const cx = (vp[0] * X + vp[4] * Y + vp[8] * Z + vp[12]) / cw, cy = (vp[1] * X + vp[5] * Y + vp[9] * Z + vp[13]) / cw;
-    if (Math.abs(cx) > 1.1 || Math.abs(cy) > 1.1) { el.style.display = 'none'; continue; }
+    if (Math.abs(cx) > 1.1 || Math.abs(cy) > 1.1) { el.style.display = 'none'; return; }
     el.style.display = '';
     el.style.transform = `translate(${((cx * 0.5 + 0.5) * w).toFixed(0)}px, ${((0.5 - cy * 0.5) * h).toFixed(0)}px) translate(-50%, -130%)`;
     el.style.opacity = dist > 12000 ? '0.55' : '1';

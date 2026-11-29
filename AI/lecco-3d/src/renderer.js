@@ -536,6 +536,14 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
 
   // selected summit bit mask: highlights its itineraries and shows its trailhead pins
   function setSelection(mask) { frame[U_MISC + 3] = mask; }
+  // start / end markers of the selected itinerary (the last two pin slots); null hides them
+  const routePin = new Float32Array(16);
+  function setRoutePins(a, b) {
+    const own = (v) => (v ? frame[U_MISC + 3] : 0);
+    routePin.set([a ? a.x : 0, a ? a.y : 0, a ? a.z : 0, own(a), 0.15, 0.85, 0.35, 2,
+      b ? b.x : 0, b ? b.y : 0, b ? b.z : 0, own(b), 0.9, 0.15, 0.12, 3]);
+    device.queue.writeBuffer(pinBuf, (pinCount - 2) * 32, routePin);
+  }
   // Sun from azimuth (deg, clockwise from north) / elevation (deg): colour and exposure follow the
   // elevation, and the terrain shadow / AO pass is re-run (a few ms on a real GPU).
   function setSun(azDeg, elDeg) {
@@ -569,5 +577,5 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   function setItinerary(a, b, dir = 1) { frame[U_SEL] = a; frame[U_SEL + 1] = b; frame[U_CLOUDS + 3] = dir; }
   function setCursor(x, z) { frame[U_SEL + 2] = x; frame[U_SEL + 3] = z; }
 
-  return { device, resize, render, capture, setQuality, setSelection, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
+  return { device, resize, render, capture, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
 }
