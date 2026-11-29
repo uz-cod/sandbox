@@ -77,10 +77,11 @@ function showTrails(i) {
   const p = peaks[i];
   const ths = (p && osm?.byPeak.get(p.id)) || [];
   const n = ths.reduce((s, t) => s + t.its.length, 0);
-  $('trailsHead').innerHTML = n
-    ? `Partenze per la vetta <span class="dim">· ${n} itinerari</span> <button id="overview" title="Vista d'insieme (V)">vista d'insieme</button>`
-    : 'Nessun itinerario segnato verso la vetta';
+  $('trailsHead').innerHTML = n ? `Sentieri per la vetta <span class="dim">· ${n}</span>` : 'Nessun itinerario segnato verso la vetta';
+  $('trailsTools').innerHTML = n ? `<button id="overview" title="Vista d'insieme (V)">vista d'insieme</button>` : '';
   $('overview')?.addEventListener('click', (e) => { e.stopPropagation(); overview(i); });
+  panelState.trailCount = n;
+  layoutPanels();
   for (const t of ths) {
     const row = document.createElement('div');
     row.className = 'th' + (t.connector ? ' junction' : '');
@@ -126,6 +127,8 @@ function selectPlace(k) {
   const box = $('trails');
   box.innerHTML = '';
   $('trailsHead').innerHTML = `Sentieri da ${esc(pl.name)} <span class="dim">· ${pl.its.length}</span>`;
+  $('trailsTools').innerHTML = '';
+  ui.trailsOpen = true; panelState.trailCount = pl.its.length; layoutPanels();
   const head = document.createElement('div');
   head.className = 'th';
   for (const it of pl.its) {
@@ -565,11 +568,57 @@ function gotoPeak(i) {
   document.querySelectorAll('#peaks button').forEach((b, k) => b.classList.toggle('active', k === i));
   document.querySelectorAll('#places button').forEach((b) => b.classList.remove('active'));
   activePeak = i; activePlace = -1;
+  ui.peaksOpen = false; ui.trailsOpen = true; ui.min = false; saveUi();
   clearItinerary();
   renderer?.setSelection(osm ? osm.peakBit(p.id) : 0);
   showTrails(i);
   camera.pitch = Math.max(camera.pitch, -0.12);
   panoramaHint(startPanorama);
+}
+
+// ------------------------------------------------------------------ collapsible panels
+// Left panel: summit list (compacted to one row once a summit is chosen) + its trails; can be
+// reduced to a pill. Right panel (light / quality): closed by default, a pill shows time and quality.
+const UKEY = 'lecco3d.ui';
+const ui = Object.assign({ min: false, light: false, views: false, peaksOpen: true, trailsOpen: true }, (() => { try { return JSON.parse(store.get(UKEY) || '{}'); } catch { return {}; } })());
+ui.peaksOpen = true;                                  // every visit starts from the summit list
+const panelState = { trailCount: 0 };
+function saveUi() { store.set(UKEY, JSON.stringify({ min: ui.min, light: ui.light, views: ui.views })); }
+function layoutPanels() {
+  const hasPeak = activePeak >= 0;
+  $('ui').hidden = ui.min;
+  $('uiPill').hidden = !ui.min;
+  $('peakSec').hidden = hasPeak && !ui.peaksOpen;
+  $('peakCompact').hidden = !hasPeak || ui.peaksOpen;
+  $('trailSec').hidden = !hasPeak && activePlace < 0;
+  $('trailsBody').hidden = !ui.trailsOpen;
+  $('trailsChev').textContent = ui.trailsOpen ? '▾' : '▸';
+  $('views').hidden = !ui.views;
+  $('viewsHead').querySelector('.chev').textContent = ui.views ? '▾' : '▸';
+  if (hasPeak) {
+    const p = peaks[activePeak];
+    $('peakCompactName').innerHTML = `${esc(p.name)}<small>${p.elev != null ? p.elev : Math.round(p.h)} m</small>`;
+    $('uiPillText').textContent = `${p.name} · ${panelState.trailCount} sentieri`;
+  } else $('uiPillText').textContent = 'Montagne di Lecco';
+  $('light').hidden = !ui.light;
+  $('lightPill').hidden = ui.light;
+}
+function updateLightPill() {
+  const t = $('todLabel')?.textContent.split('·')[0].trim() || '';
+  $('lightPillText').textContent = `☀ ${t} · ${quality.label}`;
+}
+function buildPanels() {
+  const on = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); fn(); e.currentTarget.blur(); layoutPanels(); saveUi(); });
+  on('uiMin', () => { ui.min = true; });
+  on('uiPill', () => { ui.min = false; });
+  on('peakExpand', () => { ui.peaksOpen = true; ui.trailsOpen = false; });
+  on('trailsToggle', () => { ui.trailsOpen = !ui.trailsOpen; if (ui.trailsOpen && activePeak >= 0) ui.peaksOpen = false; });
+  on('viewsHead', () => { ui.views = !ui.views; });
+  on('lightClose', () => { ui.light = false; });
+  on('lightPill', () => { ui.light = true; });
+  layoutPanels();
+  updateLightPill();
+  setInterval(updateLightPill, 1000);
 }
 
 function buildUI() {
@@ -580,12 +629,6 @@ function buildUI() {
     b.innerHTML = `<kbd>${i + 1}</kbd><span class="n">${p.name}</span><span class="e">${elev}</span>`;
     b.addEventListener('click', (e) => { e.stopPropagation(); gotoPeak(i); b.blur(); });
     list.appendChild(b);
-  });
-  osm.places.forEach((pl, k) => {
-    const b = document.createElement('button');
-    b.innerHTML = `<kbd>◆</kbd><span class="n">${esc(pl.short)}</span><span class="e">${Math.round(pl.y)} m</span>`;
-    b.addEventListener('click', (e) => { e.stopPropagation(); selectPlace(k); b.blur(); });
-    $('places').appendChild(b);
   });
   VIEWPOINTS.forEach((v, k) => {
     const b = document.createElement('button');
@@ -658,6 +701,7 @@ function setQualityName(name) {
   opts.renderScale = Math.min(quality.scale, (window.devicePixelRatio || 1) * quality.scale);
   fitCanvas();
   markQuality();
+  updateLightPill();
   toast(`Qualità ${quality.label}`);
 }
 function markQuality() {
@@ -710,6 +754,7 @@ async function main() {
     buildUI();
     buildLight();
     buildQualityUI();
+    buildPanels();
     attachInput(canvas);
     const start = params.get('peak');
     const camParam = params.get('cam');
@@ -719,6 +764,7 @@ async function main() {
     } else {
       const idx = Math.max(0, peaks.findIndex((p) => p.id === start || String(peaks.indexOf(p) + 1) === start));
       gotoPeak(idx);
+      if (!start) { ui.peaksOpen = true; ui.trailsOpen = false; layoutPanels(); }   // first view: the summit list (mockup A)
       const fp = params.get('follow');           // "<itinerary index>:<metres along>[:down]"
       if (fp) {
         const [oi, along, dn] = fp.split(':');
