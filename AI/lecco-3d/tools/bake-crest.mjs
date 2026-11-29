@@ -226,3 +226,36 @@ export function bakeCrest(base, peaks, log, notchRef = base) {
     meta: { origin: [x0, z0], spacing: CREST_SP, w: W, h: Hh, quantum: Q, source: 'procedural (OSM summits + GLO-30 notches)', teeth: teeth.map((t) => ({ name: t.name, x: +t.x.toFixed(1), z: +t.z.toFixed(1), h: t.h })) },
   };
 }
+
+/**
+ * Real crest detail from the 5 m DTM: residual (fine - base) on the 4 m hero lattice over the
+ * whole hero region (terrain.wgsl HERO_MIN..HERO_MAX), feathered to 0 at the region border.
+ * @param base (x, z) -> runtime base height (Catmull-Rom of the 12 m grid)
+ * @param fine (x, z) -> DTM 5x5 height (NaN where missing)
+ */
+export function bakeCrestReal(base, fine, log) {
+  const X0 = 4300, Z0 = 1300, X1 = 6600, Z1 = 5600, FE = 150;
+  const W = Math.round((X1 - X0) / CREST_SP) + 1, Hh = Math.round((Z1 - Z0) / CREST_SP) + 1;
+  const res = new Float32Array(W * Hh);
+  let maxUp = 0, maxDown = 0, rms = 0;
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+    const x = X0 + i * CREST_SP, z = Z0 + j * CREST_SP;
+    const f = fine(x, z);
+    if (Number.isNaN(f)) continue;
+    const edge = Math.min(x - X0, X1 - x, z - Z0, Z1 - z);
+    const r = (f - base(x, z)) * smooth(0, FE, edge);
+    res[j * W + i] = r;
+    maxUp = Math.max(maxUp, r); maxDown = Math.min(maxDown, r); rms += r * r;
+  }
+  const q = new Int16Array(W * Hh);
+  for (let s = 0; s < W * Hh; s++) q[s] = Math.max(-32768, Math.min(32767, Math.round(res[s] / Q)));
+  const bytes = new Uint8Array(W * Hh * 2);
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+    const s = j * W + i;
+    const a = i > 0 ? q[s - 1] : 0, b = j > 0 ? q[s - W] : 0, c = i > 0 && j > 0 ? q[s - W - 1] : 0;
+    const v = (q[s] - (a + b - c)) & 0xffff;
+    bytes[s] = v >> 8; bytes[W * Hh + s] = v & 255;
+  }
+  log(`crest patch (DTM 5x5): grid ${W}x${Hh} @ ${CREST_SP} m, residual ${maxDown.toFixed(1)}..+${maxUp.toFixed(1)} m, rms ${Math.sqrt(rms / (W * Hh)).toFixed(2)} m`);
+  return { bytes, meta: { origin: [X0, Z0], spacing: CREST_SP, w: W, h: Hh, quantum: Q, source: 'Regione Lombardia DTM 5x5' } };
+}

@@ -16,7 +16,9 @@
   temporary objects in the render loop (UI/label updates run on timers, outside the loop).
 
 ## Data
-- Elevation: Copernicus GLO-30 DEM tile N45 E009 (+ WBM water mask) in data/raw/; optional 5 m
+- Elevation: Regione Lombardia DTM 5x5 (data/raw/dtm5/, tools/fetch_dtm5.py) is the primary source;
+  fallbacks TINITALY 10 m and Copernicus GLO-30 DEM tile N45 E009 (+ WBM water mask, still used for
+  lakes) in data/raw/. Former plan for optional 5 m
   DTM crest patches (Regione Lombardia, or TINITALY 10 m) in data/raw/dtm5/. Crest patches —
   real or, until they exist, procedural and constrained by OSM summit/col elevations — are kept
   only in narrow strips along the main crests and stored as RESIDUALS against the upsampled

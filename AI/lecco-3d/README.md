@@ -57,21 +57,16 @@ stations, place names). The DEM bake rasterises the landuse polygons into built-
 green masks; the OSM bake turns bridges and aerialways into geometry and uses place and station
 names to name itinerary destinations.
 
-## Resegone crest patch
+## Terrain data and the Resegone crest
 
-GLO-30 averages ~30 m cells, so the Resegone towers lose 40–95 m and their notches fill in.
-`tools/bake-crest.mjs` rebuilds a 4 m strip (±250 m) along the crest as residuals against the
-GLO-30 heights (`src/generated/crest.bin`, ~40 KB), rendered by a 4 m hero mesh:
-
-- towers at the OSM summits along the crest, with their surveyed elevations (19 towers);
-- notches from the GLO-30 minimum between two towers, bounded by the tower spacing;
-- steep tower walls (steeper on the Lecco side), couloirs that run down the faces from every
-  notch, vertical ribs.
-
-This is procedural until real 5 m data exists. To use the Regione Lombardia DTM 5x5
-(Geoportale della Lombardia, open data) put the GeoTIFF/ASCII tiles covering 45.84–45.88 N,
-9.44–9.50 E (Resegone), plus optionally the Grigne and San Martino, in `data/raw/dtm5/` and push
-them with `git add -f` (data/raw is ignored).
+- Base heightfield: Regione Lombardia DTM 5x5 sampled on a 2048² grid (12.2 m) over the 25 km
+  crop (`python3 tools/fetch_dtm5.py` downloads it again from the public ArcGIS ImageServer).
+  Fallbacks, in order: TINITALY 10 m (`data/raw/tinitaly/`), Copernicus GLO-30.
+- Resegone: the 5 m DTM keeps the real teeth (Punta Cermenati 1873 m vs 1875, Torre di Valnegra
+  1866 vs 1864, Pizzo Daina 1854 vs 1851). Its residual against the 12 m base is stored on a 4 m
+  lattice over the hero region (`src/generated/crest.bin`) and drawn by the 4 m hero mesh.
+- Without the 5 m DTM, `tools/bake-crest.mjs` builds a procedural crest instead (towers at the
+  OSM summits, notches from GLO-30, couloirs, spires).
 
 ## How it works
 
@@ -143,7 +138,11 @@ them with `git add -f` (data/raw is ignored).
 produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
-Terrain heights inside the scene: TINITALY 1.1 10 m DTM © Istituto Nazionale di Geofisica e
+Terrain heights inside the scene: DTM 5x5 (ed. 2015) © Regione Lombardia, Geoportale della
+Lombardia, open data under IODL 2.0 (data/raw/dtm5/, fetched with tools/fetch_dtm5.py from the
+public ImageServer BaseMap/DTM5_RL_img).
+
+Fallback (not used while the DTM 5x5 covers the crop): TINITALY 1.1 10 m DTM © Istituto Nazionale di Geofisica e
 Vulcanologia (INGV), CC BY 4.0 — Tarquini S. et al., doi:10.13127/tinitaly/1.1
 (data/raw/tinitaly/, cropped from tile w50550_s10). GLO-30 is used outside it and for the
 Resegone crest notches.

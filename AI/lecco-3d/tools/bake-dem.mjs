@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { readGeoTiff } from './tiff.mjs';
 import { PEAKS, CROP } from '../src/peaks.js';
 import { metresPerDegree, toUTM } from './geo.mjs';
-import { bakeCrest } from './bake-crest.mjs';
+import { bakeCrest, bakeCrestReal } from './bake-crest.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RAW = join(ROOT, 'data/raw');
@@ -21,6 +21,37 @@ const DEM_FILE = join(RAW, 'Copernicus_DSM_COG_10_N45_00_E009_00_DEM.tif');
 const WBM_FILE = join(RAW, 'Copernicus_DSM_COG_10_N45_00_E009_00_WBM.tif');
 const OUT_DIR = join(ROOT, 'src/generated');
 const TIN_DIR = join(RAW, 'tinitaly');
+
+// Regione Lombardia DTM 5x5 (tools/fetch_dtm5.py): 4 quadrant files assembled into one grid.
+// Returns (lat, lon) -> height | NaN (Catmull-Rom on cell centres).
+function loadDtm5(log) {
+  const dir = join(RAW, 'dtm5'), metaFile = join(dir, 'lecco_5m.json');
+  if (!existsSync(metaFile)) return null;
+  const m = JSON.parse(readFileSync(metaFile, 'utf8'));
+  const W = m.width, Hh = m.height, q = new Int16Array(W * Hh);
+  for (const qd of m.quadrants) {
+    const raw = inflateRawSync(readFileSync(join(dir, qd.file)));
+    const src = new Int16Array(Uint8Array.from(raw).buffer);
+    for (let r = 0; r < qd.height; r++) q.set(src.subarray(r * qd.width, (r + 1) * qd.width), (qd.row + r) * W + qd.col);
+  }
+  log(`DTM 5x5 Lombardia ${W}x${Hh} @ ${m.spacing} m (EPSG:32632)`);
+  const w = new Float64Array(4), v = new Float64Array(4);
+  return (lat, lon) => {
+    const [e, n] = toUTM(lat, lon, 9);
+    const px = (e - m.ulx) / m.spacing - 0.5, py = (m.uly - n) / m.spacing - 0.5;
+    if (px < 1 || py < 1 || px > W - 3 || py > Hh - 3) return NaN;
+    const ix = Math.floor(px), iy = Math.floor(py);
+    catmull(px - ix, w); catmull(py - iy, v);
+    let h = 0;
+    for (let j = 0; j < 4; j++) {
+      const row = (iy - 1 + j) * W + ix - 1;
+      const a = q[row], b = q[row + 1], c = q[row + 2], d = q[row + 3];
+      if (a === -32768 || b === -32768 || c === -32768 || d === -32768) return NaN;
+      h += v[j] * (w[0] * a + w[1] * b + w[2] * c + w[3] * d);
+    }
+    return h * 0.1;
+  };
+}
 
 // TINITALY 1.1 (INGV, 10 m DTM, UTM 32N) crop: bare-earth heights, preferred over GLO-30 (a DSM
 // that includes the forest canopy) wherever it exists. Returns (lat, lon) -> height | NaN.
@@ -91,8 +122,9 @@ export function bake({ quiet = false } = {}) {
     return wbm.data[py * wbm.width + px];
   };
 
+  const dtm5 = loadDtm5(log);
   const tin = loadTinitaly(log);
-  let nTin = 0;
+  let nTin = 0, nD5 = 0;
   const water = new Uint8Array(N * N); // water fraction 0..255
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
@@ -100,9 +132,10 @@ export function bake({ quiet = false } = {}) {
       const [lat, lon] = toLatLon(x, z);
       const px = (lon - dem.lon0) / dem.dLon, py = (dem.lat0 - lat) / dem.dLat;
       if (px < 1 || py < 1 || px > dem.width - 2 || py > dem.height - 2) throw new Error('crop exceeds DEM tile');
-      const ht = tin ? tin(lat, lon) : NaN;
+      let ht = dtm5 ? dtm5(lat, lon) : NaN;
+      if (!Number.isNaN(ht)) nD5++;
+      else { ht = tin ? tin(lat, lon) : NaN; if (!Number.isNaN(ht)) nTin++; }
       H[j * N + i] = Number.isNaN(ht) ? demAt(px, py) : ht;
-      if (!Number.isNaN(ht)) nTin++;
       // 3x3 supersampled water fraction (WBM classes 1 ocean, 2 lake, 3 river)
       let wsum = 0;
       for (let sj = -1; sj <= 1; sj++) for (let si = -1; si <= 1; si++) {
@@ -113,7 +146,7 @@ export function bake({ quiet = false } = {}) {
     }
   }
 
-  if (tin) log(`heights from TINITALY: ${((100 * nTin) / (N * N)).toFixed(1)} % of the crop (rest GLO-30)`);
+  log(`heights: DTM 5x5 ${((100 * nD5) / (N * N)).toFixed(1)} %, TINITALY ${((100 * nTin) / (N * N)).toFixed(1)} %, rest GLO-30`);
 
   // --- lakes: flatten each connected water component to its median height ---
   const comp = new Int32Array(N * N).fill(-1);
@@ -157,7 +190,7 @@ export function bake({ quiet = false } = {}) {
   // between them (Resegone teeth lose 40-95 m while the cols are within ~20 m). Each OSM peak
   // with an elevation gets a steep cone (~51°) up to its surveyed height; cols stay untouched.
   const EXTRACT = join(ROOT, 'data/osm/extract.json');
-  if (existsSync(EXTRACT)) {
+  if (existsSync(EXTRACT) && !dtm5) {
     const SLOPE = 1.25;
     const osmPeaks = JSON.parse(readFileSync(EXTRACT, 'utf8')).peaks;
     let fixed = 0, maxFix = 0, maxName = '';
@@ -362,7 +395,10 @@ export function bake({ quiet = false } = {}) {
       const [lat, lon] = toLatLon(x, z);
       return demAt((lon - dem.lon0) / dem.dLon, (dem.lat0 - lat) / dem.dLat);
     };
-    crest = bakeCrest(baseAt, osmPeaks, log, gloAt);
+    if (dtm5) {
+      const fineAt = (x, z) => { const [lat, lon] = toLatLon(x, z); return dtm5(lat, lon); };
+      crest = bakeCrestReal(baseAt, fineAt, log);
+    } else crest = bakeCrest(baseAt, osmPeaks, log, gloAt);
   }
 
   // --- quantise + planar predictor + byte planes ---
@@ -392,7 +428,7 @@ export function bake({ quiet = false } = {}) {
     hMin, hMax, hScale: scale,
     peaks,
     crest: crest ? crest.meta : null,
-    attribution: 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved' + (tin ? ' · TINITALY 1.1 DTM © INGV (CC BY 4.0)' : ''),
+    attribution: 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved' + (dtm5 ? ' · DTM 5x5 © Regione Lombardia (IODL 2.0)' : '') + (nTin > 0 ? ' · TINITALY 1.1 © INGV (CC BY 4.0)' : ''),
   };
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(join(OUT_DIR, 'terrain.bin'), bin);
