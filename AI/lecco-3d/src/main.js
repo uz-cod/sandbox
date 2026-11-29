@@ -11,6 +11,34 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('gpu');
 const status = $('status');
 
+// ------------------------------------------------------------------ quality presets
+// scale: max render scale (dynamic resolution may go down to minScale); msaa and pre need a reload.
+const QUALITY = {
+  bassa: { label: 'Bassa', scale: 0.75, minScale: 0.45, msaa: 1, pre: 1024, heroRange: 0, relief: 4, fineShadows: false, vertexFeatures: 1500, trees: true, clouds: false },
+  media: { label: 'Media', scale: 1.0, minScale: 0.55, msaa: 1, pre: 2048, heroRange: 7000, relief: 6, fineShadows: false, vertexFeatures: 3000, trees: true, clouds: true },
+  alta: { label: 'Alta', scale: 1.0, minScale: 0.7, msaa: 4, pre: 2048, heroRange: 16000, relief: 8, fineShadows: true, vertexFeatures: 5000, trees: true, clouds: true },
+  ultra: { label: 'Ultra', scale: 1.5, minScale: 0.8, msaa: 4, pre: 2048, heroRange: 16000, relief: 8, fineShadows: true, vertexFeatures: 5000, trees: true, clouds: true },
+};
+const QKEY = 'lecco3d.quality', NKEY = 'lecco3d.peakNames';
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+// first visit: guess from the GPU (integrated / software adapters start low, dynamic resolution does the rest)
+async function guessQuality() {
+  try {
+    const ad = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    if (!ad) return 'bassa';
+    const info = ad.info || {};
+    const v = `${info.vendor || ''} ${info.architecture || ''} ${info.description || ''}`.toLowerCase();
+    if (ad.isFallbackAdapter || info.isFallbackAdapter || /swiftshader|llvmpipe|software/.test(v)) return 'bassa';
+    if (/intel|qualcomm|arm|mali|adreno|powervr/.test(v)) return 'bassa';
+    if (/apple/.test(v)) return 'media';
+    if (/nvidia|amd|ati/.test(v)) return 'alta';
+    return 'media';
+  } catch { return 'media'; }
+}
+const qParam = params.get('quality');
+let qualityName = QUALITY[qParam] ? qParam : QUALITY[store.get(QKEY)] ? store.get(QKEY) : null;
+let quality = QUALITY[qualityName || 'media'];
+
 const opts = {
   precomputeSize: Number(params.get('pre')) || 2048,
   sunAzimuth: Number(params.get('sunaz') ?? 235),
@@ -20,7 +48,7 @@ const opts = {
   relief: Number(params.get('relief') ?? 1),
   debug: Number(params.get('dbg') ?? 0),
   debugLevels: params.has('levels') ? Number(params.get('levels')) : undefined,
-  renderScale: Number(params.get('scale')) || Math.min(window.devicePixelRatio || 1, 1.5),
+  renderScale: Number(params.get('scale')) || 1,
   onProgress: (msg) => { status.textContent = msg; },
   offscreen: params.has('shot'),
   trees: params.get('trees') !== '0',
@@ -295,7 +323,7 @@ function buildLight() {
 
 // ------------------------------------------------------------------ panorama: names of the visible summits
 // Line-of-sight test against the terrain, priority order (start summits, crosses, height), no overlaps.
-let peakLbls = [], showPeakNames = true;
+let peakLbls = [], showPeakNames = store.get(NKEY) !== '0';
 function buildPeakLabels() {
   const layer = $('peakNames');
   peakLbls = (osmMeta.peakLabels || []).map(([x, z, ele, pri, name]) => {
@@ -331,7 +359,8 @@ function updatePeakLabels(vp, cam, w, h) {
               if (groundHeight(cam.x + dx * t, cam.z + dz * t) > cam.y + (top - cam.y) * t + 4) free = false;
             }
             if (free) {
-              const bw = p.el.offsetWidth || 90;
+              if (!p.w) p.w = p.el.offsetWidth || 0;
+              const bw = p.w || 90;
               let clash = false;
               for (let q = 0; q < placed.length && !clash; q += 2) if (Math.abs(placed[q] - sx) < (bw + 70) * 0.5 && Math.abs(placed[q + 1] - sy) < 22) clash = true;
               if (!clash) {
@@ -573,7 +602,8 @@ function buildUI() {
     if (k >= 0 && k < peaks.length) gotoPeak(k);
     if (e.code === 'KeyH') document.body.classList.toggle('nohud');
     if (e.code === 'KeyV' && activePeak >= 0) overview(activePeak);
-    if (e.code === 'KeyL') { showPeakNames = !showPeakNames; toast(showPeakNames ? 'Nomi delle cime visibili' : 'Nomi delle cime nascosti'); }
+    if (e.code === 'KeyL') togglePeakNames();
+    if (e.code === 'KeyO') { const ks = Object.keys(QUALITY); setQualityName(ks[(ks.indexOf(qualityName) + 1) % ks.length]); }
     if (e.code === 'Escape' && profile && !follow.active) clearItinerary();
     if (e.code === 'KeyP' && !follow.active) { if (auto.mode) stopAuto(); else startPanorama(); }
     if (e.code === 'KeyN') {
@@ -599,12 +629,72 @@ function buildUI() {
   buildPeakLabels();
 }
 
+// ------------------------------------------------------------------ quality: UI, dynamic resolution
+// Dynamic resolution: below ~28 fps the render scale drops (to the preset's minimum), above ~50 fps
+// it climbs back to the preset's maximum. Checked a few times per second, outside the frame loop.
+let dynLow = 0, dynHigh = 0;
+function adaptResolution(fps) {
+  if (shotMode || params.has('scale')) return;
+  const maxS = Math.min(quality.scale, (window.devicePixelRatio || 1) * quality.scale);
+  if (fps < 28) { dynHigh = 0; if (++dynLow >= 2 && opts.renderScale > quality.minScale) { opts.renderScale = Math.max(quality.minScale, opts.renderScale * 0.85); dynLow = 0; fitCanvas(); } }
+  else if (fps > 50) { dynLow = 0; if (++dynHigh >= 5 && opts.renderScale < maxS) { opts.renderScale = Math.min(maxS, opts.renderScale * 1.1); dynHigh = 0; fitCanvas(); } }
+  else { dynLow = 0; dynHigh = 0; }
+  const rs = $('resLabel');
+  if (rs) rs.textContent = `risoluzione ${Math.round(opts.renderScale * 100)}%`;
+}
+let fitCanvas = () => {};
+function setQualityName(name) {
+  if (!QUALITY[name] || name === qualityName) return;
+  const old = quality;
+  qualityName = name; quality = QUALITY[name];
+  store.set(QKEY, name);
+  if (old.msaa !== quality.msaa || old.pre !== quality.pre) {
+    // anti-aliasing and precomputed textures are fixed when the renderer is created: reload in place
+    const u = new URL(location.href); u.searchParams.delete('quality'); location.replace(u.href);
+    return;
+  }
+  renderer.setQuality(quality);
+  renderer.setClouds(quality.clouds ? opts.clouds || 0.35 : 0);
+  opts.renderScale = Math.min(quality.scale, (window.devicePixelRatio || 1) * quality.scale);
+  fitCanvas();
+  markQuality();
+  toast(`Qualità ${quality.label}`);
+}
+function markQuality() {
+  document.querySelectorAll('#quality button').forEach((b) => b.classList.toggle('on', b.dataset.q === qualityName));
+}
+function togglePeakNames() {
+  showPeakNames = !showPeakNames;
+  store.set(NKEY, showPeakNames ? '1' : '0');
+  $('namesBtn').classList.toggle('on', showPeakNames);
+  toast(showPeakNames ? 'Nomi delle cime visibili' : 'Nomi delle cime nascosti');
+}
+function buildQualityUI() {
+  const box = $('quality');
+  for (const [k, q] of Object.entries(QUALITY)) {
+    const b = document.createElement('button');
+    b.textContent = q.label; b.dataset.q = k;
+    b.addEventListener('click', (e) => { e.stopPropagation(); setQualityName(k); b.blur(); });
+    box.appendChild(b);
+  }
+  markQuality();
+  const nb = $('namesBtn');
+  nb.classList.toggle('on', showPeakNames);
+  nb.addEventListener('click', (e) => { e.stopPropagation(); togglePeakNames(); nb.blur(); });
+}
+
 async function main() {
   try {
     status.textContent = 'Decompressione del terreno…';
     const data = await loadTerrain();
     osm = await loadOsm();
     console.info(`OSM: ${osm.nSeg} trail segments, ${osm.nPads} pads, max ${osm.maxPerCell} items/cell, ${osm.mesh.length / 10} mesh vertices`);
+    if (!qualityName) { qualityName = shotMode ? 'alta' : await guessQuality(); quality = QUALITY[qualityName]; }
+    opts.msaa = quality.msaa;
+    if (!params.has('pre')) opts.precomputeSize = quality.pre;
+    opts.quality = quality;
+    if (!params.has('scale')) opts.renderScale = Math.min(quality.scale, (window.devicePixelRatio || 1) * quality.scale);
+    if (!quality.clouds && !params.has('clouds')) opts.clouds = 0;
     renderer = await createRenderer(canvas, data, osm, opts);
     console.info(`precompute ${renderer.precomputeMs.toFixed(0)} ms`, renderer.adapterInfo);
 
@@ -613,11 +703,13 @@ async function main() {
       const h = Math.max(1, Math.round(canvas.clientHeight * opts.renderScale));
       if (w !== canvas.width || h !== canvas.height || !fit.done) { renderer.resize(w, h); fit.done = true; }
     };
+    fitCanvas = fit;
     fit();
     window.addEventListener('resize', fit);
 
     buildUI();
     buildLight();
+    buildQualityUI();
     attachInput(canvas);
     const start = params.get('peak');
     const camParam = params.get('cam');
@@ -668,7 +760,9 @@ async function main() {
       frames++;
       if (now - hudT > 400) {
         const sec = (now - hudT) / 1000;
-        hudFps.textContent = (frames / sec).toFixed(0);
+        const fpsNow = frames / sec;
+        hudFps.textContent = fpsNow.toFixed(0);
+        adaptResolution(fpsNow);
         frames = 0; hudT = now;
         toLatLon(camera.x, camera.z, ll);
         hudAlt.textContent = Math.round(camera.y);
@@ -701,7 +795,7 @@ async function main() {
       updateLabels(renderer.viewProj, camera, canvas.clientWidth, canvas.clientHeight);
       updatePeakLabels(renderer.viewProj, camera, canvas.clientWidth, canvas.clientHeight);
     };
-    setInterval(lblTimer, 60);
+    setInterval(lblTimer, 100);
     requestAnimationFrame(tick);
   } catch (err) {
     console.error(err);

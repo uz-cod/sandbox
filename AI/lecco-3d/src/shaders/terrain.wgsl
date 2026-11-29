@@ -31,13 +31,12 @@ struct VSOut {
 // HERO_N, HERO_RECT (min x, z, max x, z) and HERO_COLS are prepended by renderer.js (src/peaks.js).
 const HERO_SP: f32 = 4.0;          // = CREST_SP: vertices sit on the crest patch samples
 const HERO_R0: f32 = 260.0;        // clipmap level spacing exceeds 4-6 m beyond ~250 m
-const HERO_FAR: f32 = 16000.0;     // regions farther than this are not drawn (renderer.js)
 fn inHero(xz: vec2f) -> bool {
   var r = false;
   for (var k = 0; k < HERO_N; k++) {
     let b = HERO_RECT[k];
     let d = max(max(b.xy - F.camPos.xz, F.camPos.xz - b.zw), vec2f(0.0));
-    r = r || (all(xz >= b.xy) && all(xz <= b.zw) && dot(d, d) < HERO_FAR * HERO_FAR);
+    r = r || (all(xz >= b.xy) && all(xz <= b.zw) && dot(d, d) < F.quality.x * F.quality.x);   // quality.x: hero range (renderer.js)
   }
   return r;
 }
@@ -102,7 +101,7 @@ fn withCrest(nxz: vec2f, xz: vec2f) -> vec3f {
 
 // Towers shadowing each other at full patch resolution (short march, crest region only).
 fn crestSunVis(p: vec3f) -> f32 {
-  if (!inCrest(p.xz)) { return 1.0; }
+  if (F.quality.z < 0.5 || !inCrest(p.xz)) { return 1.0; }
   let L = F.sunDir.xyz;
   let lxz = max(length(L.xz), 1e-4);
   let sdir = L.xz / lxz;
@@ -129,7 +128,7 @@ fn terrainVertex(xz: vec2f, fineFeatures: bool) -> VSOut {
     let ny = withCrest(ns.xy, xz).y;
     let d3 = distance(vec3f(xz.x, h, xz.y), F.camPos.xyz);
     disp = reliefD(xz, RELIEF_WL, 4, d3, 12.0).x * reliefAmp(rockiness(ny, ns.z), waterAt(xz).r) * F.misc.y;
-    if (d3 < 5000.0) {
+    if (d3 < F.quality.w) {
       let ft = features(xz, fineFeatures);
       h = mix(h, ft.padH, ft.padW);                       // building / cross pads
       let trailW = 1.0 - smoothstep(0.0, 1.5, ft.edge);   // trails are smooth, slightly sunk
@@ -281,7 +280,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   // micro relief normal: same function/amplitude as the vertex displacement, plus finer octaves
   let rock = rockiness(nBase.y, curv);
   let amp = reliefAmp(rock, w.r) * F.misc.y;
-  let rd = reliefD(p.xz, RELIEF_WL, 8, dist, 60.0);
+  let rd = reliefD(p.xz, RELIEF_WL, i32(F.quality.y), dist, 60.0);
   let gBase = -nBase.xz / max(nBase.y, 0.05);
   let g = gBase + rd.yz * amp;
   var n = normalize(vec3f(-g.x, 1.0, -g.y));

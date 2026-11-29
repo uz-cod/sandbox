@@ -16,6 +16,7 @@ struct Frame {
   clouds: vec4f,         // random offset x, z, coverage (0 = clear), w = uphill sign of the selected itinerary
   sel: vec4f,            // selected itinerary segment range [x, y), profile cursor x, z
   season: vec4f,         // autumn foliage, winter bareness, meadow dryness, snow on trees (0..1)
+  quality: vec4f,        // hero mesh range (m, 0 = off), relief octaves, fine shadows (0/1), vertex feature range (m)
 };
 
 @group(0) @binding(0) var<uniform> F: Frame;

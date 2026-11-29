@@ -91,6 +91,7 @@ fn fsTreeMesh(i: MOut) -> @location(0) vec4f {
   let col = shadeTree(i.world, n, albedo, ao, i.part);
   var o = tonemap(col, i.pos.xy);
   o.a = i.info.w;                                  // alpha-to-coverage cross-fade
+  if (!A2C && o.a < dither(i.pos.xy)) { discard; }  // no MSAA (low quality): dithered fade
   return o;
 }
 
@@ -157,6 +158,7 @@ fn fsTreeBB(i: BOut) -> @location(0) vec4f {
   let col = shadeTree(i.world, n, albedo, ao, fol);
   var o = tonemap(col, i.pos.xy);
   o.a = i.info.w;
+  if (!A2C && o.a < dither(i.pos.xy)) { discard; }
   return o;
 }
 
@@ -228,5 +230,13 @@ fn fsHouse(i: HOut) -> @location(0) vec4f {
   let col = shadeTree(i.world, n, albedo, 0.85, 0.0);
   var o = tonemap(col, i.pos.xy);
   o.a = clamp(floor(abs(i.info.w)) * 0.5, 0.0, 1.0);   // fade out at the edge of the house range
+  if (!A2C && o.a < dither(i.pos.xy)) { discard; }
   return o;
+}
+
+// ordered 4x4 Bayer threshold in (0, 1): stands in for alpha-to-coverage without MSAA
+fn dither(px: vec2f) -> f32 {
+  let q = vec2u(px) & vec2u(3u);
+  let m = array<f32, 16>(0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  return (m[q.y * 4u + q.x] + 0.5) / 16.0;
 }
