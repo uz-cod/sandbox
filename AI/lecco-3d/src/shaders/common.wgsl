@@ -135,35 +135,43 @@ fn heightFast(xz: vec2f) -> f32 {
   return h + crestLinear(xz);
 }
 
-// ---------------------------------------------------------------- Resegone crest patch
-// 4 m residuals (tools/bake-crest.mjs) stored in the height texture below row `samples`.
-// CREST_O / CREST_SP / CREST_W / CREST_H are prepended by renderer.js from terrain.json.
-fn inCrest(xz: vec2f) -> bool {
-  let g = (xz - CREST_O) / CREST_SP;
-  return CREST_W > 0 && all(g >= vec2f(1.0)) && g.x < f32(CREST_W - 2) && g.y < f32(CREST_H - 2);
+// ---------------------------------------------------------------- crest patches (hero regions)
+// 4 m residuals (tools/bake-crest.mjs) stored in the height texture below row `samples`, one
+// block of rows per patch. CREST_N, CREST_SP, CREST_RECT (origin x, z, width, height in
+// samples) and CREST_ROW (first texture row) are prepended by renderer.js from terrain.json.
+struct CrestHit { k: i32, g: vec2f };
+fn crestFind(xz: vec2f, border: f32) -> CrestHit {
+  var hit = CrestHit(-1, vec2f(0.0));
+  for (var k = 0; k < CREST_N; k++) {
+    let r = CREST_RECT[k];
+    let g = (xz - r.xy) / CREST_SP;
+    if (all(g >= vec2f(border)) && g.x < r.z - 1.0 - border && g.y < r.w - 1.0 - border) { hit = CrestHit(k, g); }
+  }
+  return hit;
 }
-fn cLoad(p: vec2i) -> f32 {
-  return textureLoad(heightTex, vec2i(p.x, p.y + i32(F.terr.w)), 0).r;
+fn inCrest(xz: vec2f) -> bool { return crestFind(xz, 1.0).k >= 0; }
+fn cLoad(k: i32, p: vec2i) -> f32 {
+  return textureLoad(heightTex, vec2i(p.x, p.y + CREST_ROW[k]), 0).r;
 }
 fn crestCubic(xz: vec2f) -> f32 {
-  if (!inCrest(xz)) { return 0.0; }
-  let g = (xz - CREST_O) / CREST_SP;
-  let i = floor(g); let f = g - i; let b = vec2i(i) - 1;
+  let c = crestFind(xz, 1.0);
+  if (c.k < 0) { return 0.0; }
+  let i = floor(c.g); let f = c.g - i; let b = vec2i(i) - 1;
   let wx = catmull(f.x); let wy = catmull(f.y);
   var h = 0.0;
   for (var y = 0; y < 4; y++) {
-    let r = wx.x * cLoad(b + vec2i(0, y)) + wx.y * cLoad(b + vec2i(1, y))
-          + wx.z * cLoad(b + vec2i(2, y)) + wx.w * cLoad(b + vec2i(3, y));
+    let r = wx.x * cLoad(c.k, b + vec2i(0, y)) + wx.y * cLoad(c.k, b + vec2i(1, y))
+          + wx.z * cLoad(c.k, b + vec2i(2, y)) + wx.w * cLoad(c.k, b + vec2i(3, y));
     h += r * wy[y];
   }
   return h;
 }
 fn crestLinear(xz: vec2f) -> f32 {
-  if (!inCrest(xz)) { return 0.0; }
-  let g = (xz - CREST_O) / CREST_SP;
-  let i = floor(g); let f = g - i; let b = vec2i(i);
-  return mix(mix(cLoad(b), cLoad(b + vec2i(1, 0)), f.x),
-             mix(cLoad(b + vec2i(0, 1)), cLoad(b + vec2i(1, 1)), f.x), f.y);
+  let c = crestFind(xz, 0.0);
+  if (c.k < 0) { return 0.0; }
+  let i = floor(c.g); let f = c.g - i; let b = vec2i(i);
+  return mix(mix(cLoad(c.k, b), cLoad(c.k, b + vec2i(1, 0)), f.x),
+             mix(cLoad(c.k, b + vec2i(0, 1)), cLoad(c.k, b + vec2i(1, 1)), f.x), f.y);
 }
 // Gradient (dh/dx, dh/dz) of the crest residual, central differences over one cell.
 fn crestGrad(xz: vec2f) -> vec2f {

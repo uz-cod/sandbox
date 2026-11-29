@@ -122,6 +122,8 @@
   #help kbd { font: 11px ui-monospace, monospace; color: var(--fg); }
   #credits { position: fixed; right: 10px; bottom: 6px; max-width: 60vw; text-align: right;
     font-size: 10px; color: rgba(255,255,255,.55); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  #version { position: fixed; right: 10px; bottom: 34px; font-size: 10px; color: rgba(255,255,255,.55);
+    text-shadow: 0 1px 2px rgba(0,0,0,.6); pointer-events: none; }
   #status { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; color: var(--dim); }
   #status.error { color: #ff9a8a; padding: 24px; text-align: center; }
   body.nohud .panel { display: none; }
@@ -175,6 +177,7 @@
   <div id="profStats"></div>
 </div>
 <div id="credits"></div>
+<div id="version"></div>
 <div id="toast"></div>
 <!--APP-->
 </body>

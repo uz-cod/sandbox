@@ -26,14 +26,21 @@ struct VSOut {
   @location(2) @interpolate(flat) hero: f32,
 };
 
-// HERO REGION — the Resegone massif gets its own fine mesh (6 m) beyond HERO_R0 from the camera,
+// HERO REGIONS — the Resegone and the Grigne get their own fine mesh (4 m) beyond HERO_R0 from the camera,
 // where the clipmap rings would be coarser and would erase the teeth (100 m cells at 6 km).
-const HERO_MIN = vec2f(4300.0, 1300.0);
-const HERO_MAX = vec2f(6600.0, 5600.0);
+// HERO_N, HERO_RECT (min x, z, max x, z) and HERO_COLS are prepended by renderer.js (src/peaks.js).
 const HERO_SP: f32 = 4.0;          // = CREST_SP: vertices sit on the crest patch samples
-const HERO_COLS: u32 = 576u;                   // vertices per row: (HERO_MAX.x - HERO_MIN.x) / HERO_SP + 1
-const HERO_R0: f32 = 260.0;                    // clipmap level spacing exceeds 6 m beyond ~250 m
-fn inHero(xz: vec2f) -> bool { return all(xz >= HERO_MIN) && all(xz <= HERO_MAX); }
+const HERO_R0: f32 = 260.0;        // clipmap level spacing exceeds 4-6 m beyond ~250 m
+const HERO_FAR: f32 = 16000.0;     // regions farther than this are not drawn (renderer.js)
+fn inHero(xz: vec2f) -> bool {
+  var r = false;
+  for (var k = 0; k < HERO_N; k++) {
+    let b = HERO_RECT[k];
+    let d = max(max(b.xy - F.camPos.xz, F.camPos.xz - b.zw), vec2f(0.0));
+    r = r || (all(xz >= b.xy) && all(xz <= b.zw) && dot(d, d) < HERO_FAR * HERO_FAR);
+  }
+  return r;
+}
 
 fn extUV(xz: vec2f) -> vec2f { return (xz - F.ext.xy) * F.ext.w; }
 fn waterUV(xz: vec2f) -> vec2f { return ((xz - F.terr.xy) / F.terr.z + 0.5) / F.terr.w; }
@@ -77,8 +84,9 @@ fn vsTerrain(@builtin(vertex_index) vid: u32, @builtin(instance_index) li: u32) 
 }
 
 @vertex
-fn vsHero(@builtin(vertex_index) vid: u32) -> VSOut {
-  let xz = HERO_MIN + vec2f(f32(vid % HERO_COLS), f32(vid / HERO_COLS)) * HERO_SP;
+fn vsHero(@builtin(vertex_index) vid: u32, @builtin(instance_index) region: u32) -> VSOut {
+  let cols = HERO_COLS[region];
+  let xz = HERO_RECT[region].xy + vec2f(f32(vid % cols), f32(vid / cols)) * HERO_SP;
   var o = terrainVertex(xz, false);
   o.hero = 1.0;
   return o;

@@ -16,13 +16,12 @@
   temporary objects in the render loop (UI/label updates run on timers, outside the loop).
 
 ## Data
-- Elevation: Regione Lombardia DTM 5x5 (data/raw/dtm5/, tools/fetch_dtm5.py) is the primary source;
-  fallbacks TINITALY 10 m and Copernicus GLO-30 DEM tile N45 E009 (+ WBM water mask, still used for
-  lakes) in data/raw/. Former plan for optional 5 m
-  DTM crest patches (Regione Lombardia, or TINITALY 10 m) in data/raw/dtm5/. Crest patches —
-  real or, until they exist, procedural and constrained by OSM summit/col elevations — are kept
-  only in narrow strips along the main crests and stored as RESIDUALS against the upsampled
-  GLO-30; the runtime blends them with a feathered mask (no seams).
+- Elevation: Regione Lombardia DTM 5x5 (data/raw/dtm5/, tools/fetch_dtm5.py) is the primary source,
+  sampled on a 12 m base grid; fallbacks TINITALY 10 m and Copernicus GLO-30 (+ WBM water mask,
+  still used for the lakes) in data/raw/. Hero regions (src/peaks.js HERO_REGIONS: Resegone,
+  Grigne, Magnodeno) keep the 5 m detail as RESIDUALS against the base on a 4 m lattice, drawn by
+  a 4 m hero mesh and feathered to zero at the region borders (no seams). Without the 5 m DTM the
+  Resegone falls back to a procedural crest constrained by OSM summit elevations.
 - OpenStreetMap: trails, hiking routes, huts/bivouacs, crosses, peaks (tools/fetch-osm.mjs ->
   committed data/osm/extract.json) and landuse, bridges, aerialways, places (data/osm/extra.json,
   exported with tools/overpass-extra.overpassql).
@@ -33,8 +32,10 @@
 - Everything else (textures, vegetation, rocks, snow, water, sky, clouds) is procedural.
 
 ## Attribution
-- Include the Copernicus DEM attribution required by data/raw/eula_F.pdf and the OpenStreetMap
-  attribution (ODbL) in the page (small, unobtrusive credits line) and in README.md.
+- Include the Regione Lombardia (IODL 2.0), Copernicus DEM (data/raw/eula_F.pdf) and OpenStreetMap
+  (ODbL) attributions in the page (small, unobtrusive credits line) and in README.md.
+- The page shows a small version line: v1.0.<revision> (commits touching this folder) and the
+  build date, injected by tools/build.mjs.
 
 ## Verification
 - Visual-critic subagents receive ONLY rendered images/video, never code or reasoning.

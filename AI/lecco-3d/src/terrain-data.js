@@ -36,48 +36,59 @@ export async function loadTerrain() {
 
 export const terrain = { heights: null, crest: null };
 
-// Resegone crest patch (tools/bake-crest.mjs): 4 m residuals added to the GLO-30 heights.
+// Crest patches (tools/bake-crest.mjs): 4 m residuals added to the base heights, one per
+// hero region, concatenated in crest.bin (patch.offset = first sample).
 async function loadCrest() {
   const c = meta.crest;
-  if (!c || !crestBlob.length) return null;
+  if (!c || !c.patches.length || !crestBlob.length) return null;
   const stream = new Blob([crestBlob]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   const b = new Uint8Array(await new Response(stream).arrayBuffer());
-  const W = c.w, H = c.h, n = W * H;
-  const q = new Int16Array(n), res = new Float32Array(n);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const s = j * W + i;
-    const a = i > 0 ? q[s - 1] : 0, bb = j > 0 ? q[s - W] : 0, cc = i > 0 && j > 0 ? q[s - W - 1] : 0;
-    q[s] = ((b[s] << 8) | b[n + s]) + (a + bb - cc);
-    res[s] = q[s] * c.quantum;
+  let total = 0;
+  for (const pt of c.patches) total += pt.w * pt.h;
+  const res = new Float32Array(total);
+  for (const pt of c.patches) {
+    const W = pt.w, H = pt.h, n = W * H, o = pt.offset, bo = 2 * o;
+    const q = new Int16Array(n);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const s = j * W + i;
+      const a = i > 0 ? q[s - 1] : 0, bb = j > 0 ? q[s - W] : 0, cc = i > 0 && j > 0 ? q[s - W - 1] : 0;
+      q[s] = ((b[bo + s] << 8) | b[bo + n + s]) + (a + bb - cc);
+      res[o + s] = q[s] * pt.quantum;
+    }
   }
   terrain.crest = res;
   return res;
 }
 
-// Bilinear crest residual (0 outside the patch); mirrors crestLinear() in common.wgsl.
+// Bilinear crest residual (0 outside the patches); mirrors crestLinear() in common.wgsl.
 function crestLinear(x, z) {
   const R = terrain.crest;
   if (!R) return 0;
-  const c = meta.crest;
-  const gx = (x - c.origin[0]) / c.spacing, gz = (z - c.origin[1]) / c.spacing;
-  if (gx < 0 || gz < 0 || gx >= c.w - 1 || gz >= c.h - 1) return 0;
-  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz, s = iz * c.w + ix;
-  return (R[s] * (1 - fx) + R[s + 1] * fx) * (1 - fz) + (R[s + c.w] * (1 - fx) + R[s + c.w + 1] * fx) * fz;
+  for (const c of meta.crest.patches) {
+    const gx = (x - c.origin[0]) / c.spacing, gz = (z - c.origin[1]) / c.spacing;
+    if (gx < 0 || gz < 0 || gx >= c.w - 1 || gz >= c.h - 1) continue;
+    const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz, s = c.offset + iz * c.w + ix;
+    return (R[s] * (1 - fx) + R[s + 1] * fx) * (1 - fz) + (R[s + c.w] * (1 - fx) + R[s + c.w + 1] * fx) * fz;
+  }
+  return 0;
 }
 // Catmull-Rom crest residual; mirrors crestCubic() in common.wgsl.
 function crestCubic(x, z) {
   const R = terrain.crest;
   if (!R) return 0;
-  const c = meta.crest, W = c.w;
-  const gx = (x - c.origin[0]) / c.spacing, gz = (z - c.origin[1]) / c.spacing;
-  if (gx < 1 || gz < 1 || gx >= W - 2 || gz >= c.h - 2) return 0;
-  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
-  let s = (iz - 1) * W + ix - 1;
-  const r0 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
-  const r1 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
-  const r2 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
-  const r3 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]);
-  return cr(fz, r0, r1, r2, r3);
+  for (const c of meta.crest.patches) {
+    const W = c.w;
+    const gx = (x - c.origin[0]) / c.spacing, gz = (z - c.origin[1]) / c.spacing;
+    if (gx < 1 || gz < 1 || gx >= W - 2 || gz >= c.h - 2) continue;
+    const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
+    let s = c.offset + (iz - 1) * W + ix - 1;
+    const r0 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
+    const r1 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
+    const r2 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
+    const r3 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]);
+    return cr(fz, r0, r1, r2, r3);
+  }
+  return 0;
 }
 
 // Must match fallbackHeight() in shaders/common.wgsl.

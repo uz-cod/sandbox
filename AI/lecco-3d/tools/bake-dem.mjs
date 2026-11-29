@@ -11,7 +11,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { readGeoTiff } from './tiff.mjs';
-import { PEAKS, CROP } from '../src/peaks.js';
+import { PEAKS, CROP, HERO_REGIONS } from '../src/peaks.js';
 import { metresPerDegree, toUTM } from './geo.mjs';
 import { bakeCrest, bakeCrestReal } from './bake-crest.mjs';
 
@@ -395,10 +395,17 @@ export function bake({ quiet = false } = {}) {
       const [lat, lon] = toLatLon(x, z);
       return demAt((lon - dem.lon0) / dem.dLon, (dem.lat0 - lat) / dem.dLat);
     };
+    let parts;
     if (dtm5) {
       const fineAt = (x, z) => { const [lat, lon] = toLatLon(x, z); return dtm5(lat, lon); };
-      crest = bakeCrestReal(baseAt, fineAt, log);
-    } else crest = bakeCrest(baseAt, osmPeaks, log, gloAt);
+      parts = HERO_REGIONS.map((r) => bakeCrestReal(baseAt, fineAt, log, r));
+    } else parts = [bakeCrest(baseAt, osmPeaks, log, gloAt)].filter(Boolean);
+    // concatenate: per patch hi plane | lo plane, offsets in samples
+    let total = 0;
+    const patches = parts.map((pt) => { const m = { ...pt.meta, offset: total }; total += pt.meta.w * pt.meta.h; return m; });
+    const bytes = new Uint8Array(total * 2);
+    parts.forEach((pt, k) => bytes.set(pt.bytes, 2 * patches[k].offset));
+    crest = parts.length ? { bytes, meta: { patches } } : null;
   }
 
   // --- quantise + planar predictor + byte planes ---

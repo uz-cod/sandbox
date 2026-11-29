@@ -591,6 +591,7 @@ function buildUI() {
     }
   });
   $('credits').textContent = `${meta.attribution} · ${osmMeta.attribution}`;
+  $('version').textContent = `v${__APP_VERSION__} · aggiornato il ${__APP_DATE__}`;
   buildHutSearch();
   buildSpeed();
   $('profClose').addEventListener('click', (e) => { e.stopPropagation(); clearItinerary(); });

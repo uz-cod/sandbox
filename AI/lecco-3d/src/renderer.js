@@ -12,6 +12,7 @@ import treesScatterWGSL from './shaders/trees-scatter.wgsl';
 import treesDrawWGSL from './shaders/trees-draw.wgsl';
 import { buildTreeMeshes } from './trees.js';
 import { meta } from './terrain-data.js';
+import { HERO_REGIONS } from './peaks.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply, invert } from './math.js';
 
 const GRID = 128;                // cells per clipmap level side (must match terrain.wgsl)
@@ -42,14 +43,24 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   const extOrigin = [meta.origin[0] - MARGIN, meta.origin[1] - MARGIN];
 
   // ---------------------------------------------------------------- data textures
-  // rows [0, N): GLO-30 heights; rows [N, N + crest.h): Resegone crest residuals (columns [0, crest.w))
-  const cm = crest ? meta.crest : null;
-  const heightTex = device.createTexture({ size: [N, N + (cm ? cm.h : 0)], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  // rows [0, N): base heights; then one block of rows per crest patch (columns [0, patch.w))
+  const patches = crest ? meta.crest.patches : [];
+  let rows = N;
+  const patchRow = patches.map((pt) => { const r = rows; rows += pt.h; return r; });
+  const heightTex = device.createTexture({ size: [N, rows], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   device.queue.writeTexture({ texture: heightTex }, heights, { bytesPerRow: N * 4 }, [N, N]);
-  if (cm) device.queue.writeTexture({ texture: heightTex, origin: [0, N] }, crest, { bytesPerRow: cm.w * 4 }, [cm.w, cm.h]);
-  const crestWGSL = cm
-    ? `const CREST_O = vec2f(${cm.origin[0].toFixed(1)}, ${cm.origin[1].toFixed(1)});\nconst CREST_SP: f32 = ${cm.spacing.toFixed(1)};\nconst CREST_W: i32 = ${cm.w};\nconst CREST_H: i32 = ${cm.h};\n`
-    : 'const CREST_O = vec2f(0.0);\nconst CREST_SP: f32 = 1.0;\nconst CREST_W: i32 = 0;\nconst CREST_H: i32 = 0;\n';
+  patches.forEach((pt, k) => {
+    device.queue.writeTexture({ texture: heightTex, origin: [0, patchRow[k]] }, crest, { offset: pt.offset * 4, bytesPerRow: pt.w * 4 }, [pt.w, pt.h]);
+  });
+  const arr = (type, items) => `array<${type}, ${Math.max(1, items.length)}>(${items.length ? items.join(', ') : (type === 'vec4f' ? 'vec4f(0.0)' : type === 'u32' ? '0u' : '0')})`;
+  const f1 = (v) => v.toFixed(1);
+  const crestWGSL =
+    `const CREST_N: i32 = ${patches.length};\nconst CREST_SP: f32 = ${patches.length ? f1(patches[0].spacing) : '4.0'};\n` +
+    `var<private> CREST_RECT: ${'array<vec4f, ' + Math.max(1, patches.length) + '>'} = ${arr('vec4f', patches.map((pt) => `vec4f(${f1(pt.origin[0])}, ${f1(pt.origin[1])}, ${pt.w}.0, ${pt.h}.0)`))};\n` +
+    `var<private> CREST_ROW: array<i32, ${Math.max(1, patches.length)}> = ${arr('i32', patchRow.map(String))};\n` +
+    `const HERO_N: i32 = ${HERO_REGIONS.length};\n` +
+    `var<private> HERO_RECT: array<vec4f, ${HERO_REGIONS.length}> = ${arr('vec4f', HERO_REGIONS.map((r) => `vec4f(${f1(r.min[0])}, ${f1(r.min[1])}, ${f1(r.max[0])}, ${f1(r.max[1])})`))};\n` +
+    `var<private> HERO_COLS: array<u32, ${HERO_REGIONS.length}> = ${arr('u32', HERO_REGIONS.map((r) => `${(r.max[0] - r.min[0]) / 4 + 1}u`))};\n`;
   const waterTex = device.createTexture({ size: [N, N], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   device.queue.writeTexture({ texture: waterTex }, water, { bytesPerRow: N * 4 }, [N, N]);
   const landTex = device.createTexture({ size: [N, N], format: 'rg8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -344,18 +355,28 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   for (let v = 0; v < 4; v++) emit(32 + (v & 1), 32 + (v >> 1));
   const indexBuf = device.createBuffer({ size: idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(indexBuf, 0, idx);
-  // hero mesh (Resegone): regular 4 m grid, must match HERO_* in terrain.wgsl
-  const HERO_COLS = 576, HERO_ROWS = Math.round((5600 - 1300) / 4) + 1;
-  const heroIdx = new Uint32Array((HERO_COLS - 1) * (HERO_ROWS - 1) * 6);
-  let ho = 0;
-  for (let j = 0; j < HERO_ROWS - 1; j++) for (let i = 0; i < HERO_COLS - 1; i++) {
-    const v = j * HERO_COLS + i;
-    heroIdx[ho++] = v; heroIdx[ho++] = v + HERO_COLS; heroIdx[ho++] = v + HERO_COLS + 1;
-    heroIdx[ho++] = v; heroIdx[ho++] = v + HERO_COLS + 1; heroIdx[ho++] = v + 1;
+  // hero meshes (src/peaks.js HERO_REGIONS): regular 4 m grids, one index range per region,
+  // vertex ids local to the region (vsHero derives xz from vertex_index + instance_index)
+  const HERO_FAR = 16000;   // must match HERO_FAR in terrain.wgsl
+  const heroRanges = [];
+  let heroTotal = 0;
+  for (const r of HERO_REGIONS) {
+    const cols = (r.max[0] - r.min[0]) / 4 + 1, rws = (r.max[1] - r.min[1]) / 4 + 1;
+    heroRanges.push({ first: heroTotal, count: (cols - 1) * (rws - 1) * 6, cols, rows: rws });
+    heroTotal += (cols - 1) * (rws - 1) * 6;
+  }
+  const heroIdx = new Uint32Array(heroTotal);
+  for (const hr of heroRanges) {
+    let ho = hr.first;
+    const C = hr.cols;
+    for (let j = 0; j < hr.rows - 1; j++) for (let i = 0; i < C - 1; i++) {
+      const v = j * C + i;
+      heroIdx[ho++] = v; heroIdx[ho++] = v + C; heroIdx[ho++] = v + C + 1;
+      heroIdx[ho++] = v; heroIdx[ho++] = v + C + 1; heroIdx[ho++] = v + 1;
+    }
   }
   const heroIndexBuf = device.createBuffer({ size: heroIdx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(heroIndexBuf, 0, heroIdx);
-  const heroCount = heroIdx.length;
   const levelFirst = new Uint32Array(LEVELS);
   const levelCount = new Uint32Array(LEVELS);
 
@@ -437,7 +458,13 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
     for (let l = 0; l < nl; l++) pass.drawIndexed(levelCount[l], 1, levelFirst[l], 0, l);
     pass.setPipeline(heroPipe);
     pass.setIndexBuffer(heroIndexBuf, 'uint32');
-    pass.drawIndexed(heroCount);
+    for (let k = 0; k < heroRanges.length; k++) {
+      // beyond ~16 km a 4 m mesh is sub-pixel even at telephoto zoom: the clipmap takes over
+      // (the discard test in fsTerrain then keeps the clipmap's fragments: see heroFar below)
+      const r = HERO_REGIONS[k];
+      const dx = Math.max(r.min[0] - cam.x, 0, cam.x - r.max[0]), dz = Math.max(r.min[1] - cam.z, 0, cam.z - r.max[1]);
+      if (dx * dx + dz * dz < HERO_FAR * HERO_FAR) pass.drawIndexed(heroRanges[k].count, 1, heroRanges[k].first, 0, k);
+    }
     if (meshVerts > 0) {
       pass.setPipeline(buildPipe);
       pass.setBindGroup(0, buildBG);

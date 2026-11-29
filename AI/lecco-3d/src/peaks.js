@@ -25,6 +25,14 @@ export const PEAKS = [
 // Crop: 25 x 25 km square centred here (local equirectangular projection, metres).
 export const CROP = { lat: 45.885, lon: 9.40, extent: 25000, samples: 2048 };
 
+// Hero regions: fine 4 m mesh + 5 m DTM detail (crest patches). Local metres (x east, z south),
+// multiples of 4 m. Must not overlap.
+export const HERO_REGIONS = [
+  { name: 'Resegone', min: [4300, 1300], max: [6600, 5600] },
+  { name: 'Grigne', min: [-2700, -8400], max: [600, -3000] },
+  { name: 'Magnodeno', min: [1700, 1500], max: [4300, 6600] },   // incl. Pizzo d'Erna, borders the Resegone
+];
+
 // Selectable trail hubs (not summits): every marked route passing here is listed with its
 // destinations. Positions come from route ends in the OSM data; names are curated because the
 // cable car (aerialway) is not in the current OSM extract.

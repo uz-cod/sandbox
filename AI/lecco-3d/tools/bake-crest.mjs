@@ -233,8 +233,8 @@ export function bakeCrest(base, peaks, log, notchRef = base) {
  * @param base (x, z) -> runtime base height (Catmull-Rom of the 12 m grid)
  * @param fine (x, z) -> DTM 5x5 height (NaN where missing)
  */
-export function bakeCrestReal(base, fine, log) {
-  const X0 = 4300, Z0 = 1300, X1 = 6600, Z1 = 5600, FE = 150;
+export function bakeCrestReal(base, fine, log, region) {
+  const [X0, Z0] = region.min, [X1, Z1] = region.max, FE = 150;
   const W = Math.round((X1 - X0) / CREST_SP) + 1, Hh = Math.round((Z1 - Z0) / CREST_SP) + 1;
   const res = new Float32Array(W * Hh);
   let maxUp = 0, maxDown = 0, rms = 0;
@@ -256,6 +256,6 @@ export function bakeCrestReal(base, fine, log) {
     const v = (q[s] - (a + b - c)) & 0xffff;
     bytes[s] = v >> 8; bytes[W * Hh + s] = v & 255;
   }
-  log(`crest patch (DTM 5x5): grid ${W}x${Hh} @ ${CREST_SP} m, residual ${maxDown.toFixed(1)}..+${maxUp.toFixed(1)} m, rms ${Math.sqrt(rms / (W * Hh)).toFixed(2)} m`);
-  return { bytes, meta: { origin: [X0, Z0], spacing: CREST_SP, w: W, h: Hh, quantum: Q, source: 'Regione Lombardia DTM 5x5' } };
+  log(`crest patch ${region.name} (DTM 5x5): grid ${W}x${Hh} @ ${CREST_SP} m, residual ${maxDown.toFixed(1)}..+${maxUp.toFixed(1)} m, rms ${Math.sqrt(rms / (W * Hh)).toFixed(2)} m`);
+  return { bytes, meta: { name: region.name, origin: [X0, Z0], spacing: CREST_SP, w: W, h: Hh, quantum: Q, source: 'Regione Lombardia DTM 5x5' } };
 }
