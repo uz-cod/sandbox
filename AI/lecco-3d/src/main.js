@@ -148,7 +148,8 @@ function selectItinerary(it, row, fromName, toName) {
   selRow?.classList.remove('sel'); selRow = row; row.classList.add('sel');
   const pts = sampleItinerary(it);
   profile = { it, pts, fromName, toName };
-  renderer.setItinerary(it.segA, it.segB);
+  // dashes run uphill: towards the higher end of the itinerary
+  renderer.setItinerary(it.segA, it.segB, pts[pts.length - 1].h >= pts[0].h ? 1 : -1);
   renderer.setCursor(1e9, 1e9);
   drawProfile();
   frameItinerary(pts);

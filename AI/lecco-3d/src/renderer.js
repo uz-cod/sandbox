@@ -560,7 +560,7 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   function setSeason(s) { frame.set([s.autumn, s.winter, s.dry, s.treeSnow], U_SEASON); frame[U_MISC] = s.snow; }
   function setTrees(on) { treesOn = on; }
   function setClouds(cov) { frame[U_CLOUDS + 2] = cov; }
-  function setItinerary(a, b) { frame[U_SEL] = a; frame[U_SEL + 1] = b; }
+  function setItinerary(a, b, dir = 1) { frame[U_SEL] = a; frame[U_SEL + 1] = b; frame[U_CLOUDS + 3] = dir; }
   function setCursor(x, z) { frame[U_SEL + 2] = x; frame[U_SEL + 3] = z; }
 
   return { device, resize, render, capture, setSelection, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };

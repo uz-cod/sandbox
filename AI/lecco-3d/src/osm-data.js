@@ -86,10 +86,14 @@ export async function loadOsm() {
     const dir = it.end > it.start ? 1 : -1;
     const d = Math.max(0, DIFFS.indexOf(it.diff));
     it.segA = s;                                   // contiguous segment range: lets the shader emphasise one itinerary
+    let cum = 0;                                   // distance from the itinerary start (animated dashes)
     for (let i = it.start; i !== it.end; i += dir) {
       const a = i, b = i + dir;
       segs.set([routePts[2 * a], routePts[2 * a + 1], routePts[2 * b], routePts[2 * b + 1]], s * 4);
-      attr[s] = HL_FLAG | (d << 9) | (peakBit(it.peak ?? it.place) << 16);
+      // cumulative distance mod 1024 m in 1/4 m (12 bits: attr bits 12..15 low, 24..31 high)
+      const q = Math.round((cum % 1024) * 4) & 4095;
+      attr[s] = HL_FLAG | (d << 9) | (peakBit(it.peak ?? it.place) << 16) | ((q & 15) << 12) | ((q >> 4) << 24);
+      cum += Math.hypot(routePts[2 * b] - routePts[2 * a], routePts[2 * b + 1] - routePts[2 * a + 1]);
       half[s] = HL_MARGIN - BORDER - 0.5;
       s++;
     }

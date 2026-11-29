@@ -13,7 +13,7 @@ struct Frame {
   fog: vec4f,            // density at 200 m, height falloff, exposure, 2 * tan(vertical fov / 2)
   misc: vec4f,           // snow line, relief scale, debug view, unused
   grid: vec4f,           // OSM feature grid: origin x, origin z, cell size, cells per side
-  clouds: vec4f,         // random offset x, z, coverage (0 = clear), unused
+  clouds: vec4f,         // random offset x, z, coverage (0 = clear), w = uphill sign of the selected itinerary
   sel: vec4f,            // selected itinerary segment range [x, y), profile cursor x, z
   season: vec4f,         // autumn foliage, winter bareness, meadow dryness, snow on trees (0..1)
 };

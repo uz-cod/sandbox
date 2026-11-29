@@ -314,12 +314,20 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
       hlA = inOut * select(0.92, 0.45, anySel) * smoothstep(30.0, 140.0, dist);   // near the eye the real trail shows
       if (ft.selD < 1e8) {
         // the selected itinerary: wider, with a white casing, on top of the others
-        let sc = clamp(pfx * 2.0, 1.0, 45.0);
+        let sc = clamp(pfx * 3.6, 1.6, 75.0);
         let so = sc + clamp(pfx * 1.3, 0.4, 16.0);
         let sCore = 1.0 - smoothstep(sc - aa, sc + aa, ft.selD);
         let sOut = 1.0 - smoothstep(so - aa, so + aa, ft.selD);
         if (sOut > 0.0) {
-          hlCol = mix(vec3f(1.0, 1.0, 1.0) * 1.2, c, sCore / max(sOut, 1e-3));
+          // animated dashes running uphill (F.clouds.w = +1 / -1: direction of increasing height
+          // along the itinerary). Period: a power of two (so it divides the 1024 m wrap of selS)
+          // of about 22 px on screen, dashes move ~1.5 periods per second.
+          let period = exp2(clamp(round(log2(pfx * 30.0)), 3.0, 10.0));
+          let ph = fract((ft.selS * F.clouds.w - F.camPos.w * period * 1.5) / period);
+          let daa = clamp(pfx / period * 1.5, 0.02, 0.25);
+          let dash = smoothstep(0.0, daa, ph) * (1.0 - smoothstep(0.45 - daa, 0.45, ph));
+          let inner = mix(c * 0.6, vec3f(1.0, 1.0, 0.95) * 1.6, dash);
+          hlCol = mix(vec3f(0.03, 0.03, 0.03), inner, sCore / max(sOut, 1e-3));
           hlA = max(hlA, sOut * 0.97 * smoothstep(20.0, 90.0, dist));
         }
       }
