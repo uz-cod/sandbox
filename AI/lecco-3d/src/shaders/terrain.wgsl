@@ -99,10 +99,13 @@ fn crestSunVis(p: vec3f) -> f32 {
   let lxz = max(length(L.xz), 1e-4);
   let sdir = L.xz / lxz;
   let tanE = L.y / lxz;
+  // reference height from the same (bilinear) function the march samples: the rendered surface
+  // (cubic + micro relief) would self-shadow in every hollow
+  let h0 = heightFast(p.xz) + 1.5;
   var vis = 1.0;
-  var t = 3.0;
+  var t = 4.0;
   for (var k = 0; k < 9; k++) {
-    let margin = (p.y + 1.0 + t * tanE - heightFast(p.xz + sdir * t)) / t;
+    let margin = (h0 + t * tanE - heightFast(p.xz + sdir * t)) / t;
     vis = min(vis, clamp(0.5 + margin / 0.08, 0.0, 1.0));
     t *= 1.45;
   }

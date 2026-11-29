@@ -23,7 +23,7 @@ export const PEAKS = [
 ];
 
 // Crop: 25 x 25 km square centred here (local equirectangular projection, metres).
-export const CROP = { lat: 45.885, lon: 9.40, extent: 25000, samples: 1024 };
+export const CROP = { lat: 45.885, lon: 9.40, extent: 25000, samples: 2048 };
 
 // Selectable trail hubs (not summits): every marked route passing here is listed with its
 // destinations. Positions come from route ends in the OSM data; names are curated because the

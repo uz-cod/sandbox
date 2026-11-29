@@ -143,6 +143,11 @@ them with `git add -f` (data/raw is ignored).
 produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
+Terrain heights inside the scene: TINITALY 1.1 10 m DTM © Istituto Nazionale di Geofisica e
+Vulcanologia (INGV), CC BY 4.0 — Tarquini S. et al., doi:10.13127/tinitaly/1.1
+(data/raw/tinitaly/, cropped from tile w50550_s10). GLO-30 is used outside it and for the
+Resegone crest notches.
+
 Trails, hiking routes, huts and crosses: © OpenStreetMap contributors, available under the
 Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
 

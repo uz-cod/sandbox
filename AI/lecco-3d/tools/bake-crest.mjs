@@ -20,7 +20,7 @@ const CREST_NAMES = [
 ];
 export const CREST_SP = 4;           // m, must divide the hero mesh lattice (terrain.wgsl)
 const HERO_ORIGIN = [4300, 1300];    // hero mesh origin (terrain.wgsl HERO_MIN)
-const STRIP = 170, FEATHER = 80, END_FADE = 70;
+const STRIP = 230, FEATHER = 90, END_FADE = 70;
 const LOWER_MAX = 50;                // lowering bound below GLO-30 (m), + 30 m slack
 const Q = 0.05;                      // residual quantum (m)
 
@@ -39,7 +39,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
  * @param base (x, z) -> GLO-30 height as sampled at runtime (Catmull-Rom)
  * @param peaks OSM peaks [{name, ele, x, z}] in the local frame
  */
-export function bakeCrest(base, peaks, log) {
+export function bakeCrest(base, peaks, log, notchRef = base) {
   // --- tower list along the crest (N -> S), merged when closer than 45 m
   let teeth = [];
   for (const name of CREST_NAMES) {
@@ -67,7 +67,7 @@ export function bakeCrest(base, peaks, log) {
     const a = teeth[i], b = teeth[i + 1], gap = b.s - a.s;
     let m = Infinity, mt = 0.5;
     for (let k = 1; k < 20; k++) {
-      const t = k / 20, h = base(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+      const t = k / 20, h = notchRef(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
       if (h < m) { m = h; mt = t; }
     }
     const lower = Math.min(a.h, b.h);
@@ -185,7 +185,7 @@ export function bakeCrest(base, peaks, log) {
     const sw = s + vnoise(ad / 55 + (west ? 0 : 40), 23) * 9 * smooth(10, 60, ad);
     const env = envelope(sw), C = crest(sw);
     const up = envelope(s) - crestBase(s);                 // uplift of the crest line (>= ~0)
-    const Lt = west ? 17 : 13, Ln = west ? 150 : 95;
+    const Lt = west ? 42 : 24, Ln = west ? 230 : 120;
     const top = Math.sqrt(d * d + 36) - 6;                 // rounded crest edge
     let F = hb + up * Math.exp(-top / Lt) + (C - env) * Math.exp(-ad / Ln);
     // rock: blocky multi-scale relief, fractures and ribs elongated down the faces (noise in
@@ -219,7 +219,7 @@ export function bakeCrest(base, peaks, log) {
   log(`crest patch: ${teeth.length} towers, ${cols.length} notches, grid ${W}x${Hh} @ ${CREST_SP} m, residual ${maxDown.toFixed(0)}..+${maxUp.toFixed(0)} m`);
   for (let i = 0; i < teeth.length; i++) {
     const t = teeth[i];
-    log(`    ${t.name.padEnd(24)} ${String(t.h).padStart(4)} m (GLO-30 ${base(t.x, t.z).toFixed(0)})${cols[i] ? `   notch ${cols[i].h.toFixed(0)} m (GLO-30 min ${cols[i].glo.toFixed(0)})` : ''}`);
+    log(`    ${t.name.padEnd(24)} ${String(t.h).padStart(4)} m (base ${base(t.x, t.z).toFixed(0)})${cols[i] ? `   notch ${cols[i].h.toFixed(0)} m (GLO-30 min ${cols[i].glo.toFixed(0)})` : ''}`);
   }
   return {
     bytes,

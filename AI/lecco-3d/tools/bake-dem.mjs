@@ -7,12 +7,12 @@
 // DEM with Catmull-Rom, flatten lakes per connected component, quantise to uint16 and encode
 // with a planar predictor (a + b - c) so deflate compresses the smooth terrain well.
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { readGeoTiff } from './tiff.mjs';
 import { PEAKS, CROP } from '../src/peaks.js';
-import { metresPerDegree } from './geo.mjs';
+import { metresPerDegree, toUTM } from './geo.mjs';
 import { bakeCrest } from './bake-crest.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,6 +20,32 @@ const RAW = join(ROOT, 'data/raw');
 const DEM_FILE = join(RAW, 'Copernicus_DSM_COG_10_N45_00_E009_00_DEM.tif');
 const WBM_FILE = join(RAW, 'Copernicus_DSM_COG_10_N45_00_E009_00_WBM.tif');
 const OUT_DIR = join(ROOT, 'src/generated');
+const TIN_DIR = join(RAW, 'tinitaly');
+
+// TINITALY 1.1 (INGV, 10 m DTM, UTM 32N) crop: bare-earth heights, preferred over GLO-30 (a DSM
+// that includes the forest canopy) wherever it exists. Returns (lat, lon) -> height | NaN.
+function loadTinitaly(log) {
+  const metaFile = join(TIN_DIR, 'lecco_10m.json');
+  if (!existsSync(metaFile)) return null;
+  const m = JSON.parse(readFileSync(metaFile, 'utf8'));
+  const raw = inflateRawSync(readFileSync(join(TIN_DIR, 'lecco_10m.i16.deflate')));
+  const q = new Int16Array(Uint8Array.from(raw).buffer);
+  const W = m.width, Hh = m.height, w = new Float64Array(4), v = new Float64Array(4);
+  log(`TINITALY ${W}x${Hh} @ ${m.spacing} m (EPSG:32632)`);
+  return (lat, lon) => {
+    const [e, n] = toUTM(lat, lon, 9);
+    const px = (e - m.ulx) / m.spacing - 0.5, py = (m.uly - n) / m.spacing - 0.5;   // cell centres
+    if (px < 1 || py < 1 || px > W - 3 || py > Hh - 3) return NaN;
+    const ix = Math.floor(px), iy = Math.floor(py);
+    catmull(px - ix, w); catmull(py - iy, v);
+    let h = 0;
+    for (let j = 0; j < 4; j++) {
+      const row = (iy - 1 + j) * W + ix - 1;
+      h += v[j] * (w[0] * q[row] + w[1] * q[row + 1] + w[2] * q[row + 2] + w[3] * q[row + 3]);
+    }
+    return h * 0.1;
+  };
+}
 
 function catmull(t, w) {
   const t2 = t * t, t3 = t2 * t;
@@ -65,6 +91,8 @@ export function bake({ quiet = false } = {}) {
     return wbm.data[py * wbm.width + px];
   };
 
+  const tin = loadTinitaly(log);
+  let nTin = 0;
   const water = new Uint8Array(N * N); // water fraction 0..255
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
@@ -72,7 +100,9 @@ export function bake({ quiet = false } = {}) {
       const [lat, lon] = toLatLon(x, z);
       const px = (lon - dem.lon0) / dem.dLon, py = (dem.lat0 - lat) / dem.dLat;
       if (px < 1 || py < 1 || px > dem.width - 2 || py > dem.height - 2) throw new Error('crop exceeds DEM tile');
-      H[j * N + i] = demAt(px, py);
+      const ht = tin ? tin(lat, lon) : NaN;
+      H[j * N + i] = Number.isNaN(ht) ? demAt(px, py) : ht;
+      if (!Number.isNaN(ht)) nTin++;
       // 3x3 supersampled water fraction (WBM classes 1 ocean, 2 lake, 3 river)
       let wsum = 0;
       for (let sj = -1; sj <= 1; sj++) for (let si = -1; si <= 1; si++) {
@@ -82,6 +112,8 @@ export function bake({ quiet = false } = {}) {
       water[j * N + i] = Math.round((wsum / 9) * 255);
     }
   }
+
+  if (tin) log(`heights from TINITALY: ${((100 * nTin) / (N * N)).toFixed(1)} % of the crop (rest GLO-30)`);
 
   // --- lakes: flatten each connected water component to its median height ---
   const comp = new Int32Array(N * N).fill(-1);
@@ -134,9 +166,10 @@ export function bake({ quiet = false } = {}) {
       const [px, pz] = toXZ(pk.lat / 1e6, pk.lon / 1e6);
       if (px > 4400 && px < 6500 && pz > 1500 && pz < 5000) continue;   // Resegone: crest patch below
       const ci = Math.round((px + HALF) / SP), cj = Math.round((pz + HALF) / SP);
-      if (ci < 4 || cj < 4 || ci >= N - 4 || cj >= N - 4) continue;
+      if (ci < 8 || cj < 8 || ci >= N - 8 || cj >= N - 8) continue;
       let m = -Infinity;
-      for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) m = Math.max(m, H[(cj + dj) * N + ci + di]);
+      const SR = Math.round(73 / SP);
+      for (let dj = -SR; dj <= SR; dj++) for (let di = -SR; di <= SR; di++) m = Math.max(m, H[(cj + dj) * N + ci + di]);
       const deficit = pk.ele - m;
       if (deficit < 6 || deficit > 160) continue;               // fine already, or suspicious data
       const R = Math.ceil(deficit / SLOPE / SP) + 1;
@@ -168,7 +201,7 @@ export function bake({ quiet = false } = {}) {
     }
     for (const [la, lo] of ex.pois || []) put(la / 1e6, lo / 1e6, 4);
     // separable box blur twice (~ +-8 samples = 200 m each pass)
-    const R = 8, tmp = new Float32Array(N * N);
+    const R = Math.round(200 / SP), tmp = new Float32Array(N * N);
     const blur = (src, dst, horiz) => {
       for (let a2 = 0; a2 < N; a2++) {
         let acc = 0;
@@ -283,7 +316,7 @@ export function bake({ quiet = false } = {}) {
     if (j < N - 1) { relax(s, s + N, 1); if (i < N - 1) relax(s, s + N + 1, 1.414); if (i > 0) relax(s, s + N - 1, 1.414); }
   }
   const shore = new Uint8Array(N * N);
-  for (let s = 0; s < N * N; s++) shore[s] = Math.min(255, Math.round(Math.min(dist[s], 1e3) * 6));
+  for (let s = 0; s < N * N; s++) shore[s] = Math.min(255, Math.round(Math.min(dist[s], 1e4) * SP * 0.25));   // 1 unit = 4 m
 
   // --- peaks: snap to highest sample within radius ---
   const peaks = PEAKS.map((p) => {
@@ -324,7 +357,12 @@ export function bake({ quiet = false } = {}) {
       const [x, z] = toXZ(p.lat / 1e6, p.lon / 1e6);
       return { name: p.name, ele: p.ele, x, z };
     });
-    crest = bakeCrest(baseAt, osmPeaks, log);
+    // notch reference: GLO-30 (radar DSM: crest cols within ~20 m), TINITALY smooths the crest
+    const gloAt = (x, z) => {
+      const [lat, lon] = toLatLon(x, z);
+      return demAt((lon - dem.lon0) / dem.dLon, (dem.lat0 - lat) / dem.dLat);
+    };
+    crest = bakeCrest(baseAt, osmPeaks, log, gloAt);
   }
 
   // --- quantise + planar predictor + byte planes ---
@@ -354,7 +392,7 @@ export function bake({ quiet = false } = {}) {
     hMin, hMax, hScale: scale,
     peaks,
     crest: crest ? crest.meta : null,
-    attribution: 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
+    attribution: 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved' + (tin ? ' · TINITALY 1.1 DTM © INGV (CC BY 4.0)' : ''),
   };
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(join(OUT_DIR, 'terrain.bin'), bin);

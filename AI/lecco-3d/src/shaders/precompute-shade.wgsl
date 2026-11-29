@@ -26,10 +26,10 @@ fn csShade(@builtin(global_invocation_id) id: vec3u) {
   for (var k = 0; k < 80; k++) {
     let q = p + sdir * t;
     var hs = heightFast(q);
-    var h0 = hc + 3.0;
-    if (t < CREST_NEAR) { hs -= crestLinear(q); h0 = hcB + 3.0; }
+    var h0 = hc + 5.0;
+    if (t < CREST_NEAR) { hs -= crestLinear(q); h0 = hcB + 5.0; }
     let margin = (h0 + t * tanE - hs) / t;
-    vis = min(vis, clamp(0.5 + margin / 0.05, 0.0, 1.0));
+    vis = min(vis, clamp(0.5 + margin / 0.12, 0.0, 1.0));   // soft: 10 m data is noisy at grazing sun
     if (vis <= 0.0 || t > 16000.0) { break; }
     t = t * 1.07 + 4.0;
   }
