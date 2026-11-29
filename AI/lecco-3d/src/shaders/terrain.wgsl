@@ -16,13 +16,24 @@ struct Level {
 @group(0) @binding(6) var linSamp: sampler;
 @group(0) @binding(12) var landTex: texture_2d<f32>;   // (industrial, green) over crop
 const GRID: u32 = 128u;
-const RELIEF_WL: f32 = 56.0;   // wavelength of the first micro-relief octave (m)
+const RELIEF_WL: f32 = 56.0;
+const RESEGONE_XZ = vec2f(5340.0, 2945.0);   // Punta Cermenati (baked summit)   // wavelength of the first micro-relief octave (m)
 
 struct VSOut {
   @builtin(position) pos: vec4f,
   @location(0) world: vec3f,
   @location(1) baseH: f32,
+  @location(2) @interpolate(flat) hero: f32,
 };
+
+// HERO REGION — the Resegone massif gets its own fine mesh (6 m) beyond HERO_R0 from the camera,
+// where the clipmap rings would be coarser and would erase the teeth (100 m cells at 6 km).
+const HERO_MIN = vec2f(4300.0, 1300.0);
+const HERO_MAX = vec2f(6600.0, 5600.0);
+const HERO_SP: f32 = 4.0;          // = CREST_SP: vertices sit on the crest patch samples
+const HERO_COLS: u32 = 576u;                   // vertices per row: (HERO_MAX.x - HERO_MIN.x) / HERO_SP + 1
+const HERO_R0: f32 = 260.0;                    // clipmap level spacing exceeds 6 m beyond ~250 m
+fn inHero(xz: vec2f) -> bool { return all(xz >= HERO_MIN) && all(xz <= HERO_MAX); }
 
 fn extUV(xz: vec2f) -> vec2f { return (xz - F.ext.xy) * F.ext.w; }
 fn waterUV(xz: vec2f) -> vec2f { return ((xz - F.terr.xy) / F.terr.z + 0.5) / F.terr.w; }
@@ -60,16 +71,55 @@ fn vsTerrain(@builtin(vertex_index) vid: u32, @builtin(instance_index) li: u32) 
   let gm = gi - fract(gi * 0.5) * 2.0 * morph;
   xz = L.origin + gm * L.spacing;
 
+  var o = terrainVertex(xz, L.spacing < 17.0);
+  o.hero = 0.0;
+  return o;
+}
+
+@vertex
+fn vsHero(@builtin(vertex_index) vid: u32) -> VSOut {
+  let xz = HERO_MIN + vec2f(f32(vid % HERO_COLS), f32(vid / HERO_COLS)) * HERO_SP;
+  var o = terrainVertex(xz, false);
+  o.hero = 1.0;
+  return o;
+}
+
+// Base normal from the precomputed (GLO-30) normal (x, z) plus the crest patch gradient.
+fn withCrest(nxz: vec2f, xz: vec2f) -> vec3f {
+  let ny = sqrt(max(0.0, 1.0 - dot(nxz, nxz)));
+  if (!inCrest(xz)) { return vec3f(nxz.x, ny, nxz.y); }
+  let g = -nxz / max(ny, 0.05) + crestGrad(xz);
+  return normalize(vec3f(-g.x, 1.0, -g.y));
+}
+
+// Towers shadowing each other at full patch resolution (short march, crest region only).
+fn crestSunVis(p: vec3f) -> f32 {
+  if (!inCrest(p.xz)) { return 1.0; }
+  let L = F.sunDir.xyz;
+  let lxz = max(length(L.xz), 1e-4);
+  let sdir = L.xz / lxz;
+  let tanE = L.y / lxz;
+  var vis = 1.0;
+  var t = 3.0;
+  for (var k = 0; k < 9; k++) {
+    let margin = (p.y + 1.0 + t * tanE - heightFast(p.xz + sdir * t)) / t;
+    vis = min(vis, clamp(0.5 + margin / 0.08, 0.0, 1.0));
+    t *= 1.45;
+  }
+  return vis;
+}
+
+fn terrainVertex(xz: vec2f, fineFeatures: bool) -> VSOut {
   var h = heightAt(xz);
   var disp = 0.0;
   let uv = extUV(xz);
   if (insideUnit(uv)) {
     let ns = textureSampleLevel(normalTex, linSamp, uv, 0.0);
-    let ny = sqrt(max(0.0, 1.0 - ns.x * ns.x - ns.y * ns.y));
+    let ny = withCrest(ns.xy, xz).y;
     let d3 = distance(vec3f(xz.x, h, xz.y), F.camPos.xyz);
     disp = reliefD(xz, RELIEF_WL, 4, d3, 12.0).x * reliefAmp(rockiness(ny, ns.z), waterAt(xz).r) * F.misc.y;
     if (d3 < 5000.0) {
-      let ft = features(xz, L.spacing < 17.0);
+      let ft = features(xz, fineFeatures);
       h = mix(h, ft.padH, ft.padW);                       // building / cross pads
       let trailW = 1.0 - smoothstep(0.0, 1.5, ft.edge);   // trails are smooth, slightly sunk
       disp *= 1.0 - max(ft.padW, trailW);
@@ -102,7 +152,11 @@ fn material(p: vec3f, nb: vec3f, n: vec3f, curv: f32, relief: f32, dist: f32) ->
 
   // --- limestone / dolomite: pale grey, warm stains, strata bands
   // strata bands fade out before they alias
-  let strata = mix(0.5, sin(p.y * 0.55 + n2 * 3.0 + n3 * 1.5) * 0.5 + 0.5, 1.0 - smoothstep(250.0, 1200.0, dist));
+  // bedding: on the Resegone the strata dip ~22° to the south (reference photo from Lecco: the
+  // ledges cross the west face descending to the right); elsewhere they are near horizontal
+  let rese = exp(-dot(p.xz - RESEGONE_XZ, p.xz - RESEGONE_XZ) / (2.0 * 2600.0 * 2600.0));
+  let bed = p.y + p.z * 0.40 * rese;
+  let strata = mix(0.5, sin(bed * 0.55 + n2 * 3.0 + n3 * 1.5) * 0.5 + 0.5, 1.0 - smoothstep(400.0, 2500.0, dist));
   var rock = mix(vec3f(0.17, 0.165, 0.155), vec3f(0.31, 0.30, 0.28), strata * 0.5 + n3 * 0.25 + 0.2);
   // vertical water / lichen streaks on cliffs
   let tc = normalize(vec2f(-nb.z, nb.x) + vec2f(1e-4, 0.0));
@@ -184,6 +238,10 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   // geometric normal (only used outside the precomputed region); uniform control flow
   var geoN = normalize(cross(dpdy(p), dpdx(p)));
   geoN = select(geoN, -geoN, geoN.y < 0.0);
+  // hero region hand-over: the fine Resegone mesh beyond HERO_R0, the clipmap elsewhere
+  let cheb = max(abs(p.x - F.camPos.x), abs(p.z - F.camPos.z));
+  let heroHere = inHero(p.xz) && cheb > HERO_R0;
+  if ((in.hero > 0.5) != heroHere) { discard; }
 
   let toCam = F.camPos.xyz - p;
   let dist = length(toCam);
@@ -198,7 +256,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   let uv = extUV(p.xz);
   if (insideUnit(uv)) {
     let ns = textureSampleLevel(normalTex, linSamp, uv, 0.0);
-    nBase = vec3f(ns.x, sqrt(max(0.0, 1.0 - ns.x * ns.x - ns.y * ns.y)), ns.y);
+    nBase = withCrest(ns.xy, p.xz);
     curv = ns.z;
     let sh = textureSampleLevel(shadeTex, linSamp, uv, 0.0);
     sunVis = sh.r; ao = sh.g; skyView = sh.b;
@@ -220,7 +278,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   var albedo = surf.albedo;
   var hlCol = vec3f(0.0);
   var hlA = 0.0;
-  let pfx = dist * 1.155 * F.screen.w;                 // pixel footprint (m)
+  let pfx = dist * F.fog.w * F.screen.w;               // pixel footprint (m)
   let featRange = select(6000.0, 22000.0, F.misc.w > 0.5);
   if (dist < featRange && water < 0.5) {
     let ft = features(p.xz, true);
@@ -287,7 +345,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
     }
     }
   }
-  sunVis *= cloudShadow(p);
+  sunVis *= cloudShadow(p) * crestSunVis(p);
   let ndl = max(dot(n, Ls), 0.0);
   // wrap a little on snow (subsurface-ish), sharper on rock
   let diff = mix(ndl, max((dot(n, Ls) + 0.25) / 1.25, 0.0), surf.snow * 0.6);

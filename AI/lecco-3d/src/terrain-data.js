@@ -2,6 +2,7 @@
 // queries for the camera ground clamp (allocation-free).
 import meta from './generated/terrain.json';
 import blob from './generated/terrain.bin';
+import crestBlob from './generated/crest.bin';
 
 export { meta };
 
@@ -29,10 +30,55 @@ export async function loadTerrain() {
     }
   }
   terrain.heights = heights;
-  return { heights, water, land };
+  const crest = await loadCrest();
+  return { heights, water, land, crest };
 }
 
-export const terrain = { heights: null };
+export const terrain = { heights: null, crest: null };
+
+// Resegone crest patch (tools/bake-crest.mjs): 4 m residuals added to the GLO-30 heights.
+async function loadCrest() {
+  const c = meta.crest;
+  if (!c || !crestBlob.length) return null;
+  const stream = new Blob([crestBlob]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const b = new Uint8Array(await new Response(stream).arrayBuffer());
+  const W = c.w, H = c.h, n = W * H;
+  const q = new Int16Array(n), res = new Float32Array(n);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const s = j * W + i;
+    const a = i > 0 ? q[s - 1] : 0, bb = j > 0 ? q[s - W] : 0, cc = i > 0 && j > 0 ? q[s - W - 1] : 0;
+    q[s] = ((b[s] << 8) | b[n + s]) + (a + bb - cc);
+    res[s] = q[s] * c.quantum;
+  }
+  terrain.crest = res;
+  return res;
+}
+
+// Bilinear crest residual (0 outside the patch); mirrors crestLinear() in common.wgsl.
+function crestLinear(x, z) {
+  const R = terrain.crest;
+  if (!R) return 0;
+  const c = meta.crest;
+  const gx = (x - c.origin[0]) / c.spacing, gz = (z - c.origin[1]) / c.spacing;
+  if (gx < 0 || gz < 0 || gx >= c.w - 1 || gz >= c.h - 1) return 0;
+  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz, s = iz * c.w + ix;
+  return (R[s] * (1 - fx) + R[s + 1] * fx) * (1 - fz) + (R[s + c.w] * (1 - fx) + R[s + c.w + 1] * fx) * fz;
+}
+// Catmull-Rom crest residual; mirrors crestCubic() in common.wgsl.
+function crestCubic(x, z) {
+  const R = terrain.crest;
+  if (!R) return 0;
+  const c = meta.crest, W = c.w;
+  const gx = (x - c.origin[0]) / c.spacing, gz = (z - c.origin[1]) / c.spacing;
+  if (gx < 1 || gz < 1 || gx >= W - 2 || gz >= c.h - 2) return 0;
+  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
+  let s = (iz - 1) * W + ix - 1;
+  const r0 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
+  const r1 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
+  const r2 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]); s += W;
+  const r3 = cr(fx, R[s], R[s + 1], R[s + 2], R[s + 3]);
+  return cr(fz, r0, r1, r2, r3);
+}
 
 // Must match fallbackHeight() in shaders/common.wgsl.
 function fallbackHeight(x, z) {
@@ -61,7 +107,7 @@ export function groundHeight(x, z) {
   const s = iz * N + ix;
   const h = (H[s] * (1 - fx) + H[s + 1] * fx) * (1 - fz) + (H[s + N] * (1 - fx) + H[s + N + 1] * fx) * fz;
   const t = smoothstep(300, 5000, d);
-  return t > 0 ? h + (fallbackHeight(x, z) - h) * t : h;
+  return (t > 0 ? h + (fallbackHeight(x, z) - h) * t : h) + crestLinear(x, z);
 }
 
 // Catmull-Rom height, identical to heightAt() in common.wgsl inside the crop (used where
@@ -80,7 +126,7 @@ export function groundHeightCubic(x, z) {
   const r1 = cr(fx, H[s], H[s + 1], H[s + 2], H[s + 3]); s += N;
   const r2 = cr(fx, H[s], H[s + 1], H[s + 2], H[s + 3]); s += N;
   const r3 = cr(fx, H[s], H[s + 1], H[s + 2], H[s + 3]);
-  return cr(fz, r0, r1, r2, r3);
+  return cr(fz, r0, r1, r2, r3) + crestCubic(x, z);
 }
 
 export function toLatLon(x, z, out) {

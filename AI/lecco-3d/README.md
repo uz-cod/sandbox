@@ -57,6 +57,22 @@ stations, place names). The DEM bake rasterises the landuse polygons into built-
 green masks; the OSM bake turns bridges and aerialways into geometry and uses place and station
 names to name itinerary destinations.
 
+## Resegone crest patch
+
+GLO-30 averages ~30 m cells, so the Resegone towers lose 40–95 m and their notches fill in.
+`tools/bake-crest.mjs` rebuilds a 4 m strip (±250 m) along the crest as residuals against the
+GLO-30 heights (`src/generated/crest.bin`, ~40 KB), rendered by a 4 m hero mesh:
+
+- towers at the OSM summits along the crest, with their surveyed elevations (19 towers);
+- notches from the GLO-30 minimum between two towers, bounded by the tower spacing;
+- steep tower walls (steeper on the Lecco side), couloirs that run down the faces from every
+  notch, vertical ribs.
+
+This is procedural until real 5 m data exists. To use the Regione Lombardia DTM 5x5
+(Geoportale della Lombardia, open data) put the GeoTIFF/ASCII tiles covering 45.84–45.88 N,
+9.44–9.50 E (Resegone), plus optionally the Grigne and San Martino, in `data/raw/dtm5/` and push
+them with `git add -f` (data/raw is ignored).
+
 ## How it works
 
 - **Bake** (`tools/bake-dem.mjs`, own GeoTIFF reader in `tools/tiff.mjs`): 25 × 25 km around
@@ -109,7 +125,7 @@ names to name itinerary destinations.
 
 - Beyond the 25 km crop the terrain is a placeholder (mirrored edge fading into low hills);
   a real horizon needs the neighbouring tiles (N46 E009, N45 E008, N46 E008).
-- 30 m data: summit domes look smooth up close; trees stand partly in the DSM canopy, so trails
+- 30 m data: summit domes look smooth up close (except the Resegone crest patch); trees stand partly in the DSM canopy, so trails
   through forests run at canopy height; no lake reflections yet.
 - Huts are generic (footprint, size and type from OSM); the Magnodeno ones will get a dedicated
   model from photos.

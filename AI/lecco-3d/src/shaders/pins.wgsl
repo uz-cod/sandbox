@@ -25,7 +25,7 @@ fn vsPin(@builtin(vertex_index) vid: u32, inst: PinIn) -> PinOut {
   let dist = length(toCam);
   // ~45 px tall at any distance (minimum 9 m), junction pins smaller
   let k = select(1.0, 0.6, inst.col.w > 0.5);
-  let H = max(9.0, dist * 52.0 * F.screen.w) * k;          // 45 px * 1.155 (tan fov) / screen height
+  let H = max(9.0, dist * 45.0 * F.fog.w * F.screen.w) * k;   // ~45 px tall at any distance and fov
   let Wd = H * 0.16;
   let right = normalize(vec3f(toCam.z, 0.0, -toCam.x) + vec3f(1e-4, 0.0, 0.0));
   let world = base + right * c.x * Wd + vec3f(0.0, c.y * H, 0.0);

@@ -13,12 +13,14 @@
     border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 10px 12px; }
   #ui { top: 16px; left: 16px; width: 320px; max-height: calc(100vh - 110px); overflow-y: auto; }
   #ui h1 { font-size: 14px; margin: 0 0 8px; font-weight: 600; letter-spacing: .02em; }
-  #peaks, #places { display: flex; flex-direction: column; gap: 2px; }
+  #peaks, #places, #views { display: flex; flex-direction: column; gap: 2px; }
   .sub { font-size: 11px; color: var(--dim); margin: 8px 0 2px 6px; text-transform: uppercase; letter-spacing: .06em; }
-  #peaks button, #places button { all: unset; cursor: pointer; display: grid; grid-template-columns: 20px 1fr auto; gap: 8px;
+  #views button, #peaks button, #places button { all: unset; cursor: pointer; display: grid; grid-template-columns: 20px 1fr auto; gap: 8px;
     align-items: center; padding: 5px 6px; border-radius: 6px; color: var(--fg); }
-  #peaks button:hover, #places button:hover { background: rgba(255,255,255,.08); }
-  #peaks button.active, #places button.active { background: rgba(255,210,122,.16); color: var(--acc); }
+  #views button:hover, #peaks button:hover, #places button:hover { background: rgba(255,255,255,.08); }
+  #views button.active, #peaks button.active, #places button.active { background: rgba(255,210,122,.16); color: var(--acc); }
+  #views kbd { font: 10px ui-monospace, monospace; color: var(--dim); border: 1px solid rgba(255,255,255,.18); border-radius: 4px; padding: 0 2px; }
+  #views .e { color: var(--dim); font-size: 11px; }
   #places kbd { color: #ff7319; border: none; }
   #peaks kbd, #places kbd { font: 11px ui-monospace, monospace; color: var(--dim); text-align: center;
     border: 1px solid rgba(255,255,255,.18); border-radius: 4px; padding: 0 3px; }
@@ -140,6 +142,8 @@
     <div id="results" style="display:none"></div>
   </div>
   <div id="peaks"></div>
+  <div class="sub">Punti di vista</div>
+  <div id="views"></div>
   <div class="sub">Località</div>
   <div id="places"></div>
   <div id="trailsHead"></div>
@@ -163,7 +167,7 @@
 </div>
 <div id="help" class="panel">
   <kbd>Click</kbd> cattura mouse (<kbd>Esc</kbd> rilascia) · <kbd>W A S D</kbd> muovi · <kbd>E</kbd>/<kbd>Q</kbd> su/giù ·
-  <kbd>Shift</kbd> veloce · <kbd>Alt</kbd> lento · rotella: velocità · <kbd>1–9</kbd> vette · <kbd>V</kbd> vista d'insieme · <kbd>P</kbd> panorama · <kbd>B</kbd> boschi · <kbd>N</kbd> nuvole · <kbd>L</kbd> nomi cime · <kbd>H</kbd> nascondi interfaccia
+  <kbd>Shift</kbd> veloce · <kbd>Alt</kbd> lento · rotella: velocità · <kbd>1–9</kbd> vette · <kbd>⇧1–8</kbd> punti di vista · <kbd>V</kbd> vista d'insieme · <kbd>P</kbd> panorama · <kbd>B</kbd> boschi · <kbd>N</kbd> nuvole · <kbd>L</kbd> nomi cime · <kbd>H</kbd> nascondi interfaccia
 </div>
 <div id="profile" class="panel" hidden>
   <div class="ph"><div id="profTitle"></div><button id="profClose" title="Chiudi (Esc)">×</button></div>

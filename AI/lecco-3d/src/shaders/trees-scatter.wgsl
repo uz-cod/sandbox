@@ -117,7 +117,7 @@ fn csHouses(@builtin(global_invocation_id) id: vec3u) {
   let cellXZ = floor(F.camPos.xz / HOUSE_CELL) - f32(HOUSE_SIDE / 2u) + vec2f(id.xy);
   let xz = (cellXZ + 0.25 + vec2f(h2(cellXZ, 11.0), h2(cellXZ, 12.0)) * 0.5) * HOUSE_CELL;
   let d = distance(xz, F.camPos.xz);
-  if (d > HOUSE_R) { return; }
+  if (d > HOUSE_R || d < 110.0) { return; }          // keep eye-level views open
   let uv = (xz - F.ext.xy) * F.ext.w;
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return; }
   let ns = textureSampleLevel(normalTexT, linSampT, uv, 0.0);

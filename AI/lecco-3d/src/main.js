@@ -2,6 +2,7 @@
 import { loadTerrain, meta, groundHeight, groundHeightCubic, toLatLon } from './terrain-data.js';
 import { loadOsm, osmMeta, reversed } from './osm-data.js';
 import { createRenderer } from './renderer.js';
+import { VIEWPOINTS } from './viewpoints.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply } from './math.js';
 import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto } from './camera.js';
 
@@ -156,6 +157,7 @@ function selectItinerary(it, row, fromName, toName) {
 // with the real projection until start and end fit the free screen area (left panel, profile).
 const fp = { P: new Float32Array(16), V: new Float32Array(16), VP: new Float32Array(16) };
 function frameItinerary(pts) {
+  camera.fov = Math.PI / 3;
   let cx = 0, cz = 0, ch = 0;
   for (const p of pts) { cx += p.x; cz += p.z; ch += p.h; }
   cx /= pts.length; cz /= pts.length; ch /= pts.length;
@@ -165,7 +167,7 @@ function frameItinerary(pts) {
   let vx = -Math.sin(a), vz = Math.cos(a);
   if (vz < 0) { vx = -vx; vz = -vz; }
   const W = canvas.clientWidth, H = canvas.clientHeight, aspect = W / H;
-  const tanV = Math.tan(Math.PI / 6), tanH = tanV * aspect;
+  const tanV = Math.tan(camera.fov / 2), tanH = tanV * aspect;
   // free area in NDC: right of the panel, above the profile window (both may be hidden on phones)
   const ui = $('ui').getBoundingClientRect(), pr = $('profile').getBoundingClientRect();
   const fx0 = W > 700 ? -1 + 2 * (ui.right + 20) / W : -0.92, fx1 = 0.94;
@@ -175,7 +177,7 @@ function frameItinerary(pts) {
   for (const p of pts) ext = Math.max(ext, Math.hypot(p.x - cx, p.z - cz));
   let dist = Math.max(450, ext * 2.2), yawOff = 0, pitchOff = 0;
   let x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
-  perspectiveReverseZ(fp.P, Math.PI / 3, aspect, 0.5);
+  perspectiveReverseZ(fp.P, camera.fov, aspect, 0.5);
   for (let iter = 0; iter < 6; iter++) {
     x = cx + vx * dist * Math.cos(el); z = cz + vz * dist * Math.cos(el);
     y = Math.max(ch + dist * Math.sin(el), groundHeight(x, z) + 150);
@@ -346,6 +348,27 @@ function updatePeakLabels(vp, cam, w, h) {
   }
 }
 
+// ------------------------------------------------------------------ fixed viewpoints (Shift+1..8)
+function xzOf(lat, lon) { return [(lon - meta.crop.lon) * meta.metresPerDegree.lon, (meta.crop.lat - lat) * meta.metresPerDegree.lat]; }
+function gotoViewpoint(k) {
+  const v = VIEWPOINTS[k];
+  if (!v) return;
+  endFollow(); stopAuto(); clearItinerary();
+  const [x, z] = xzOf(v.pos[0], v.pos[1]), [lx, lz] = xzOf(v.look[0], v.look[1]);
+  const y = v.alt ?? groundHeightCubic(x, z) + v.h;
+  const aspect = canvas.clientWidth / canvas.clientHeight;
+  const vfov = 2 * Math.atan(Math.tan((v.hfov * Math.PI) / 360) / aspect);
+  // pitch: either fixed, or aimed so the target (e.g. the Resegone summit) sits at 'aim' in the frame
+  const pitch = v.aim != null
+    ? Math.atan2(groundHeightCubic(lx, lz) - y, Math.hypot(lx - x, lz - z)) - Math.atan(v.aim * Math.tan(vfov / 2))
+    : (v.lookUp * Math.PI) / 180;
+  placeCamera(x, y, z, Math.atan2(lx - x, -(lz - z)), pitch, vfov);
+  if (v.sunset && !viewpointKeepsLight) { light.season = 'autunno'; light.t = 0.955; applyLight(); }
+  document.querySelectorAll('#views button').forEach((b, j) => b.classList.toggle('active', j === k));
+  toast(`${v.name} · ${v.note}`);
+}
+let viewpointKeepsLight = false;
+
 // Camera views
 function flyToTrailhead(t, p) {
   endFollow();
@@ -392,7 +415,7 @@ function buildLabels(ths) {
 function updateLabels(vp, cam, w, h) {
   for (const { t, el } of labels) {
     const dx = t.x - cam.x, dz = t.z - cam.z, dist = Math.hypot(dx, dz, t.y - cam.y);
-    const H = Math.max(9, dist * 52 / h);
+    const H = Math.max(9, dist * 45 * 2 * Math.tan(camera.fov / 2) / h);
     const X = dx, Y = t.y + H - cam.y, Z = dz;
     const cw = vp[3] * X + vp[7] * Y + vp[11] * Z + vp[15];
     if (cw <= 0.1) { el.style.display = 'none'; continue; }
@@ -534,8 +557,16 @@ function buildUI() {
     b.addEventListener('click', (e) => { e.stopPropagation(); selectPlace(k); b.blur(); });
     $('places').appendChild(b);
   });
+  VIEWPOINTS.forEach((v, k) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<kbd>⇧${k + 1}</kbd><span class="n">${esc(v.name)}</span><span class="e">${v.hfov}°</span>`;
+    b.title = v.note;
+    b.addEventListener('click', (e) => { e.stopPropagation(); gotoViewpoint(k); b.blur(); });
+    $('views').appendChild(b);
+  });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
+    if (e.shiftKey && /^Digit[1-8]$/.test(e.code)) { gotoViewpoint(Number(e.code.slice(5)) - 1); return; }
     if (e.key === '/') { e.preventDefault(); $('search').focus(); return; }
     const k = e.key >= '1' && e.key <= '9' ? Number(e.key) - 1 : -1;
     if (k >= 0 && k < peaks.length) gotoPeak(k);
@@ -607,6 +638,7 @@ async function main() {
         if (all[k]) setTimeout(() => {}, 0), selectItinerary(all[k][0], document.querySelectorAll('#trails .it')[k] || document.body, all[k][1], peaks[idx].name);
       }
       if (params.has('place')) selectPlace(Number(params.get('place')) || 0);
+      if (params.has('vp')) { viewpointKeepsLight = params.has('season') || params.has('tod'); gotoViewpoint(Number(params.get('vp')) - 1); }
     }
     status.remove();
 

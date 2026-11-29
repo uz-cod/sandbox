@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { readGeoTiff } from './tiff.mjs';
 import { PEAKS, CROP } from '../src/peaks.js';
 import { metresPerDegree } from './geo.mjs';
+import { bakeCrest } from './bake-crest.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RAW = join(ROOT, 'data/raw');
@@ -131,6 +132,7 @@ export function bake({ quiet = false } = {}) {
     for (const pk of osmPeaks) {
       if (!pk.ele) continue;
       const [px, pz] = toXZ(pk.lat / 1e6, pk.lon / 1e6);
+      if (px > 4400 && px < 6500 && pz > 1500 && pz < 5000) continue;   // Resegone: crest patch below
       const ci = Math.round((px + HALF) / SP), cj = Math.round((pz + HALF) / SP);
       if (ci < 4 || cj < 4 || ci >= N - 4 || cj >= N - 4) continue;
       let m = -Infinity;
@@ -301,6 +303,30 @@ export function bake({ quiet = false } = {}) {
   });
   for (const p of peaks) log(`  ${p.found ? 'ok ' : 'NO '} ${p.name.padEnd(24)} DEM ${p.h.toFixed(0).padStart(5)} m  official ${p.elev ?? '?'}  at (${p.x.toFixed(0)}, ${p.z.toFixed(0)})`);
 
+  // --- Resegone crest patch (residuals against the runtime Catmull-Rom upsample of H) ---
+  const wx2 = new Float64Array(4), wz2 = new Float64Array(4);
+  const baseAt = (x, z) => {
+    const gx = (x + HALF) / SP, gz = (z + HALF) / SP;
+    const ix = Math.floor(gx), iz = Math.floor(gz);
+    catmull(gx - ix, wx2); catmull(gz - iz, wz2);
+    let h = 0;
+    for (let j = 0; j < 4; j++) {
+      const jj = Math.min(N - 1, Math.max(0, iz - 1 + j));
+      let r = 0;
+      for (let i = 0; i < 4; i++) r += wx2[i] * H[jj * N + Math.min(N - 1, Math.max(0, ix - 1 + i))];
+      h += wz2[j] * r;
+    }
+    return h;
+  };
+  let crest = null;
+  if (existsSync(EXTRACT)) {
+    const osmPeaks = JSON.parse(readFileSync(EXTRACT, 'utf8')).peaks.map((p) => {
+      const [x, z] = toXZ(p.lat / 1e6, p.lon / 1e6);
+      return { name: p.name, ele: p.ele, x, z };
+    });
+    crest = bakeCrest(baseAt, osmPeaks, log);
+  }
+
   // --- quantise + planar predictor + byte planes ---
   let hMin = Infinity, hMax = -Infinity;
   for (const h of H) { if (h < hMin) hMin = h; if (h > hMax) hMax = h; }
@@ -327,10 +353,12 @@ export function bake({ quiet = false } = {}) {
     crop: { lat: CROP.lat, lon: CROP.lon }, metresPerDegree: mpd,
     hMin, hMax, hScale: scale,
     peaks,
+    crest: crest ? crest.meta : null,
     attribution: 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
   };
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(join(OUT_DIR, 'terrain.bin'), bin);
+  writeFileSync(join(OUT_DIR, 'crest.bin'), crest ? deflateRawSync(crest.bytes, { level: 9, memLevel: 9 }) : new Uint8Array(0));
   writeFileSync(join(OUT_DIR, 'terrain.json'), JSON.stringify(meta, null, 1));
   log(`heights ${hMin}..${hMax} m (step ${(scale * 100).toFixed(1)} cm), payload ${(payload.length / 1e6).toFixed(2)} MB -> ${(bin.length / 1e6).toFixed(2)} MB deflated, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   return meta;

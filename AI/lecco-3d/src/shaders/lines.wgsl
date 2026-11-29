@@ -11,7 +11,7 @@ fn vsLine(@builtin(vertex_index) vid: u32, l: LIn) -> LOut {
   let toCam = F.camPos.xyz - p;
   let dist = length(toCam);
   let side = normalize(cross(l.b.xyz - l.a.xyz, toCam) + vec3f(0.0, 1e-5, 0.0));
-  let hw = max(0.035, dist * 0.6 * F.screen.w * 1.155);
+  let hw = max(0.035, dist * 0.6 * F.screen.w * F.fog.w);
   let w = p + side * k.y * hw;
   var o: LOut;
   o.pos = F.viewProj * vec4f(w - F.camPos.xyz, 1.0);

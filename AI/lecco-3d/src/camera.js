@@ -7,6 +7,7 @@ export const camera = {
   vx: 0, vy: 0, vz: 0,
   speedMul: 1,
   agl: 0,
+  fov: Math.PI / 3,          // vertical field of view (radians); telephoto viewpoints narrow it
 };
 
 const input = { f: 0, b: 0, l: 0, r: 0, u: 0, d: 0, fast: 0, slow: 0, tl: 0, tr: 0, tu: 0, td: 0, mdx: 0, mdy: 0 };
@@ -77,7 +78,8 @@ function updateAuto(dt) {
   if (auto.left <= 0) auto.mode = 0;
 }
 
-export function placeCamera(x, y, z, yaw, pitch) {
+export function placeCamera(x, y, z, yaw, pitch, fov = Math.PI / 3) {
+  camera.fov = fov;
   camera.x = x; camera.y = y; camera.z = z;
   camera.yaw = yaw; camera.pitch = pitch;
   camera.vx = camera.vy = camera.vz = 0;
