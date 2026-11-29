@@ -128,8 +128,6 @@ names to name itinerary destinations.
 
 ## Next steps
 
-- Rivers and streams (Adda between the lakes, Gerenzone, Caldone, Bione, Pioverna…) from OSM
-  waterways: needs `waterway=river|stream` added to the Overpass Turbo export.
 - Lake reflections of the mountains, OSM road network, shareable view links, GPX export,
   touch controls, wider horizon ring (tiles N46 E009, N45 E008, N46 E008).
 
@@ -141,6 +139,10 @@ produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defenc
 Terrain heights inside the scene: DTM 5x5 (ed. 2015) © Regione Lombardia, Geoportale della
 Lombardia, open data under IODL 2.0 (data/raw/dtm5/, fetched with tools/fetch_dtm5.py from the
 public ImageServer BaseMap/DTM5_RL_img).
+
+Watercourses: Reticolo Idrografico Regionale Unificato (RIRU) © Regione Lombardia, IODL 2.0
+(data/hydro/riru.json, fetched with tools/fetch_riru.py: the 7812 named reaches around Lecco,
+drawn as water with gravel banks and white water on steep reaches).
 
 Fallback (not used while the DTM 5x5 covers the crop): TINITALY 1.1 10 m DTM © Istituto Nazionale di Geofisica e
 Vulcanologia (INGV), CC BY 4.0 — Tarquini S. et al., doi:10.13127/tinitaly/1.1

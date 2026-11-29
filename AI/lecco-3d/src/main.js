@@ -590,8 +590,8 @@ function buildUI() {
       if (e.key === '-' || e.code === 'NumpadSubtract' || e.code === 'Minus') stepSpeed(-1);
     }
   });
-  $('credits').textContent = `${meta.attribution} · ${osmMeta.attribution}`;
   $('version').textContent = `v${__APP_VERSION__} · aggiornato il ${__APP_DATE__}`;
+  $('creditsText').textContent = `${meta.attribution} · ${osmMeta.attribution}`;
   buildHutSearch();
   buildSpeed();
   $('profClose').addEventListener('click', (e) => { e.stopPropagation(); clearItinerary(); });

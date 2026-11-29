@@ -133,8 +133,10 @@ fn terrainVertex(xz: vec2f, fineFeatures: bool) -> VSOut {
       let ft = features(xz, fineFeatures);
       h = mix(h, ft.padH, ft.padW);                       // building / cross pads
       let trailW = 1.0 - smoothstep(0.0, 1.5, ft.edge);   // trails are smooth, slightly sunk
-      disp *= 1.0 - max(ft.padW, trailW);
-      h -= 0.15 * trailW;
+      // watercourses: smooth bed sunk below the banks (deeper for wider ones)
+      let bedW = 1.0 - smoothstep(-ft.rHalf * 0.4, 1.5, ft.rEdge);
+      disp *= 1.0 - max(max(ft.padW, trailW), bedW);
+      h -= 0.15 * trailW + clamp(ft.rHalf * 0.35, 0.35, 1.8) * bedW;
     }
   }
   let world = vec3f(xz.x, h + disp, xz.y);
@@ -273,7 +275,8 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
     sunVis = sh.r; ao = sh.g; skyView = sh.b;
   }
   let w = waterAt(p.xz);
-  let water = smoothstep(0.35, 0.65, w.r);
+  var water = smoothstep(0.35, 0.65, w.r);
+  var foam = 0.0;
 
   // micro relief normal: same function/amplitude as the vertex displacement, plus finer octaves
   let rock = rockiness(nBase.y, curv);
@@ -354,6 +357,23 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
       albedo = mix(albedo, pc, m * keep);
       n = normalize(mix(n, nBase, m * 0.8));
     }
+    // watercourses (Regione Lombardia RIRU): water surface, gravel banks, white water on steep reaches
+    if (ft.rEdge < 3.0 + pf) {
+      let hw = ft.rHalf;
+      let hwe = max(hw, pf * 0.6);                     // keep thin streams visible from afar
+      let cov = hw / hwe * mix(1.0, 0.7, smoothstep(300.0, 4000.0, dist));
+      let aa = pf * 0.5 + 0.08;
+      let wob = (noise(p.xz / 2.3) * 0.35 + noise(p.xz / 0.7) * 0.12) * min(hw, 2.0) * (1.0 - smoothstep(30.0, 300.0, dist));
+      let dcen = ft.rCenter + wob;
+      let wet = (1.0 - smoothstep(hwe - aa, hwe + aa, dcen)) * cov;
+      let bank = (1.0 - smoothstep(hw, hw + 0.8 + hw * 0.5, dcen)) * (1.0 - smoothstep(60.0, 900.0, dist));
+      let gravel = vec3f(0.36, 0.35, 0.32) * (0.8 + 0.4 * noise(p.xz / 0.35));
+      albedo = mix(albedo, gravel, bank * 0.75 * (1.0 - surf.snow * 0.6));
+      n = normalize(mix(n, nBase, bank * 0.6));
+      let steep = 1.0 - smoothstep(0.80, 0.95, nBase.y);
+      foam = wet * steep * select(1.0, 0.4, ft.rClass >= 3u) * (0.6 + 0.4 * noise(p.xz / 0.8 + vec2f(0.0, F.camPos.w * 1.5)));
+      water = max(water, wet * (1.0 - surf.snow * 0.8));
+    }
     }
   }
   sunVis *= cloudShadow(p) * crestSunVis(p);
@@ -384,6 +404,8 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
     var wc = body * (wAmb + F.sunColor.rgb * max(Ls.y, 0.0) * sunVis * 0.6) * (1.0 - fres) + refl * fres;
     let spec = pow(max(dot(R, Ls), 0.0), 900.0) * 60.0 + pow(max(dot(R, Ls), 0.0), 90.0) * 0.6;
     wc += F.sunColor.rgb * spec * sunVis;
+    // white water on steep torrents
+    wc = mix(wc, (sun * 0.85 + skyAmb) * 0.9, foam);
     col = mix(col, wc, water);
   }
 

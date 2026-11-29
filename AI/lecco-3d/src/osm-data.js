@@ -14,7 +14,9 @@ export { osmMeta };
 export const GRID_CELL = 40;          // m
 const PAD_FLAG = 0x80000000;
 // half widths (m) by class: path, footway, track, steps, bridleway, via_ferrata (not painted)
-const HALF_WIDTH = [0.45, 0.7, 1.35, 0.7, 0.75, 0];
+const HALF_WIDTH = [0.45, 0.7, 1.35, 0.7, 0.75, 0, 1];
+// watercourses (class 6): half width by width class (brook, torrent, main torrent, river)
+const RIVER_HW = [0.8, 1.6, 3.2, 24];
 const BORDER = 1.6;                   // worn-grass band beyond the trail edge (m)
 const HL_MARGIN = 40;                 // highlighted itineraries are drawn a few pixels wide, even far away
 export const HL_FLAG = 1 << 8;
@@ -60,14 +62,17 @@ export async function loadOsm() {
     let hw = HALF_WIDTH[c];
     if (hw > 0) {
       const sac = f & 7;
-      if (c === 0 && sac >= 3) hw *= 0.7;              // demanding mountain trails are narrow
-      if (f & 8) hw *= 1.25;                            // marked routes: more worn
-      if (f & 16) hw *= 0.6;                            // poor visibility
+      if (c === 6) hw = RIVER_HW[f & 3];
+      else {
+        if (c === 0 && sac >= 3) hw *= 0.7;            // demanding mountain trails are narrow
+        if (f & 8) hw *= 1.25;                          // marked routes: more worn
+        if (f & 16) hw *= 0.6;                          // poor visibility
+      }
       for (let i = 0; i < n - 1; i++) {
         const a = p + i, b = p + i + 1;
         segs.set([pts[2 * a], pts[2 * a + 1], pts[2 * b], pts[2 * b + 1]], s * 4);
         attr[s] = c | (sac << 4) | ((f & 8) << 4) | (Math.round(hw * 1000) << 16);
-        half[s] = hw;
+        half[s] = c === 6 ? hw * 1.5 + 1.5 : hw;       // grid margin: rivers paint gravel banks
         s++;
       }
     }

@@ -435,7 +435,7 @@ export function bake({ quiet = false } = {}) {
     hMin, hMax, hScale: scale,
     peaks,
     crest: crest ? crest.meta : null,
-    attribution: 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved' + (dtm5 ? ' · DTM 5x5 © Regione Lombardia (IODL 2.0)' : '') + (nTin > 0 ? ' · TINITALY 1.1 © INGV (CC BY 4.0)' : ''),
+    attribution: 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved' + (dtm5 ? ' · DTM 5x5 e reticolo idrico © Regione Lombardia (IODL 2.0)' : '') + (nTin > 0 ? ' · TINITALY 1.1 © INGV (CC BY 4.0)' : ''),
   };
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(join(OUT_DIR, 'terrain.bin'), bin);
