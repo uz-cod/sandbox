@@ -68,6 +68,12 @@ names to name itinerary destinations.
 - Without the 5 m DTM, `tools/bake-crest.mjs` builds a procedural crest instead (towers at the
   OSM summits, notches from GLO-30, couloirs, spires).
 
+## Deploy
+
+Netlify is linked to github.com/uz-cod/sandbox (branch main): every push that touches
+AI/lecco-3d publishes the committed dist/ (netlify.toml in the repository root; no build step on
+Netlify, run `npm run build` locally and commit dist/index.html).
+
 ## How it works
 
 - **Bake** (`tools/bake-dem.mjs`, own GeoTIFF reader in `tools/tiff.mjs`): 25 × 25 km around
