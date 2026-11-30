@@ -20,7 +20,8 @@
   sampled on a 12 m base grid; fallbacks TINITALY 10 m and Copernicus GLO-30 (+ WBM water mask,
   still used for the lakes) in data/raw/. Hero regions (src/peaks.js HERO_REGIONS: Resegone,
   Grigne, Magnodeno) keep the 5 m detail as RESIDUALS against the base on a 4 m lattice, drawn by
-  a 4 m hero mesh and feathered to zero at the region borders (no seams). Without the 5 m DTM the
+  4 m hero tiles (src/hero-tiles.js: 256 m tiles, per-tile LOD from the measured geometric error,
+  frustum culling, stitched edges) and feathered to zero at the region borders. Without the 5 m DTM the
   Resegone falls back to a procedural crest constrained by OSM summit elevations.
 - OpenStreetMap: trails, hiking routes, huts/bivouacs, crosses, peaks (tools/fetch-osm.mjs ->
   committed data/osm/extract.json) and landuse, bridges, aerialways, places (data/osm/extra.json,

@@ -15,9 +15,9 @@ const status = $('status');
 // scale: max render scale (dynamic resolution may go down to minScale); msaa and pre need a reload.
 const QUALITY = {
   bassa: { label: 'Bassa', scale: 0.75, minScale: 0.45, msaa: 1, pre: 1024, heroRange: 0, relief: 4, fineShadows: false, vertexFeatures: 1500, trees: true, clouds: false },
-  media: { label: 'Media', scale: 1.0, minScale: 0.55, msaa: 1, pre: 2048, heroRange: 7000, relief: 6, fineShadows: false, vertexFeatures: 3000, trees: true, clouds: true },
-  alta: { label: 'Alta', scale: 1.0, minScale: 0.7, msaa: 4, pre: 2048, heroRange: 16000, relief: 8, fineShadows: true, vertexFeatures: 5000, trees: true, clouds: true },
-  ultra: { label: 'Ultra', scale: 1.5, minScale: 0.8, msaa: 4, pre: 2048, heroRange: 16000, relief: 8, fineShadows: true, vertexFeatures: 5000, trees: true, clouds: true },
+  media: { label: 'Media', scale: 1.0, minScale: 0.55, msaa: 1, pre: 2048, heroRange: 9000, heroTau: 1.8, relief: 6, fineShadows: false, vertexFeatures: 3000, trees: true, clouds: true },
+  alta: { label: 'Alta', scale: 1.0, minScale: 0.7, msaa: 4, pre: 2048, heroRange: 16000, heroTau: 1.0, relief: 8, fineShadows: true, vertexFeatures: 5000, trees: true, clouds: true },
+  ultra: { label: 'Ultra', scale: 1.5, minScale: 0.8, msaa: 4, pre: 2048, heroRange: 16000, heroTau: 0.6, relief: 8, fineShadows: true, vertexFeatures: 5000, trees: true, clouds: true },
 };
 const QKEY = 'lecco3d.quality', NKEY = 'lecco3d.peakNames';
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
@@ -868,6 +868,7 @@ async function main() {
       hudAlt.textContent = Math.round(camera.y); hudAgl.textContent = Math.round(camera.agl);
       hudPos.textContent = `${ll[0].toFixed(5)}N ${ll[1].toFixed(5)}E`;
       updateFollowHud();
+      console.info(`hero tiles: ${renderer.heroStats.tiles}, vertices: ${renderer.heroStats.verts}`);
       window.__ready = true;
       return;
     }

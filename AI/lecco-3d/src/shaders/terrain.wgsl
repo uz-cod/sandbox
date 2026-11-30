@@ -83,9 +83,22 @@ fn vsTerrain(@builtin(vertex_index) vid: u32, @builtin(instance_index) li: u32) 
 }
 
 @vertex
-fn vsHero(@builtin(vertex_index) vid: u32, @builtin(instance_index) region: u32) -> VSOut {
-  let cols = HERO_COLS[region];
-  let xz = HERO_RECT[region].xy + vec2f(f32(vid % cols), f32(vid / cols)) * HERO_SP;
+fn vsHero(@builtin(vertex_index) vid: u32, @location(0) tile: vec4f, @location(1) lim: vec4f) -> VSOut {
+  // tile of 64 x 64 cells (4 m) drawn with a vertex step of `tile.z` cells (src/hero-tiles.js)
+  let step = u32(tile.z);
+  let n = 64u / step;
+  let i = vid % (n + 1u);
+  let j = vid / (n + 1u);
+  var ci = i * step;
+  var cj = j * step;
+  // stitching: on an edge shared with a coarser neighbour, snap to the neighbour's vertices
+  let nb = u32(tile.w);
+  let sW = nb & 15u; let sE = (nb >> 4u) & 15u; let sN = (nb >> 8u) & 15u; let sS = (nb >> 12u) & 15u;
+  if (i == 0u && sW > step) { cj = (cj + sW / 2u) / sW * sW; }
+  if (i == n && sE > step) { cj = (cj + sE / 2u) / sE * sE; }
+  if (j == 0u && sN > step) { ci = (ci + sN / 2u) / sN * sN; }
+  if (j == n && sS > step) { ci = (ci + sS / 2u) / sS * sS; }
+  let xz = min(tile.xy + vec2f(f32(ci), f32(cj)) * HERO_SP, lim.xy);   // partial tiles at the region edge
   var o = terrainVertex(xz, false);
   o.hero = 1.0;
   return o;

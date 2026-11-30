@@ -13,6 +13,7 @@ import treesDrawWGSL from './shaders/trees-draw.wgsl';
 import { buildTreeMeshes } from './trees.js';
 import { meta } from './terrain-data.js';
 import { HERO_REGIONS } from './peaks.js';
+import { createHeroTiles, buildTileIndices } from './hero-tiles.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply, invert } from './math.js';
 
 const GRID = 128;                // cells per clipmap level side (must match terrain.wgsl)
@@ -62,7 +63,7 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
     `var<private> CREST_ROW: array<i32, ${Math.max(1, patches.length)}> = ${arr('i32', patchRow.map(String))};\n` +
     `const HERO_N: i32 = ${HERO_REGIONS.length};\n` +
     `var<private> HERO_RECT: array<vec4f, ${HERO_REGIONS.length}> = ${arr('vec4f', HERO_REGIONS.map((r) => `vec4f(${f1(r.min[0])}, ${f1(r.min[1])}, ${f1(r.max[0])}, ${f1(r.max[1])})`))};\n` +
-    `var<private> HERO_COLS: array<u32, ${HERO_REGIONS.length}> = ${arr('u32', HERO_REGIONS.map((r) => `${(r.max[0] - r.min[0]) / 4 + 1}u`))};\n`;
+    '';
   const waterTex = device.createTexture({ size: [N, N], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   device.queue.writeTexture({ texture: waterTex }, water, { bytesPerRow: N * 4 }, [N, N]);
   const landTex = device.createTexture({ size: [N, N], format: 'rg8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -297,7 +298,10 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
     }),
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [terrainLayout] }),
-      vertex: { module: terrainMod, entryPoint: 'vsHero' },
+      vertex: { module: terrainMod, entryPoint: 'vsHero', buffers: [{ arrayStride: 32, stepMode: 'instance', attributes: [
+        { shaderLocation: 0, offset: 0, format: 'float32x4' },    // tile origin x, z, vertex step (cells), neighbour steps
+        { shaderLocation: 1, offset: 16, format: 'float32x4' },   // region max x, z
+      ] }] },
       fragment: { module: terrainMod, entryPoint: 'fsTerrain', targets: [{ format }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil, multisample,
@@ -357,27 +361,13 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   for (let v = 0; v < 4; v++) emit(32 + (v & 1), 32 + (v >> 1));
   const indexBuf = device.createBuffer({ size: idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(indexBuf, 0, idx);
-  // hero meshes (src/peaks.js HERO_REGIONS): regular 4 m grids, one index range per region,
-  // vertex ids local to the region (vsHero derives xz from vertex_index + instance_index)
-  const heroRanges = [];
-  let heroTotal = 0;
-  for (const r of HERO_REGIONS) {
-    const cols = (r.max[0] - r.min[0]) / 4 + 1, rws = (r.max[1] - r.min[1]) / 4 + 1;
-    heroRanges.push({ first: heroTotal, count: (cols - 1) * (rws - 1) * 6, cols, rows: rws });
-    heroTotal += (cols - 1) * (rws - 1) * 6;
-  }
-  const heroIdx = new Uint32Array(heroTotal);
-  for (const hr of heroRanges) {
-    let ho = hr.first;
-    const C = hr.cols;
-    for (let j = 0; j < hr.rows - 1; j++) for (let i = 0; i < C - 1; i++) {
-      const v = j * C + i;
-      heroIdx[ho++] = v; heroIdx[ho++] = v + C; heroIdx[ho++] = v + C + 1;
-      heroIdx[ho++] = v; heroIdx[ho++] = v + C + 1; heroIdx[ho++] = v + 1;
-    }
-  }
-  const heroIndexBuf = device.createBuffer({ size: heroIdx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(heroIndexBuf, 0, heroIdx);
+  // hero regions: 256 m tiles with per-tile LOD and frustum culling (src/hero-tiles.js)
+  const heroTiles = createHeroTiles();
+  const tileIdx = buildTileIndices();
+  const heroIndexBuf = device.createBuffer({ size: tileIdx.idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(heroIndexBuf, 0, tileIdx.idx);
+  let heroInstBuf = null;
+  const vertsPerLod = new Uint32Array(tileIdx.verts);
   const levelFirst = new Uint32Array(LEVELS);
   const levelCount = new Uint32Array(LEVELS);
 
@@ -459,14 +449,18 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
     pass.setIndexBuffer(indexBuf, 'uint16');
     const nl = opts.debugLevels ?? LEVELS;
     for (let l = 0; l < nl; l++) pass.drawIndexed(levelCount[l], 1, levelFirst[l], 0, l);
-    pass.setPipeline(heroPipe);
-    pass.setIndexBuffer(heroIndexBuf, 'uint32');
-    for (let k = 0; k < heroRanges.length; k++) {
-      // beyond ~16 km a 4 m mesh is sub-pixel even at telephoto zoom: the clipmap takes over
-      // (the discard test in fsTerrain then keeps the clipmap's fragments: see heroFar below)
-      const r = HERO_REGIONS[k];
-      const dx = Math.max(r.min[0] - cam.x, 0, cam.x - r.max[0]), dz = Math.max(r.min[1] - cam.z, 0, cam.z - r.max[1]);
-      if (dx * dx + dz * dz < frame[U_QUAL] * frame[U_QUAL]) pass.drawIndexed(heroRanges[k].count, 1, heroRanges[k].first, 0, k);
+    const nTiles = heroTiles.update(vp, cam, h, Math.tan(fov / 2), frame[U_QUAL], heroTau, vertsPerLod);
+    if (nTiles > 0) {
+      const inst = heroTiles.inst;
+      if (!heroInstBuf) heroInstBuf = device.createBuffer({ size: inst.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(heroInstBuf, 0, inst, 0, nTiles * 8);
+      pass.setPipeline(heroPipe);
+      pass.setIndexBuffer(heroIndexBuf, 'uint32');
+      pass.setVertexBuffer(0, heroInstBuf);
+      for (let k = 0; k < 4; k++) {
+        const c = heroTiles.counts[k];
+        if (c > 0) pass.drawIndexed(tileIdx.ranges[k].count, c, tileIdx.ranges[k].first, 0, heroTiles.offsets[k]);
+      }
     }
     if (meshVerts > 0) {
       pass.setPipeline(buildPipe);
@@ -572,10 +566,11 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   function setTrees(on) { treesOn = on; }
   function setClouds(cov) { frame[U_CLOUDS + 2] = cov; }
   // quality: hero mesh range (m, 0 = off), relief octaves, per-pixel crest shadows, vertex feature range
-  function setQuality(q) { frame.set([q.heroRange, q.relief, q.fineShadows ? 1 : 0, q.vertexFeatures], U_QUAL); }
+  let heroTau = 1;
+  function setQuality(q) { frame.set([q.heroRange, q.relief, q.fineShadows ? 1 : 0, q.vertexFeatures], U_QUAL); heroTau = q.heroTau ?? 1; }
   setQuality(opts.quality);
   function setItinerary(a, b, dir = 1) { frame[U_SEL] = a; frame[U_SEL + 1] = b; frame[U_CLOUDS + 3] = dir; }
   function setCursor(x, z) { frame[U_SEL + 2] = x; frame[U_SEL + 3] = z; }
 
-  return { device, resize, render, capture, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
+  return { device, resize, render, capture, heroStats: heroTiles.stats, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
 }
