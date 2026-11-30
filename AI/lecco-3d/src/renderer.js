@@ -349,16 +349,28 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   const fullCount = GRID * GRID * 6, ringCount = (GRID * GRID - HOLE * HOLE) * 6;
   const idx = new Uint16Array(fullCount + 4 * ringCount);
   let o = 0;
-  const emit = (hx, hz) => {
-    for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
-      if (hx >= 0 && i >= hx && i < hx + HOLE && j >= hz && j < hz + HOLE) continue;
-      const v = j * W + i;
-      idx[o++] = v; idx[o++] = v + W; idx[o++] = v + W + 1;
-      idx[o++] = v; idx[o++] = v + W + 1; idx[o++] = v + 1;
+  // index ranges per (hole variant, block): 5 variants (full, 4 hole positions) x 4 x 4 blocks of
+  // 32 x 32 cells, so blocks outside the view frustum can be skipped
+  const BLK = 32, NB = GRID / BLK;
+  const blockFirst = new Uint32Array(5 * NB * NB), blockCount = new Uint32Array(5 * NB * NB);
+  const emit = (variant, hx, hz) => {
+    for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
+      const k = variant * NB * NB + by * NB + bx;
+      blockFirst[k] = o;
+      for (let j = by * BLK; j < (by + 1) * BLK; j++) for (let i = bx * BLK; i < (bx + 1) * BLK; i++) {
+        if (hx >= 0 && i >= hx && i < hx + HOLE && j >= hz && j < hz + HOLE) continue;
+        const v = j * W + i;
+        idx[o++] = v; idx[o++] = v + W; idx[o++] = v + W + 1;
+        idx[o++] = v; idx[o++] = v + W + 1; idx[o++] = v + 1;
+      }
+      blockCount[k] = o - blockFirst[k];
     }
   };
-  emit(-1, -1);
-  for (let v = 0; v < 4; v++) emit(32 + (v & 1), 32 + (v >> 1));
+  emit(0, -1, -1);
+  for (let v = 0; v < 4; v++) emit(1 + v, 32 + (v & 1), 32 + (v >> 1));
+  const levelVariant = new Uint8Array(LEVELS);
+  const clipPlanes = new Float32Array(16);
+  const clipStats = { blocks: 0, verts: 0 };
   const indexBuf = device.createBuffer({ size: idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(indexBuf, 0, idx);
   // hero regions: 256 m tiles with per-tile LOD and frustum culling (src/hero-tiles.js)
@@ -404,11 +416,12 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
       const last = l === LEVELS - 1;
       levelData[b + 3] = last ? 1e9 : 45 * s;
       levelData[b + 4] = last ? 1e9 + 1 : 61.5 * s;
-      if (l === 0) { levelFirst[l] = 0; levelCount[l] = fullCount; }
+      if (l === 0) { levelFirst[l] = 0; levelCount[l] = fullCount; levelVariant[l] = 0; }
       else {
         const hx = Math.round((prevCx - ccx) / s), hz = Math.round((prevCz - ccz) / s);
         levelFirst[l] = fullCount + (hx + 2 * hz) * ringCount;
         levelCount[l] = ringCount;
+        levelVariant[l] = 1 + hx + 2 * hz;
       }
       prevCx = ccx; prevCz = ccz;
     }
@@ -448,7 +461,32 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
     pass.setBindGroup(0, terrainBG);
     pass.setIndexBuffer(indexBuf, 'uint16');
     const nl = opts.debugLevels ?? LEVELS;
-    for (let l = 0; l < nl; l++) pass.drawIndexed(levelCount[l], 1, levelFirst[l], 0, l);
+    // frustum side planes (camera-relative): row3 +/- row0, row3 +/- row1
+    for (let p = 0; p < 4; p++) {
+      const r = p < 2 ? 0 : 1, sg = p % 2 === 0 ? 1 : -1;
+      for (let c = 0; c < 4; c++) clipPlanes[p * 4 + c] = vp[c * 4 + 3] + sg * vp[c * 4 + r];
+    }
+    clipStats.blocks = 0; clipStats.verts = 0;
+    const yLo = 150 - cam.y, yHi = 2700 - cam.y;          // terrain height range (conservative)
+    for (let l = 0; l < nl; l++) {
+      const s = levelData[l * 8 + 2], ox = levelData[l * 8] - cam.x, oz = levelData[l * 8 + 1] - cam.z;
+      const vb = levelVariant[l] * NB * NB;
+      for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
+        const k = vb + by * NB + bx;
+        if (blockCount[k] === 0) continue;
+        // block AABB, one cell of margin for the CDLOD morph
+        const x0 = ox + (bx * BLK - 1) * s, x1 = ox + ((bx + 1) * BLK + 1) * s;
+        const z0 = oz + (by * BLK - 1) * s, z1 = oz + ((by + 1) * BLK + 1) * s;
+        let inside = true;
+        for (let p = 0; p < 4 && inside; p++) {
+          const a = clipPlanes[p * 4], b = clipPlanes[p * 4 + 1], c = clipPlanes[p * 4 + 2], d = clipPlanes[p * 4 + 3];
+          if (a * (a >= 0 ? x1 : x0) + b * (b >= 0 ? yHi : yLo) + c * (c >= 0 ? z1 : z0) + d < 0) inside = false;
+        }
+        if (!inside) continue;
+        pass.drawIndexed(blockCount[k], 1, blockFirst[k], 0, l);
+        clipStats.blocks++; clipStats.verts += blockCount[k] / 6 * 4;
+      }
+    }
     const nTiles = heroTiles.update(vp, cam, h, Math.tan(fov / 2), frame[U_QUAL], heroTau, vertsPerLod);
     if (nTiles > 0) {
       const inst = heroTiles.inst;
@@ -572,5 +610,5 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   function setItinerary(a, b, dir = 1) { frame[U_SEL] = a; frame[U_SEL + 1] = b; frame[U_CLOUDS + 3] = dir; }
   function setCursor(x, z) { frame[U_SEL + 2] = x; frame[U_SEL + 3] = z; }
 
-  return { device, resize, render, capture, heroStats: heroTiles.stats, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
+  return { device, resize, render, capture, heroStats: heroTiles.stats, clipStats, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
 }

@@ -868,7 +868,7 @@ async function main() {
       hudAlt.textContent = Math.round(camera.y); hudAgl.textContent = Math.round(camera.agl);
       hudPos.textContent = `${ll[0].toFixed(5)}N ${ll[1].toFixed(5)}E`;
       updateFollowHud();
-      console.info(`hero tiles: ${renderer.heroStats.tiles}, vertices: ${renderer.heroStats.verts}`);
+      console.info(`hero tiles: ${renderer.heroStats.tiles}, vertices: ${renderer.heroStats.verts}; clipmap blocks: ${renderer.clipStats.blocks}/160`);
       window.__ready = true;
       return;
     }

@@ -305,6 +305,21 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   var hlCol = vec3f(0.0);
   var hlA = 0.0;
   let pfx = dist * F.fog.w * F.screen.w;               // pixel footprint (m)
+  // distant forest canopy: beyond the tree billboards (2.7 km) the woods would read as a flat
+  // dark carpet. Stands of trees 18-45 m across: a fake canopy relief that catches the sun on
+  // one side and shades the other, plus tonal patches; each octave fades out once it gets
+  // smaller than ~4 pixels (no shimmering).
+  let canopyW = surf.dbg.y * (1.0 - surf.snow) * smoothstep(1800.0, 2700.0, dist);
+  if (canopyW > 0.01) {
+    let k1 = 1.0 - smoothstep(4.5, 9.0, pfx);
+    let k2 = 1.0 - smoothstep(11.0, 22.0, pfx);
+    let c1 = noised(p.xz / 18.0 + 11.0);
+    let c2 = noised(ROT * p.xz / 45.0 + 3.0);
+    let cg = c1.yz / 18.0 * 4.0 * k1 + c2.yz / 45.0 * 9.0 * k2;          // canopy height gradient (4 m + 9 m)
+    n = normalize(n + vec3f(-cg.x, 0.0, -cg.y) * canopyW);
+    let tone = 0.78 + 0.32 * (noise(p.xz / 70.0 + 5.0) * 0.5 + 0.5) + 0.12 * c1.x * k1;
+    albedo *= mix(1.0, tone, canopyW);
+  }
   let featRange = select(6000.0, 22000.0, F.misc.w > 0.5);
   if (dist < featRange && water < 0.5) {
     let ft = features(p.xz, true);
