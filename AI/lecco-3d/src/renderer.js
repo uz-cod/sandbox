@@ -610,5 +610,5 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   function setItinerary(a, b, dir = 1) { frame[U_SEL] = a; frame[U_SEL + 1] = b; frame[U_CLOUDS + 3] = dir; }
   function setCursor(x, z) { frame[U_SEL + 2] = x; frame[U_SEL + 3] = z; }
 
-  return { device, resize, render, capture, heroStats: heroTiles.stats, clipStats, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
+  return { device, resize, render, capture, invViewProj: ivp, heroStats: heroTiles.stats, clipStats, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
 }

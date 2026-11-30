@@ -134,6 +134,15 @@
   #credits { position: fixed; right: 10px; bottom: 6px; max-width: 60vw; text-align: right;
     font-size: 10px; color: rgba(255,255,255,.55); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
   #version { color: rgba(255,255,255,.75); margin-bottom: 2px; }
+  #pickChooser { margin: 0 0 8px; padding: 8px; border: 1px solid rgba(255,210,122,.4); border-radius: 8px; background: rgba(255,210,122,.08); }
+  #pickChooser[hidden] { display: none; }
+  #pickChooser .pcHead { font-size: 12px; color: var(--acc); margin-bottom: 4px; }
+  #pickChooser button { all: unset; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: calc(100% - 12px);
+    padding: 5px 6px; border-radius: 6px; font-size: 12.5px; }
+  #pickChooser button:hover { background: rgba(255,255,255,.08); }
+  #pickChooser .r { font: 600 10.5px ui-monospace, monospace; color: #1b1b1b; background: #f2f2f2; border-radius: 3px; padding: 0 4px;
+    box-shadow: inset 0 3px 0 #d9342b, inset 0 -3px 0 #d9342b; line-height: 17px; }
+  #pickChooser .e { grid-column: 1 / -1; color: var(--dim); font-size: 11px; }
   /* collapsible panels */
   .chev { all: unset; cursor: pointer; width: 22px; height: 22px; flex: none; display: inline-grid; place-items: center; border-radius: 6px;
     border: 1px solid rgba(255,255,255,.16); color: var(--acc); font-size: 12px; line-height: 1; }
@@ -172,6 +181,7 @@
 <div id="status">Caricamento…</div>
 <div id="ui" class="panel">
   <div class="uiHead"><h1>Montagne di Lecco</h1><button class="chev" id="uiMin" title="Riduci il pannello">‹</button></div>
+  <div id="pickChooser" hidden></div>
   <div id="peakCompact" hidden>
     <button class="chev" id="peakExpand" title="Cambia vetta">▸</button>
     <span class="t" id="peakCompactName"></span>
@@ -213,8 +223,8 @@
   velocità <b id="spd">–</b> · <b id="fps">–</b> fps
 </div>
 <div id="help" class="panel">
-  <kbd>Click</kbd> cattura mouse (<kbd>Esc</kbd> rilascia) · <kbd>W A S D</kbd> muovi · <kbd>E</kbd>/<kbd>Q</kbd> su/giù ·
-  <kbd>Shift</kbd> veloce · <kbd>Alt</kbd> lento · rotella: velocità · <kbd>1–9</kbd> vette · <kbd>⇧1–8</kbd> punti di vista · <kbd>V</kbd> vista d'insieme · <kbd>P</kbd> panorama · <kbd>B</kbd> boschi · <kbd>N</kbd> nuvole · <kbd>L</kbd> nomi cime · <kbd>O</kbd> qualità · <kbd>H</kbd> nascondi interfaccia
+  <kbd>Trascina</kbd> gira attorno · <kbd>Tasto destro</kbd>/<kbd>Shift</kbd>+trascina sposta · rotella avvicina · doppio clic vola lì · clic su un sentiero lo seleziona ·
+  <kbd>W A S D</kbd> <kbd>E</kbd>/<kbd>Q</kbd> volo libero · <kbd>+</kbd>/<kbd>−</kbd> velocità · <kbd>Spazio</kbd> torna alla vetta · <kbd>1–9</kbd> vette · <kbd>⇧1–8</kbd> punti di vista · <kbd>V</kbd> vista d'insieme · <kbd>P</kbd> panorama · <kbd>B</kbd> boschi · <kbd>N</kbd> nuvole · <kbd>L</kbd> nomi cime · <kbd>O</kbd> qualità · <kbd>H</kbd> nascondi interfaccia
 </div>
 <div id="profile" class="panel" hidden>
   <div class="ph"><div id="profTitle"></div><button id="profClose" title="Chiudi (Esc)">×</button></div>

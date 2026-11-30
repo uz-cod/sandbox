@@ -4,7 +4,7 @@ import { loadOsm, osmMeta, reversed } from './osm-data.js';
 import { createRenderer } from './renderer.js';
 import { VIEWPOINTS } from './viewpoints.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply } from './math.js';
-import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto } from './camera.js';
+import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto, nav, setOrbit, setCeiling, screenRayHit, flyToPoint, PITCH_MIN, PITCH_MAX } from './camera.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -98,6 +98,7 @@ function showTrails(i) {
         it.timeSrc === 'osm' ? 'tempo da OSM' : 'tempo stimato (4 km/h, 400 m/h)', ...it.stops.map((s) => `${s.name} a ${fmtKm(s.along)}`)].filter(Boolean).join('\n');
       r.innerHTML = `<span class="r">${esc(it.ref || '–')}</span><span class="d d${esc(it.diff || 'x')}">${esc(it.diff || '?')}</span>`
         + `<span class="n">${fmtKm(it.length)} · +${it.dplus} m · ${fmtTime(it.minutes)}${it.timeSrc === 'osm' ? '' : '*'}</span>`;
+      it._row = r;
       r.addEventListener('click', (e) => { e.stopPropagation(); selectItinerary(it, r, t.name, p.name); });
       row.appendChild(r);
     }
@@ -406,7 +407,7 @@ function gotoViewpoint(k) {
   const pitch = v.aim != null
     ? Math.atan2(groundHeightCubic(lx, lz) - y, Math.hypot(lx - x, lz - z)) - Math.atan(v.aim * Math.tan(vfov / 2))
     : (v.lookUp * Math.PI) / 180;
-  placeCamera(x, y, z, Math.atan2(lx - x, -(lz - z)), pitch, vfov);
+  placeCamera(x, y, z, Math.atan2(lx - x, -(lz - z)), pitch, vfov, true);
   if (v.sunset && !viewpointKeepsLight) { light.season = 'autunno'; light.t = 0.955; applyLight(); }
   document.querySelectorAll('#views button').forEach((b, j) => b.classList.toggle('active', j === k));
   toast(`${v.name} · ${v.note}`);
@@ -598,16 +599,100 @@ function gotoPeak(i) {
   const th = groundHeight(p.lookX, p.lookZ);
   const pitch = Math.atan2(th - y, d + back) * 0.45;
   endFollow();
-  placeCamera(x, y, z, Math.atan2(dx, -dz), pitch);
+  selectPeakPanel(i);
+  placeCamera(x, y, z, Math.atan2(dx, -dz), Math.max(pitch, -0.12), Math.PI / 3, true);   // standing on the summit
+  panoramaHint(startPanorama);
+}
+// Selects a summit in the panel (trails, pins, ceiling) without moving the camera.
+function selectPeakPanel(i) {
+  const p = peaks[i];
   document.querySelectorAll('#peaks button').forEach((b, k) => b.classList.toggle('active', k === i));
   document.querySelectorAll('#places button').forEach((b) => b.classList.remove('active'));
   activePeak = i; activePlace = -1;
   ui.peaksOpen = false; ui.trailsOpen = true; ui.min = false; saveUi();
   clearItinerary();
   renderer?.setSelection(osm ? osm.peakBit(p.id) : 0);
+  setCeiling(Math.max(1500, p.h + 400));
+  hidePickChooser();
   showTrails(i);
-  camera.pitch = Math.max(camera.pitch, -0.12);
-  panoramaHint(startPanorama);
+}
+// Space / Esc in free flight: orbit the selected summit again, from where the camera is.
+function orbitSelectedSummit() {
+  if (activePeak < 0) return false;
+  const p = peaks[activePeak];
+  stopAuto();
+  const dx = p.x - camera.x, dz = p.z - camera.z, dy = p.h - camera.y;
+  const d = Math.hypot(dx, dy, dz);
+  setOrbit(p.x, p.h, p.z, d, false);
+  nav.gyaw = camera.yaw + wrapPi(Math.atan2(dx, -dz) - camera.yaw);
+  nav.gr = Math.min(d, 2500);
+  nav.gpitch = Math.max(PITCH_MIN, Math.min(-0.2, Math.atan2(dy, Math.hypot(dx, dz))));
+  toast(`Orbita attorno a ${p.name}`);
+  return true;
+}
+const wrapPi = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+
+// ------------------------------------------------------------------ click on a trail in the scene
+// Finds the summit itineraries passing within a few pixels of the clicked terrain point; one
+// summit: select it and the nearest itinerary; several: list them in the panel.
+const pickHit = new Float64Array(3);
+function sceneClick(cx, cy) {
+  if (follow.active) return;
+  const rect = canvas.getBoundingClientRect();
+  const nx = ((cx - rect.left) / rect.width) * 2 - 1, ny = 1 - ((cy - rect.top) / rect.height) * 2;
+  if (!screenRayHit(nx, ny, pickHit)) return;
+  const [x, , z] = pickHit;
+  const dist = Math.hypot(x - camera.x, pickHit[1] - camera.y, z - camera.z);
+  const tol = Math.max(8, dist * 2 * Math.tan(camera.fov / 2) / rect.height * 9);   // ~9 px
+  const P = osm.routePts;
+  const found = [];
+  peaks.forEach((pk, pi) => {
+    for (const t of osm.byPeak.get(pk.id) || []) for (const it of t.its) {
+      const dir = it.end > it.start ? 1 : -1;
+      let best = Infinity;
+      for (let i = it.start; i !== it.end; i += dir) {
+        const ax = P[2 * i], az = P[2 * i + 1], bx = P[2 * (i + dir)], bz = P[2 * (i + dir) + 1];
+        const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+        const h = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+        best = Math.min(best, Math.hypot(x - ax - ex * h, z - az - ez * h));
+      }
+      if (best < tol) found.push({ pi, t, it, d: best });
+    }
+  });
+  if (!found.length) return;
+  // per summit, the nearest itinerary
+  const bySummit = new Map();
+  for (const f of found) if (!bySummit.has(f.pi) || bySummit.get(f.pi).d > f.d) bySummit.set(f.pi, f);
+  const list = [...bySummit.values()].sort((a, b) => a.d - b.d);
+  if (list.length === 1) pickItinerary(list[0]);
+  else showPickChooser(list);
+}
+function pickItinerary(f) {
+  stopAuto();
+  selectPeakPanel(f.pi);
+  const row = f.it._row || document.body;
+  row.scrollIntoView?.({ block: 'nearest' });
+  selectItinerary(f.it, row, f.t.name, peaks[f.pi].name);
+}
+function showPickChooser(list) {
+  const box = $('pickChooser');
+  box.innerHTML = '<div class="pcHead">Questo sentiero porta a più vette:</div>';
+  for (const f of list) {
+    const b = document.createElement('button');
+    const pk = peaks[f.pi];
+    b.innerHTML = `<span class="n">${esc(pk.name)}</span><span class="r">${esc(f.it.ref || '–')}</span><span class="e">da ${esc(f.t.name)}</span>`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); hidePickChooser(); pickItinerary(f); });
+    box.appendChild(b);
+  }
+  box.hidden = false;
+  ui.min = false; layoutPanels();
+}
+function hidePickChooser() { const b = $('pickChooser'); if (b) b.hidden = true; }
+function sceneDblClick(cx, cy) {
+  if (follow.active) return;
+  const rect = canvas.getBoundingClientRect();
+  const nx = ((cx - rect.left) / rect.width) * 2 - 1, ny = 1 - ((cy - rect.top) / rect.height) * 2;
+  if (screenRayHit(nx, ny, pickHit)) flyToPoint(pickHit[0], pickHit[1], pickHit[2]);
 }
 
 // ------------------------------------------------------------------ collapsible panels
@@ -681,7 +766,10 @@ function buildUI() {
     if (e.code === 'KeyV' && activePeak >= 0) overview(activePeak);
     if (e.code === 'KeyL') togglePeakNames();
     if (e.code === 'KeyO') { const ks = Object.keys(QUALITY); setQualityName(ks[(ks.indexOf(qualityName) + 1) % ks.length]); }
-    if (e.code === 'Escape' && profile && !follow.active) clearItinerary();
+    if (e.code === 'Escape' && !follow.active) { if (profile) clearItinerary(); else if (nav.mode === 'fly') orbitSelectedSummit(); }
+    if (e.code === 'Space' && !follow.active && nav.mode === 'fly') { e.preventDefault(); orbitSelectedSummit(); }
+    if (!follow.active && (e.key === '+' || e.code === 'NumpadAdd')) { camera.speedMul = Math.min(20, camera.speedMul * 1.25); toast(`Velocità di volo ×${camera.speedMul.toFixed(2)}`); }
+    if (!follow.active && (e.key === '-' || e.code === 'NumpadSubtract')) { camera.speedMul = Math.max(0.05, camera.speedMul / 1.25); toast(`Velocità di volo ×${camera.speedMul.toFixed(2)}`); }
     if (e.code === 'KeyP' && !follow.active) { if (auto.mode) stopAuto(); else startPanorama(); }
     if (e.code === 'KeyN') {
       const steps = [0, 0.2, 0.35, 0.5, 0.65];
@@ -789,7 +877,9 @@ async function main() {
     buildLight();
     buildQualityUI();
     buildPanels();
-    attachInput(canvas);
+    attachInput(canvas, { onClick: sceneClick, onDblClick: sceneDblClick });
+    nav.ivp = renderer.invViewProj;
+    window.__nav = { camera, nav, peaks, osm, groundHeight, vp: renderer.viewProj, get activePeak() { return activePeak; }, get profile() { return profile; } };   // debugging / tests
     const start = params.get('peak');
     const camParam = params.get('cam');
     if (camParam) {
