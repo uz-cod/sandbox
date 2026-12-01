@@ -3,6 +3,7 @@ import { loadTerrain, meta, groundHeight, groundHeightCubic, toLatLon } from './
 import { loadOsm, osmMeta, reversed } from './osm-data.js';
 import { createRenderer } from './renderer.js';
 import { VIEWPOINTS } from './viewpoints.js';
+import { loadGraph, setPois, startWorker, generateRoutes, routeGeometry, graph, DIFF_OF_SAC, SAC_OF_DIFF } from './route-gen.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply } from './math.js';
 import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto, nav, setOrbit, setCeiling, screenRayHit, flyToPoint, PITCH_MIN, PITCH_MAX } from './camera.js';
 
@@ -173,6 +174,7 @@ function sampleItinerary(it) {
 function clearItinerary() {
   if (profile?.it.owner >= 160) { renderer?.setSelection(0); activeClassic = null; }   // a classic itinerary: nothing stays highlighted
   selRow?.classList.remove('sel'); selRow = null; profile = null;
+  renderer?.setRouteLine(null);
   renderer?.setItinerary(0, 0); renderer?.setCursor(1e9, 1e9); renderer?.setRoutePins(null, null); setRouteLabels(null, null);
   $('profile').hidden = true;
 }
@@ -207,11 +209,13 @@ function frameItinerary(pts) {
   const W = canvas.clientWidth, H = canvas.clientHeight, aspect = W / H;
   const tanV = Math.tan(camera.fov / 2), tanH = tanV * aspect;
   // free area in NDC: right of the panel, above the profile window (both may be hidden on phones)
-  const ui = $('ui').getBoundingClientRect(), pr = $('profile').getBoundingClientRect();
+  // free area: right of the open drawer (or of the icon rail), above the profile window
+  const openD = [...document.querySelectorAll('.drawer')].find((d) => !d.hidden) || $('rail');
+  const ui = openD.getBoundingClientRect(), pr = $('profile').getBoundingClientRect();
   // generous margins: start / end markers stand ~80 px above their point with a label on top, and
   // their labels are centred on them (half a label width beside the panel and the screen edge)
   const LBL = 120, PIN_TOP = 70;
-  const uiRight = $('ui').hidden ? 0 : ui.right;
+  const uiRight = ui.right;
   // right: keep clear of the HUD / light pill column in the top-right corner
   const hud = $('hud').getBoundingClientRect();
   const rightClear = W > 700 ? Math.max(LBL + 10, W - hud.left + 20 + LBL * 0.75) : LBL;   // + part of a centred label
@@ -274,7 +278,7 @@ function drawProfile() {
   let up = 0, dn = 0;
   for (let k = 1; k < pts.length; k++) { const d = pts[k].h - pts[k - 1].h; if (d > 0) up += d; else dn -= d; }
   const route = it.title ? `${esc(it.title)} <span class="dim">· ${it.loop ? `anello da ${esc(fromName)}` : `${esc(fromName)} → ${esc(toName)}`}</span>` : `${esc(fromName)} → ${esc(toName)}`;
-  $('profTitle').innerHTML = `<span class="r">${esc(it.ref || '–')}</span><span class="d d${esc(it.diff || 'x')}">${esc(it.diff || '?')}</span> ${route}`;
+  $('profTitle').innerHTML = `${it.ref === '✦' ? '<span class="aiMark">✦</span>' : `<span class="r">${esc(it.ref || '–')}</span>`}<span class="d d${esc(it.diff || 'x')}">${esc(it.diff || '?')}</span> ${route}`;
   $('profStats').textContent = `${fmtKm(L)} · +${Math.round(up)} m −${Math.round(dn)} m · ${Math.round(pts[0].h)} → ${Math.round(pts[pts.length - 1].h)} m · max ${Math.round(hMax)} m · ${fmtTime(it.minutes)}${it.timeSrc === 'osm' ? '' : ' (stima)'}`;
   svg.onmousemove = (e) => {
     const r = svg.getBoundingClientRect();
@@ -646,6 +650,7 @@ function sceneClick(cx, cy) {
   const rect = canvas.getBoundingClientRect();
   const nx = ((cx - rect.left) / rect.width) * 2 - 1, ny = 1 - ((cy - rect.top) / rect.height) * 2;
   if (!screenRayHit(nx, ny, pickHit)) return;
+  if (gen.picking) { setGenStart(pickHit[0], pickHit[2], null); return; }
   const [x, , z] = pickHit;
   const dist = Math.hypot(x - camera.x, pickHit[1] - camera.y, z - camera.z);
   const tol = Math.max(8, dist * 2 * Math.tan(camera.fov / 2) / rect.height * 9);   // ~9 px
@@ -783,6 +788,191 @@ function selectClassic(c, row) {
   row.scrollIntoView?.({ block: 'center' });
 }
 
+// ------------------------------------------------------------------ Crea itinerario (route generator)
+const gen = { ready: false, preparing: false, picking: false, start: -1, startName: '', type: 'loop', diff: 'EE', routes: [], sel: -1, names: null };
+function nameNear(x, z, maxD = 350) {
+  if (!gen.names) {
+    gen.names = [];
+    for (const t of osm.trailheads) if (t.name && !t.connector && !/sentiero a|quota /.test(t.name)) gen.names.push({ n: t.name, x: t.x, z: t.z });
+    for (const h of osm.huts) if (h.name) gen.names.push({ n: h.name, x: h.x, z: h.z });
+    for (const [x, zz, , , n] of osmMeta.peakLabels || []) gen.names.push({ n, x, z: zz });
+  }
+  let best = maxD, bn = '';
+  for (const c of gen.names) { const d = Math.hypot(c.x - x, c.z - z); if (d < best) { best = d; bn = c.n; } }
+  return bn;
+}
+async function prepareGenerator() {
+  if (gen.ready || gen.preparing) return;
+  gen.preparing = true;
+  $('cMsg').textContent = 'Preparazione della rete sentieri…';
+  $('cGo').disabled = true;
+  await new Promise((r) => setTimeout(r, 30));
+  await loadGraph();
+  setPois(osmMeta.peakLabels || [], osm.huts);
+  startWorker((m) => { $('cMsg').textContent = `Ricerca… ${m.attempts} tentativi, ${m.found} itinerari validi`; });
+  gen.ready = true; gen.preparing = false;
+  $('cGo').disabled = false;
+  $('cMsg').textContent = gen.start < 0 ? 'Scegli la partenza: cercala qui sopra oppure ◎ e clicca sulla mappa.' : '';
+}
+function setGenStart(x, z, name) {
+  const G = graph();
+  if (!G) return;
+  const k = G.nearest(x, z, 500);
+  gen.picking = false; document.body.classList.remove('picking'); $('cPick').classList.remove('on');
+  if (k < 0) { $('cStartInfo').textContent = 'Nessun sentiero entro 500 m da quel punto.'; return; }
+  gen.start = k;
+  const sx = G.nx[k], sz = G.nz[k], h = groundHeightCubic(sx, sz);
+  gen.startName = name || nameNear(sx, sz) || `quota ${Math.round(h)} m`;
+  $('cStart').value = gen.startName;
+  $('cStartInfo').textContent = `${Math.round(h)} m · ${Math.round(Math.hypot(sx - x, sz - z))} m dal punto scelto`;
+  clearItinerary();
+  setRouteLabels({ x: sx, y: h, z: sz, text: `Partenza · ${gen.startName}`, h }, null);
+  $('cMsg').textContent = '';
+}
+function readRange(a, b, scale) {
+  const lo = parseFloat($(a).value), hi = parseFloat($(b).value);
+  if (Number.isNaN(lo) && Number.isNaN(hi)) return null;
+  const r = [Number.isNaN(lo) ? 0 : lo * scale, Number.isNaN(hi) ? Infinity : hi * scale];
+  return r[0] > r[1] ? [r[1], r[0]] : r;
+}
+async function runGenerator() {
+  if (!gen.ready) return;
+  if (gen.start < 0) { $('cMsg').textContent = 'Scegli prima la partenza.'; return; }
+  const p = {
+    start: gen.start, loop: gen.type === 'loop', maxSac: SAC_OF_DIFF[gen.diff],
+    onlyMarked: $('cMarked').checked, viaPoi: $('cPoi').checked, avoidRoads: $('cRoads').checked,
+    ranges: { d: readRange('cDmin', 'cDmax', 1), l: readRange('cLmin', 'cLmax', 1000), t: readRange('cTmin', 'cTmax', 60) },
+    seed: (Date.now() * 2654435761) >>> 0,
+  };
+  $('cGo').disabled = true;
+  $('cMsg').textContent = 'Ricerca…';
+  const res = await generateRoutes(p);
+  $('cGo').disabled = false;
+  if (!res.routes.length) {
+    $('cMsg').textContent = `Nessun itinerario trovato con questi criteri (${res.attempts} tentativi). Prova ad allargare gli intervalli, ad alzare la difficoltà o a togliere "solo sentieri segnati".`;
+    return;
+  }
+  $('cMsg').textContent = '';
+  const G = graph();
+  gen.routes = res.routes.map((r) => {
+    const last = r.segs[r.segs.length - 1], endNode = (last & 1) === 0 ? G.eb[last >> 1] : G.ea[last >> 1];
+    const pois = r.pois.filter((k) => k !== gen.start);
+    const summits = pois.filter((k) => G.poi[k] === 1).sort((a, b) => G.poiEle.get(b) - G.poiEle.get(a));
+    const huts = pois.filter((k) => G.poi[k] === 2);
+    const top = summits[0] ?? huts[0];
+    const endName = G.poi[endNode] ? G.poiName.get(endNode) : nameNear(G.nx[endNode], G.nz[endNode]) || `quota ${Math.round(groundHeightCubic(G.nx[endNode], G.nz[endNode]))} m`;
+    const title = p.loop ? `Anello da ${gen.startName}${top !== undefined ? ` per ${G.poiName.get(top)}` : ''}` : `${gen.startName} → ${endName}`;
+    return { ...r, title, endName, loop: p.loop, diff: DIFF_OF_SAC(r.maxSac), via: [...summits, ...huts].map((k) => G.poiName.get(k)) };
+  });
+  // same title twice: name the second place touched, else number the variants
+  const used = new Map();
+  for (const r of gen.routes) {
+    if (used.has(r.title)) {
+      const extra = r.via.find((n) => !r.title.includes(n));
+      r.title = extra && p.loop ? `${r.title} e ${extra}` : `${r.title} (variante ${used.get(r.title) + 1})`;
+    }
+    used.set(r.title, (used.get(r.title) || 0) + 1);
+  }
+  showGenResults(res);
+}
+function showGenResults(res) {
+  $('cForm').hidden = true; $('cResults').hidden = false;
+  $('cResTitle').textContent = `✦ ${gen.routes.length} propost${gen.routes.length === 1 ? 'a' : 'e'}`;
+  const box = $('cList');
+  box.innerHTML = '';
+  gen.routes.forEach((r, k) => {
+    const c = document.createElement('div');
+    c.className = 'card';
+    const via = r.via.length ? ` · ${r.via.slice(0, 3).map(esc).join(', ')}` : '';
+    c.innerHTML = `<div class="t1"><span>${esc(r.title)}</span><span class="d d${r.diff}">${r.diff}</span></div>`
+      + `<div class="t2">${fmtKm(r.L)} · +${Math.round(r.up)} m · ${fmtTime(r.minutes)}${via}${r.roadL > 200 ? ` · ${fmtKm(r.roadL)} su strada` : ''}</div>`;
+    const g = document.createElement('button');
+    g.className = 'gpx'; g.textContent = '⤓ GPX';
+    g.addEventListener('click', (e) => { e.stopPropagation(); downloadGpx(r); });
+    c.appendChild(g);
+    c.addEventListener('click', (e) => { e.stopPropagation(); showGenRoute(k, c); });
+    r._card = c;
+    box.appendChild(c);
+  });
+  showGenRoute(0, gen.routes[0]._card);
+}
+function showGenRoute(k, card) {
+  const r = gen.routes[k];
+  endFollow(); stopAuto();
+  clearItinerary();
+  renderer.setSelection(0);
+  selRow = card; card.classList.add('sel');
+  const pts = routeGeometry(r.segs);
+  r.pts = pts;
+  const line = new Float32Array(pts.length * 4);
+  pts.forEach((p, i) => line.set([p.x, p.h + 2.5, p.z, p.s], i * 4));
+  renderer.setRouteLine(line);
+  const G = graph();
+  const stops = [];
+  for (const n of r.via) {
+    let kk = -1;
+    for (const [node, nm] of G.poiName) if (nm === n) { kk = node; break; }
+    if (kk < 0) continue;
+    let best = Infinity, along = 0;
+    for (const p of pts) { const d = Math.hypot(p.x - G.nx[kk], p.z - G.nz[kk]); if (d < best) { best = d; along = p.s; } }
+    stops.push({ name: n, along });
+  }
+  const it = { title: r.title, ref: '✦', diff: r.diff, minutes: r.minutes, timeSrc: 'stima', loop: r.loop, stops: stops.sort((a, b) => a.along - b.along) };
+  profile = { it, pts, fromName: gen.startName, toName: r.loop ? gen.startName : r.endName };
+  const p0 = pts[0], p1 = pts[pts.length - 1];
+  if (r.loop) setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza e arrivo · ${gen.startName}`, h: p0.h }, null);
+  else setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza · ${gen.startName}`, h: p0.h }, { x: p1.x, y: p1.h, z: p1.z, text: `Arrivo · ${r.endName}`, h: p1.h });
+  setCeiling(Math.max(1500, Math.max(...pts.map((p) => p.h)) + 400));
+  drawProfile();
+  frameItinerary(pts);
+}
+function downloadGpx(r) {
+  const pts = r.pts || routeGeometry(r.segs);
+  const ll = new Float64Array(2);
+  const x = (s) => String(s).replace(/[<&"]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '"': '&quot;' }[c]));
+  let trk = '';
+  for (const p of pts) { toLatLon(p.x, p.z, ll); trk += `<trkpt lat="${ll[0].toFixed(6)}" lon="${ll[1].toFixed(6)}"><ele>${p.h.toFixed(1)}</ele></trkpt>\n`; }
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Montagne di Lecco" xmlns="http://www.topografix.com/GPX/1/1">\n`
+    + `<metadata><name>${x(r.title)}</name><desc>${(r.L / 1000).toFixed(1)} km, +${Math.round(r.up)} m, ${fmtTime(r.minutes)} (stima), difficoltà ${r.diff}. Dati © OpenStreetMap contributors (ODbL), DTM © Regione Lombardia.</desc></metadata>\n`
+    + `<trk><name>${x(r.title)}</name><trkseg>\n${trk}</trkseg></trk>\n</gpx>\n`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
+  a.download = `${r.title.replace(/[^\w\-àèéìòù ]+/gi, '').replace(/\s+/g, '_').slice(0, 60) || 'itinerario'}.gpx`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function buildCreate() {
+  // start suggestions: trailheads, huts, hubs
+  const dl = $('cStarts'), seen = new Set();
+  const starts = [];
+  for (const t of osm.trailheads) if (t.name && !t.connector && !/sentiero a|quota /.test(t.name) && !seen.has(t.name)) { seen.add(t.name); starts.push({ n: t.name, x: t.x, z: t.z }); }
+  for (const h of osm.huts) if (h.name && !seen.has(h.name)) { seen.add(h.name); starts.push({ n: h.name, x: h.x, z: h.z }); }
+  for (const pl of osm.places) if (!seen.has(pl.name)) { seen.add(pl.name); starts.push({ n: pl.name, x: pl.x, z: pl.z }); }
+  starts.sort((a, b) => a.n.localeCompare(b.n, 'it'));
+  for (const st of starts) { const o = document.createElement('option'); o.value = st.n; dl.appendChild(o); }
+  $('cStart').addEventListener('change', () => {
+    const st = starts.find((q) => q.n === $('cStart').value);
+    if (st) prepareGenerator().then(() => setGenStart(st.x, st.z, st.n));
+  });
+  $('cPick').addEventListener('click', (e) => {
+    e.stopPropagation();
+    prepareGenerator();
+    gen.picking = !gen.picking;
+    document.body.classList.toggle('picking', gen.picking);
+    $('cPick').classList.toggle('on', gen.picking);
+    $('cStartInfo').textContent = gen.picking ? 'Clicca sulla mappa il punto di partenza.' : '';
+  });
+  const seg = (id, key) => $(id).querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    gen[key] = b.dataset.v;
+    $(id).querySelectorAll('button').forEach((q) => q.classList.toggle('on', q === b));
+  }));
+  seg('cType', 'type'); seg('cDiff', 'diff');
+  $('cGo').addEventListener('click', (e) => { e.stopPropagation(); runGenerator(); });
+  $('cBack').addEventListener('click', (e) => { e.stopPropagation(); $('cResults').hidden = true; $('cForm').hidden = false; clearItinerary(); });
+  document.querySelector('#rail .ri[data-d="create"]').addEventListener('click', () => prepareGenerator());
+}
+
 function buildUI() {
   const list = $('peaks');
   peaks.forEach((p, i) => {
@@ -802,7 +992,7 @@ function buildUI() {
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
     if (e.key === '/') { e.preventDefault(); ui.drawer = 'explore'; ui.peaksOpen = true; layoutPanels(); saveUi(); $('search').focus(); return; }
-    if (e.code === 'KeyI') { openDrawer('create'); return; }
+    if (e.code === 'KeyI') { openDrawer('create'); prepareGenerator(); return; }
     const k = e.key >= '1' && e.key <= '9' ? Number(e.key) - 1 : -1;
     if (k >= 0 && k < peaks.length) gotoPeak(k);
     if (e.code === 'KeyH') document.body.classList.toggle('nohud');
@@ -920,10 +1110,12 @@ async function main() {
     buildLight();
     buildQualityUI();
     buildClassics();
+    buildCreate();
     if (params.has('drawer')) ui.drawer = params.get('drawer');
     buildPanels();
     attachInput(canvas, { onClick: sceneClick, onDblClick: sceneDblClick });
     nav.ivp = renderer.invViewProj;
+    window.__gen = { gen, setGenStart, prepareGenerator, runGenerator, downloadGpx };
     window.__nav = { camera, nav, peaks, osm, groundHeight, vp: renderer.viewProj, get activePeak() { return activePeak; }, get profile() { return profile; } };   // debugging / tests
     const start = params.get('peak');
     const camParam = params.get('cam');
@@ -990,6 +1182,22 @@ async function main() {
     };
     if (shotMode) {
       // single off-screen frame, shown in a 2D canvas so page screenshots include the HUD
+      if (params.has('gen')) {
+        const [stName, ...opts2] = params.get('gen').split('|');
+        await prepareGenerator();
+        ui.drawer = 'create'; layoutPanels();
+        const st = gen.names || nameNear(0, 0, 1);
+        void st;
+        const cand = [...osm.trailheads, ...osm.huts, ...osm.places].find((q) => q.name === stName);
+        if (cand) setGenStart(cand.x, cand.z, cand.name);
+        for (const o of opts2) {
+          const m = /^([dlt])(\d*\.?\d*)-(\d*\.?\d*)$/.exec(o);
+          if (m) { const id = { d: 'cD', l: 'cL', t: 'cT' }[m[1]]; $(id + 'min').value = m[2]; $(id + 'max').value = m[3]; }
+          if (o === 'ab') gen.type = 'ab';
+          if (o === 'poi') $('cPoi').checked = true;
+        }
+        await runGenerator();
+      }
       updateCamera(0);
       const img = await renderer.capture(camera, fixedTime >= 0 ? fixedTime : 10);
       const snap = document.createElement('canvas');

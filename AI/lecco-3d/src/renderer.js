@@ -7,6 +7,7 @@ import shadeWGSL from './shaders/precompute-shade.wgsl';
 import buildingsWGSL from './shaders/buildings.wgsl';
 import pinsWGSL from './shaders/pins.wgsl';
 import linesWGSL from './shaders/lines.wgsl';
+import routeWGSL from './shaders/route.wgsl';
 import featuresWGSL from './shaders/features.wgsl';
 import treesScatterWGSL from './shaders/trees-scatter.wgsl';
 import treesDrawWGSL from './shaders/trees-draw.wgsl';
@@ -148,10 +149,11 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
     if (errs.length) throw new Error(`${label}: ${errs.map((e) => `line ${e.lineNum}: ${e.message}`).join('\n')}`);
     return m;
   };
-  const [terrainMod, skyMod, normalsMod, shadeMod, buildMod, pinMod, scatterMod, treeMod, lineMod] = await Promise.all([
+  const [terrainMod, skyMod, normalsMod, shadeMod, buildMod, pinMod, scatterMod, treeMod, lineMod, routeMod] = await Promise.all([
     module('terrain', featuresWGSL + '\n' + terrainWGSL), module('sky', skyWGSL), module('normals', normalsWGSL), module('shade', shadeWGSL),
     module('buildings', buildingsWGSL), module('pins', pinsWGSL),
     module('trees-scatter', featuresWGSL + '\n' + treesScatterWGSL), module('trees-draw', treesDrawWGSL), module('lines', linesWGSL),
+    module('route', routeWGSL),
   ]);
 
   // ---------------------------------------------------------------- OSM buffers
@@ -170,6 +172,10 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   const lineBuf = device.createBuffer({ size: Math.max(32, osm.lineData.byteLength), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(lineBuf, 0, osm.lineData);
   const lineCount = osm.lineData.length / 8;
+  // generated itinerary ribbon (setRouteLine): x, y, z, distance along the route
+  const ROUTE_MAX = 32768;
+  const routeBuf = device.createBuffer({ size: ROUTE_MAX * 16, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+  let routeCount = 0;
 
   // ---------------------------------------------------------------- trees
   const treeMeshes = buildTreeMeshes();
@@ -222,7 +228,7 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
     ] },
     { arrayStride: TREE_STRIDE, stepMode: 'instance', attributes: instAttrs },
   ];
-  const [terrainPipe, skyPipe, buildPipe, pinPipe, treeMeshPipe, treeBBPipe, housePipe, linePipe, heroPipe] = await Promise.all([
+  const [terrainPipe, skyPipe, buildPipe, pinPipe, treeMeshPipe, treeBBPipe, housePipe, linePipe, heroPipe, routePipe, routeHidPipe] = await Promise.all([
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [terrainLayout] }),
       vertex: { module: terrainMod, entryPoint: 'vsTerrain' },
@@ -305,6 +311,20 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
       fragment: { module: terrainMod, entryPoint: 'fsTerrain', targets: [{ format }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil, multisample,
+    }),
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [skyLayout] }),
+      vertex: { module: routeMod, entryPoint: 'vsRoute', buffers: [{ arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }] }, { arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x4' }] }] },
+      fragment: { module: routeMod, entryPoint: 'fsRoute', targets: [{ format }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'greater-equal' }, multisample,
+    }),
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [skyLayout] }),
+      vertex: { module: routeMod, entryPoint: 'vsRoute', buffers: [{ arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }] }, { arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x4' }] }] },
+      fragment: { module: routeMod, entryPoint: 'fsRouteHidden', targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less' }, multisample,
     }),
   ]);
   const terrainBG = device.createBindGroup({ layout: terrainLayout, entries: [
@@ -535,6 +555,15 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
       pass.setVertexBuffer(0, pinBuf);
       pass.draw(6, pinCount);
     }
+    if (routeCount > 1) {
+      for (const pipe of [routePipe, routeHidPipe]) {
+        pass.setPipeline(pipe);
+        pass.setBindGroup(0, skyBG);
+        pass.setVertexBuffer(0, routeBuf, 0);
+        pass.setVertexBuffer(1, routeBuf, 16);
+        pass.draw(6, routeCount - 1);
+      }
+    }
     pass.setPipeline(skyPipe);
     pass.setBindGroup(0, skyBG);
     pass.draw(3);
@@ -607,8 +636,14 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   let heroTau = 1;
   function setQuality(q) { frame.set([q.heroRange, q.relief, q.fineShadows ? 1 : 0, q.vertexFeatures], U_QUAL); heroTau = q.heroTau ?? 1; }
   setQuality(opts.quality);
+  // generated itinerary: Float32Array (x, y, z, s) * n, or null to hide
+  function setRouteLine(data) {
+    if (!data) { routeCount = 0; return; }
+    routeCount = Math.min(ROUTE_MAX, data.length / 4);
+    device.queue.writeBuffer(routeBuf, 0, data, 0, routeCount * 4);
+  }
   function setItinerary(a, b, dir = 1) { frame[U_SEL] = a; frame[U_SEL + 1] = b; frame[U_CLOUDS + 3] = dir; }
   function setCursor(x, z) { frame[U_SEL + 2] = x; frame[U_SEL + 3] = z; }
 
-  return { device, resize, render, capture, invViewProj: ivp, heroStats: heroTiles.stats, clipStats, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
+  return { device, resize, render, capture, setRouteLine, invViewProj: ivp, heroStats: heroTiles.stats, clipStats, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
 }

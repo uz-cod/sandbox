@@ -74,6 +74,17 @@ Netlify is linked to github.com/uz-cod/sandbox (branch main): every push that to
 AI/lecco-3d publishes the committed dist/ (netlify.toml in the repository root; no build step on
 Netlify, run `npm run build` locally and commit dist/index.html).
 
+## Crea itinerario (route generator)
+
+- `tools/bake-graph.mjs` builds the walking network from `data/osm/network.json`: trails plus
+  only the road pieces that belong to a hiking relation (18k nodes, 20k edges, ~740 KB), with
+  per-edge difficulty (SAC), "marked" and "road" flags and simplified geometry.
+- `src/route-gen.js` measures every edge on the terrain (length, ascent, descent) and runs the
+  generator in a Web Worker: random waypoints at distances matched to the target length, joined
+  by shortest paths that penalise edges already used (no out-and-back), routes outside the
+  ranges dropped, a varied selection of the best ones returned (~0.1-0.5 s).
+- Times use the CAI formula (4 km/h, +400 m/h, −800 m/h); GPX export from the proposal cards.
+
 ## How it works
 
 - **Bake** (`tools/bake-dem.mjs`, own GeoTIFF reader in `tools/tiff.mjs`): 25 × 25 km around

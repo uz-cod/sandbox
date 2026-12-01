@@ -197,7 +197,38 @@
   .dClose { all: unset; cursor: pointer; color: var(--dim); font-size: 16px; padding: 0 4px; }
   .dClose:hover { color: var(--fg); }
   .aiT { color: #a99cff; }
-  #create .soon { color: var(--dim); font-size: 12.5px; line-height: 1.45; margin: 4px 0 2px; }
+  .aiMark { color: #a99cff; font-weight: 700; margin-right: 4px; }
+  #create { --ai: #a99cff; }
+  #create .cl { font-size: 11px; color: var(--dim); margin: 8px 0 3px; }
+  #create .cRow { display: flex; gap: 4px; }
+  #create input[type=number], #create #cStart { font: inherit; font-size: 12.5px; color: var(--fg); background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.14); border-radius: 6px; padding: 5px 7px; outline: none; min-width: 0; box-sizing: border-box; }
+  #create #cStart { flex: 1; }
+  #create input:focus { border-color: rgba(169,156,255,.7); }
+  #create #cPick { all: unset; cursor: pointer; width: 30px; text-align: center; border-radius: 6px; border: 1px solid rgba(255,255,255,.14); color: var(--ai); }
+  #create #cPick.on { background: var(--ai); color: #111; }
+  #create .cInfo { font-size: 11px; color: var(--dim); margin-top: 4px; min-height: 0; }
+  #create .cSeg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
+  #create .cSeg button { all: unset; cursor: pointer; text-align: center; font-size: 11.5px; padding: 4px 0; border-radius: 6px; border: 1px solid rgba(255,255,255,.14); color: var(--dim); }
+  #create .cSeg button.on { background: var(--ai); color: #111; border-color: var(--ai); }
+  #create .cGrid { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 4px 6px; align-items: center; margin-top: 6px; }
+  #create .cGrid .cl { margin: 0; } #create .cGrid .u { font-size: 11px; color: var(--dim); }
+  #create .cChk { display: flex; gap: 6px; align-items: center; font-size: 12px; margin: 5px 0 0; cursor: pointer; }
+  #create .cChk input { accent-color: #8f7dff; margin: 0; }
+  #create .cGo { all: unset; cursor: pointer; display: block; text-align: center; margin-top: 10px; padding: 7px 0; border-radius: 8px; width: 100%;
+    background: linear-gradient(90deg, #7f6bff, #b18cff); color: #fff; font-weight: 600; }
+  #create .cGo:disabled { opacity: .5; cursor: default; }
+  #create .cResHead { display: flex; justify-content: space-between; align-items: center; font-weight: 600; color: var(--ai); margin-bottom: 4px; }
+  #create #cBack { all: unset; cursor: pointer; font-size: 11.5px; color: var(--dim); font-weight: 400; }
+  #create .card { border: 1px solid rgba(255,255,255,.13); border-radius: 9px; padding: 7px 8px; margin: 6px 0; font-size: 12px; cursor: pointer; }
+  #create .card:hover { background: rgba(255,255,255,.05); }
+  #create .card.sel { border-color: var(--ai); background: rgba(155,140,255,.12); }
+  #create .card .t1 { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; }
+  #create .card .t2 { color: var(--dim); font-size: 11px; margin-top: 2px; }
+  #create .card .gpx { all: unset; cursor: pointer; margin-top: 5px; display: inline-block; font-size: 11px; color: var(--ai); border: 1px solid rgba(169,156,255,.5); border-radius: 5px; padding: 0 7px; }
+  #create .d { font: 600 10px ui-monospace, monospace; padding: 0 4px; border-radius: 3px; color: #111; line-height: 15px; }
+  #create .dT { background: #4dcc66; } #create .dE { background: #ffb826; } #create .dEE { background: #f24533; color: #fff; } #create .dEEA { background: #b366ff; color: #fff; }
+  body.picking #gpu { cursor: crosshair; }
   #light.drawer { width: 270px; padding: 10px 12px; }
   #help.drawer { width: 330px; color: var(--fg); font-size: 12px; }
   #help .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; margin: 0; }
@@ -232,7 +263,31 @@
 </nav>
 <div id="create" class="panel drawer" hidden>
   <div class="dHead"><span class="aiT">✦ Crea itinerario</span><button class="dClose" title="Chiudi (Esc)">‹</button></div>
-  <p class="soon">In arrivo: indica partenza, dislivello, lunghezza e tempo (minimi e massimi) e l'app ti propone itinerari nuovi da vedere in 3D e scaricare in GPX.</p>
+  <div id="cForm">
+    <div class="cl">Partenza</div>
+    <div class="cRow"><input id="cStart" list="cStarts" placeholder="paese, rifugio, partenza…" autocomplete="off" spellcheck="false"><button id="cPick" title="Scegli sulla mappa">◎</button></div>
+    <datalist id="cStarts"></datalist>
+    <div id="cStartInfo" class="cInfo"></div>
+    <div class="cl">Tipo</div>
+    <div class="cSeg" id="cType"><button data-v="loop" class="on">Ad anello</button><button data-v="ab">Da A a B</button></div>
+    <div class="cGrid">
+      <span class="cl">Dislivello +</span><input id="cDmin" type="number" min="0" step="50" placeholder="min"><input id="cDmax" type="number" min="0" step="50" placeholder="max"><span class="u">m</span>
+      <span class="cl">Lunghezza</span><input id="cLmin" type="number" min="0" step="0.5" placeholder="min"><input id="cLmax" type="number" min="0" step="0.5" placeholder="max"><span class="u">km</span>
+      <span class="cl">Tempo</span><input id="cTmin" type="number" min="0" step="0.5" placeholder="min"><input id="cTmax" type="number" min="0" step="0.5" placeholder="max"><span class="u">ore</span>
+    </div>
+    <div class="cl">Difficoltà massima</div>
+    <div class="cSeg" id="cDiff"><button data-v="T">T</button><button data-v="E">E</button><button data-v="EE" class="on">EE</button><button data-v="EEA">EEA</button></div>
+    <label class="cChk"><input type="checkbox" id="cMarked" checked> solo sentieri segnati</label>
+    <label class="cChk"><input type="checkbox" id="cPoi"> passa da almeno una vetta o un rifugio</label>
+    <label class="cChk"><input type="checkbox" id="cRoads" checked> evita il più possibile la strada</label>
+    <button id="cGo" class="cGo">✦ Trova itinerari</button>
+    <div id="cMsg" class="cInfo"></div>
+  </div>
+  <div id="cResults" hidden>
+    <div class="cResHead"><span id="cResTitle"></span><button id="cBack">‹ modifica criteri</button></div>
+    <div id="cList"></div>
+    <div class="cInfo">Tempi stimati (4 km/h, +400 m/h, −800 m/h). Verifica sempre il percorso prima di partire.</div>
+  </div>
 </div>
 <div id="ui" class="panel drawer" hidden>
   <div class="dHead"><span>Esplora</span><button class="dClose" title="Chiudi (Esc)">‹</button></div>
