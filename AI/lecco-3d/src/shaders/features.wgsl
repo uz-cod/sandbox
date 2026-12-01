@@ -6,11 +6,14 @@
 @group(0) @binding(8) var<storage, read> segAttr: array<u32>;
 @group(0) @binding(9) var<storage, read> cells: array<u32>;
 
-struct Feat { edge: f32, center: f32, halfW: f32, attr: u32, padW: f32, padH: f32, hlD: f32, hlAttr: u32, selD: f32 };
+struct Feat { edge: f32, center: f32, halfW: f32, attr: u32, padW: f32, padH: f32, hlD: f32, hlAttr: u32, selD: f32,
+              rEdge: f32, rCenter: f32, rHalf: f32, rClass: u32,
+              selS: f32 };   // distance along the selected itinerary (mod 1024 m) at the nearest point   // nearest watercourse (class 6)
 
 fn features(xz: vec2f, wantTrails: bool) -> Feat {
   var f: Feat;
   f.edge = 1e9; f.center = 1e9; f.halfW = 0.0; f.attr = 0u; f.padW = 0.0; f.padH = 0.0; f.hlD = 1e9; f.hlAttr = 0u; f.selD = 1e9;
+  f.rEdge = 1e9; f.rCenter = 1e9; f.rHalf = 0.0; f.rClass = 0u; f.selS = 0.0;
   let sel = u32(F.misc.w);
   let g = (xz - F.grid.xy) / F.grid.z;
   let n = F.grid.w;
@@ -40,12 +43,18 @@ fn features(xz: vec2f, wantTrails: bool) -> Feat {
       let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
       let dc = length(pa - ba * h);
       if (isHL) {
-        if (f32(it) >= F.sel.x && f32(it) < F.sel.y) { f.selD = min(f.selD, dc); }
+        if (f32(it) >= F.sel.x && f32(it) < F.sel.y && dc < f.selD) {
+          f.selD = dc;
+          let q = ((at >> 12u) & 15u) | ((at >> 24u) << 4u);
+          f.selS = f32(q) * 0.25 + h * length(ba);
+        }
         if (dc < f.hlD) { f.hlD = dc; f.hlAttr = at; }
       } else {
         let hw = f32(at >> 16u) * 0.001;
         let e = dc - hw;
-        if (e < f.edge) { f.edge = e; f.center = dc; f.halfW = hw; f.attr = at; }
+        if ((at & 15u) == 6u) {
+          if (e < f.rEdge) { f.rEdge = e; f.rCenter = dc; f.rHalf = hw; f.rClass = (at >> 4u) & 7u; }
+        } else if (e < f.edge) { f.edge = e; f.center = dc; f.halfW = hw; f.attr = at; }
       }
     }
   }

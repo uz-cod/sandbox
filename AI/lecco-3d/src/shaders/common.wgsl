@@ -10,12 +10,13 @@ struct Frame {
   terr: vec4f,           // heightfield origin x, origin z, spacing, samples
   ext: vec4f,            // precomputed-texture region origin x, origin z, size (m), 1/size
   screen: vec4f,         // width, height, 1/width, 1/height
-  fog: vec4f,            // density at 200 m, height falloff, exposure, detail strength
+  fog: vec4f,            // density at 200 m, height falloff, exposure, 2 * tan(vertical fov / 2)
   misc: vec4f,           // snow line, relief scale, debug view, unused
   grid: vec4f,           // OSM feature grid: origin x, origin z, cell size, cells per side
-  clouds: vec4f,         // random offset x, z, coverage (0 = clear), unused
+  clouds: vec4f,         // random offset x, z, coverage (0 = clear), w = uphill sign of the selected itinerary
   sel: vec4f,            // selected itinerary segment range [x, y), profile cursor x, z
   season: vec4f,         // autumn foliage, winter bareness, meadow dryness, snow on trees (0..1)
+  quality: vec4f,        // hero mesh range (m, 0 = off), relief octaves, fine shadows (0/1), vertex feature range (m)
 };
 
 @group(0) @binding(0) var<uniform> F: Frame;
@@ -120,17 +121,65 @@ fn edgeMap(xz: vec2f) -> vec3f {
   m = clamp(m, vec2f(0.0), vec2f(maxg));
   return vec3f(m, smoothstep(300.0, 5000.0, d));
 }
-fn heightAt(xz: vec2f) -> f32 {
+// GLO-30 only (no crest patch): the precomputed normals use it, the crest adds its own gradient.
+fn heightBase(xz: vec2f) -> f32 {
   let e = edgeMap(xz);
   let h = gridCubic(e.xy);
   if (e.z <= 0.0) { return h; }
   return mix(h, fallbackHeight(xz), e.z);
 }
+fn heightAt(xz: vec2f) -> f32 { return heightBase(xz) + crestCubic(xz); }
 fn heightFast(xz: vec2f) -> f32 {
   let e = edgeMap(xz);
-  let h = gridLinear(e.xy);
-  if (e.z <= 0.0) { return h; }
-  return mix(h, fallbackHeight(xz), e.z);
+  var h = gridLinear(e.xy);
+  if (e.z > 0.0) { h = mix(h, fallbackHeight(xz), e.z); }
+  return h + crestLinear(xz);
+}
+
+// ---------------------------------------------------------------- crest patches (hero regions)
+// 4 m residuals (tools/bake-crest.mjs) stored in the height texture below row `samples`, one
+// block of rows per patch. CREST_N, CREST_SP, CREST_RECT (origin x, z, width, height in
+// samples) and CREST_ROW (first texture row) are prepended by renderer.js from terrain.json.
+struct CrestHit { k: i32, g: vec2f };
+fn crestFind(xz: vec2f, border: f32) -> CrestHit {
+  var hit = CrestHit(-1, vec2f(0.0));
+  for (var k = 0; k < CREST_N; k++) {
+    let r = CREST_RECT[k];
+    let g = (xz - r.xy) / CREST_SP;
+    if (all(g >= vec2f(border)) && g.x < r.z - 1.0 - border && g.y < r.w - 1.0 - border) { hit = CrestHit(k, g); }
+  }
+  return hit;
+}
+fn inCrest(xz: vec2f) -> bool { return crestFind(xz, 1.0).k >= 0; }
+fn cLoad(k: i32, p: vec2i) -> f32 {
+  return textureLoad(heightTex, vec2i(p.x, p.y + CREST_ROW[k]), 0).r;
+}
+fn crestCubic(xz: vec2f) -> f32 {
+  let c = crestFind(xz, 1.0);
+  if (c.k < 0) { return 0.0; }
+  let i = floor(c.g); let f = c.g - i; let b = vec2i(i) - 1;
+  let wx = catmull(f.x); let wy = catmull(f.y);
+  var h = 0.0;
+  for (var y = 0; y < 4; y++) {
+    let r = wx.x * cLoad(c.k, b + vec2i(0, y)) + wx.y * cLoad(c.k, b + vec2i(1, y))
+          + wx.z * cLoad(c.k, b + vec2i(2, y)) + wx.w * cLoad(c.k, b + vec2i(3, y));
+    h += r * wy[y];
+  }
+  return h;
+}
+fn crestLinear(xz: vec2f) -> f32 {
+  let c = crestFind(xz, 0.0);
+  if (c.k < 0) { return 0.0; }
+  let i = floor(c.g); let f = c.g - i; let b = vec2i(i);
+  return mix(mix(cLoad(c.k, b), cLoad(c.k, b + vec2i(1, 0)), f.x),
+             mix(cLoad(c.k, b + vec2i(0, 1)), cLoad(c.k, b + vec2i(1, 1)), f.x), f.y);
+}
+// Gradient (dh/dx, dh/dz) of the crest residual, central differences over one cell.
+fn crestGrad(xz: vec2f) -> vec2f {
+  if (!inCrest(xz)) { return vec2f(0.0); }
+  let e = CREST_SP * 0.5;
+  return vec2f(crestLinear(xz + vec2f(e, 0.0)) - crestLinear(xz - vec2f(e, 0.0)),
+               crestLinear(xz + vec2f(0.0, e)) - crestLinear(xz - vec2f(0.0, e))) / (2.0 * e);
 }
 
 // ---------------------------------------------------------------- sky / fog / tonemap
@@ -144,7 +193,9 @@ fn skyRadiance(d: vec3f) -> vec3f {
   let mu = max(dot(d, L), 0.0);
   // low sun: warm band along the horizon, strongest towards the sun
   let low = 1.0 - smoothstep(0.02, 0.35, L.y);
-  c = mix(c, vec3f(1.0, 0.55, 0.30) * (0.55 + 0.6 * pow(mu, 3.0)), low * exp(-y * 7.0) * (0.35 + 0.5 * pow(mu, 2.0)));
+  c = mix(c, vec3f(1.0, 0.55, 0.30) * (0.55 + 0.6 * pow(mu, 3.0)), low * exp(-y * 7.0) * (0.08 + 0.8 * pow(mu, 4.0)));
+  // dusk: the sky away from the sun turns a deeper, cooler blue and dims
+  c *= mix(vec3f(1.0), vec3f(0.55, 0.62, 0.85), low * (1.0 - pow(mu, 2.0)) * 0.8);
   c += F.sunColor.rgb * (0.025 * pow(mu, 6.0) + 0.12 * pow(mu, 48.0));
   // slightly warmer, denser band right at the horizon
   c = mix(c, horizon * vec3f(1.05, 1.0, 0.95), exp(-y * 18.0) * 0.5);
@@ -169,10 +220,33 @@ fn applyFog(col: vec3f, p: vec3f) -> vec3f {
   return col * T + fc * (1.0 - T);
 }
 
+// AgX (Troy Sobotka's look, polynomial fit by B. Wrensch): keeps saturated alpenglow orange from
+// skewing to yellow / white the way per-channel ACES fits do.
+fn agxCurve(x: vec3f) -> vec3f {
+  let x2 = x * x; let x4 = x2 * x2;
+  return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+fn agx(c: vec3f) -> vec3f {
+  let inset = mat3x3f(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                      0.0784335999999992, 0.878468636469772, 0.0784336,
+                      0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+  let outset = mat3x3f(1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+                       -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+                       -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+  let minEv = -12.47393; let maxEv = 4.026069;
+  var v = inset * c;
+  v = clamp(log2(max(v, vec3f(1e-10))), vec3f(minEv), vec3f(maxEv));
+  v = agxCurve((v - minEv) / (maxEv - minEv));
+  // "punchy" look (ASC CDL power 1.35, saturation 1.4): contrast and colour back
+  v = pow(max(v, vec3f(0.0)), vec3f(1.35));
+  let l = dot(v, vec3f(0.2126, 0.7152, 0.0722));
+  v = l + (v - l) * 1.4;
+  v = outset * v;
+  return pow(clamp(v, vec3f(0.0), vec3f(1.0)), vec3f(2.2));     // back to linear for the sRGB encode
+}
+
 fn tonemap(c: vec3f, fragXY: vec2f) -> vec4f {
-  let x = c * F.fog.z;
-  // ACES fit (Narkowicz)
-  let t = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
+  let t = agx(c * F.fog.z * 1.25);
   let srgb = select(1.055 * pow(t, vec3f(1.0 / 2.4)) - 0.055, t * 12.92, t <= vec3f(0.0031308));
   // blue-noise-ish dither against sky banding
   let n = fract(52.9829189 * fract(dot(fragXY, vec2f(0.06711056, 0.00583715))));

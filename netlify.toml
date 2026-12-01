@@ -1,0 +1,11 @@
+# Netlify: the Lecco 3D app (AI/lecco-3d). dist/index.html is built locally (npm run build needs
+# the raw elevation data) and committed, so Netlify only publishes it, no build step.
+[build]
+  base = "AI/lecco-3d"
+  publish = "dist"
+  command = "echo 'dist/index.html is prebuilt and committed'"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"

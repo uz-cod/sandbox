@@ -66,7 +66,7 @@ fn plant(cellXZ: vec2f, cell: f32, near: bool) -> Tree {
   if (h2(cellXZ, 3.0) > w * 0.9) { return t; }
   if (wu.r > 0.2) { return t; }
   let ft = features(xz, true);
-  if (ft.padW > 0.0 || ft.edge < select(4.5, 2.2, near)) { return t; }
+  if (ft.padW > 0.0 || ft.edge < select(4.5, 2.2, near) || ft.rEdge < 1.5) { return t; }
 
   // species and size: conifers higher up and on north slopes
   let pc = coniferShare(xz, h, -nb.z) + (h2(cellXZ, 4.0) - 0.5) * 0.5;
@@ -117,7 +117,7 @@ fn csHouses(@builtin(global_invocation_id) id: vec3u) {
   let cellXZ = floor(F.camPos.xz / HOUSE_CELL) - f32(HOUSE_SIDE / 2u) + vec2f(id.xy);
   let xz = (cellXZ + 0.25 + vec2f(h2(cellXZ, 11.0), h2(cellXZ, 12.0)) * 0.5) * HOUSE_CELL;
   let d = distance(xz, F.camPos.xz);
-  if (d > HOUSE_R) { return; }
+  if (d > HOUSE_R || d < 110.0) { return; }          // keep eye-level views open
   let uv = (xz - F.ext.xy) * F.ext.w;
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return; }
   let ns = textureSampleLevel(normalTexT, linSampT, uv, 0.0);
@@ -155,7 +155,7 @@ fn csHouses(@builtin(global_invocation_id) id: vec3u) {
   }
   if (h2(cellXZ, 13.0) > smoothstep(0.05, 0.6, u) * 0.95) { return; }   // dense in town, thinning at the edges
   let ft = features(xz, true);
-  if (ft.padW > 0.0 || ft.edge < 5.0) { return; }
+  if (ft.padW > 0.0 || ft.edge < 5.0 || ft.rEdge < 4.0) { return; }
   let lecco = smoothstep(0.6, 1.0, u);                 // town centres: bigger, taller blocks
   let L = mix(8.0, 15.0, h2(cellXZ, 14.0)) * (1.0 + lecco * 0.5);
   let W = mix(6.0, 9.5, h2(cellXZ, 15.0));

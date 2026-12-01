@@ -57,6 +57,23 @@ stations, place names). The DEM bake rasterises the landuse polygons into built-
 green masks; the OSM bake turns bridges and aerialways into geometry and uses place and station
 names to name itinerary destinations.
 
+## Terrain data and the Resegone crest
+
+- Base heightfield: Regione Lombardia DTM 5x5 sampled on a 2048² grid (12.2 m) over the 25 km
+  crop (`python3 tools/fetch_dtm5.py` downloads it again from the public ArcGIS ImageServer).
+  Fallbacks, in order: TINITALY 10 m (`data/raw/tinitaly/`), Copernicus GLO-30.
+- Resegone: the 5 m DTM keeps the real teeth (Punta Cermenati 1873 m vs 1875, Torre di Valnegra
+  1866 vs 1864, Pizzo Daina 1854 vs 1851). Its residual against the 12 m base is stored on a 4 m
+  lattice over the hero region (`src/generated/crest.bin`) and drawn by the 4 m hero mesh.
+- Without the 5 m DTM, `tools/bake-crest.mjs` builds a procedural crest instead (towers at the
+  OSM summits, notches from GLO-30, couloirs, spires).
+
+## Deploy
+
+Netlify is linked to github.com/uz-cod/sandbox (branch main): every push that touches
+AI/lecco-3d publishes the committed dist/ (netlify.toml in the repository root; no build step on
+Netlify, run `npm run build` locally and commit dist/index.html).
+
 ## How it works
 
 - **Bake** (`tools/bake-dem.mjs`, own GeoTIFF reader in `tools/tiff.mjs`): 25 × 25 km around
@@ -109,7 +126,7 @@ names to name itinerary destinations.
 
 - Beyond the 25 km crop the terrain is a placeholder (mirrored edge fading into low hills);
   a real horizon needs the neighbouring tiles (N46 E009, N45 E008, N46 E008).
-- 30 m data: summit domes look smooth up close; trees stand partly in the DSM canopy, so trails
+- 30 m data: summit domes look smooth up close (except the Resegone crest patch); trees stand partly in the DSM canopy, so trails
   through forests run at canopy height; no lake reflections yet.
 - Huts are generic (footprint, size and type from OSM); the Magnodeno ones will get a dedicated
   model from photos.
@@ -117,8 +134,6 @@ names to name itinerary destinations.
 
 ## Next steps
 
-- Rivers and streams (Adda between the lakes, Gerenzone, Caldone, Bione, Pioverna…) from OSM
-  waterways: needs `waterway=river|stream` added to the Overpass Turbo export.
 - Lake reflections of the mountains, OSM road network, shareable view links, GPX export,
   touch controls, wider horizon ring (tiles N46 E009, N45 E008, N46 E008).
 
@@ -126,6 +141,19 @@ names to name itinerary destinations.
 
 produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+Terrain heights inside the scene: DTM 5x5 (ed. 2015) © Regione Lombardia, Geoportale della
+Lombardia, open data under IODL 2.0 (data/raw/dtm5/, fetched with tools/fetch_dtm5.py from the
+public ImageServer BaseMap/DTM5_RL_img).
+
+Watercourses: Reticolo Idrografico Regionale Unificato (RIRU) © Regione Lombardia, IODL 2.0
+(data/hydro/riru.json, fetched with tools/fetch_riru.py: the 7812 named reaches around Lecco,
+drawn as water with gravel banks and white water on steep reaches).
+
+Fallback (not used while the DTM 5x5 covers the crop): TINITALY 1.1 10 m DTM © Istituto Nazionale di Geofisica e
+Vulcanologia (INGV), CC BY 4.0 — Tarquini S. et al., doi:10.13127/tinitaly/1.1
+(data/raw/tinitaly/, cropped from tile w50550_s10). GLO-30 is used outside it and for the
+Resegone crest notches.
 
 Trails, hiking routes, huts and crosses: © OpenStreetMap contributors, available under the
 Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright

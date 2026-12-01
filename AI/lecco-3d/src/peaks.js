@@ -23,7 +23,15 @@ export const PEAKS = [
 ];
 
 // Crop: 25 x 25 km square centred here (local equirectangular projection, metres).
-export const CROP = { lat: 45.885, lon: 9.40, extent: 25000, samples: 1024 };
+export const CROP = { lat: 45.885, lon: 9.40, extent: 25000, samples: 2048 };
+
+// Hero regions: fine 4 m mesh + 5 m DTM detail (crest patches). Local metres (x east, z south),
+// multiples of 4 m. Must not overlap.
+export const HERO_REGIONS = [
+  { name: 'Resegone', min: [4300, 1300], max: [6600, 5600] },
+  { name: 'Grigne', min: [-2700, -8400], max: [600, -3000] },
+  { name: 'Magnodeno', min: [1700, 1500], max: [4300, 6600] },   // incl. Pizzo d'Erna, borders the Resegone
+];
 
 // Selectable trail hubs (not summits): every marked route passing here is listed with its
 // destinations. Positions come from route ends in the OSM data; names are curated because the
@@ -35,4 +43,31 @@ export const PLACES = [
   { id: 'rosalba', name: 'Rifugio Rosalba', short: 'Rifugio Rosalba', lat: 45.92228, lon: 9.37616, radius: 150 },
   { id: 'erve', name: 'Erve', short: 'Erve', lat: 45.82550, lon: 9.45150, radius: 900 },
   { id: 'morterone', name: 'Morterone', short: 'Morterone', lat: 45.87320, lon: 9.48180, radius: 450 },
+];
+
+// Classic itineraries of the area (panel section "Itinerari classici"), matched by the exact name
+// of the OSM hiking relation (tools/bake-osm.mjs rebuilds the track). loop: start = end.
+export const CLASSICS = [
+  { group: 'Grigne', title: 'Traversata Alta delle Grigne', osm: 'Traversata Alta delle Grigne', note: 'Grignetta → Bocchetta di Campione → Grignone' },
+  { group: 'Grigne', title: 'Cresta Cermenati', osm: 'Sentiero Cermenati' },
+  { group: 'Grigne', title: 'Direttissima', osm: 'Direttissima' },
+  { group: 'Grigne', title: 'Cresta Sinigaglia', osm: 'Cresta Sinigaglia' },
+  { group: 'Grigne', title: 'Sentiero Cecilia', osm: 'Sentiero Cecilia' },
+  { group: 'Grigne', title: 'Canalone Porta', osm: 'Canalone Porta' },
+  { group: 'Grigne', title: 'Canalone Angelina', osm: 'Canalone Angelina' },
+  { group: 'Grigne', title: 'Cresta di Piancaformia', osm: 'Cresta di Piancaformia - Rifugio Brioschi' },
+  { group: 'Grigne', title: 'Esino → Rifugio Brioschi', osm: 'Esino - Rifugio Brioschi' },
+  { group: 'Grigne', title: 'Cainallo → Rifugio Bietti', osm: 'Cainallo - Rifugio Bietti' },
+  { group: 'Grigne', title: 'Via Guzzi', osm: 'Via Guzzi', note: 'da Mandello verso il Grignone' },
+  { group: 'Grigne', title: 'Ferrata del Sasso Carbonari', osm: 'Ferrata del Sasso Carbonari' },
+  { group: 'Resegone', title: 'Anello del Resegone', osm: 'Anello del Resegone', loop: true },
+  { group: 'Resegone', title: 'Canalone Comera', osm: 'Canalone Comera' },
+  { group: 'Resegone', title: 'Sentiero delle Creste Nord', osm: 'Sentiero delle Creste Nord' },
+  { group: 'Resegone', title: 'Sentiero della Staffa', osm: 'Sentiero della Staffa' },
+  { group: 'San Martino e Coltignone', title: 'Sentiero Silva', osm: 'Sentiero Silva' },
+  { group: 'San Martino e Coltignone', title: 'Sentiero Costantino Fiocchi', osm: 'Sentiero Costantino Fiocchi' },
+  { group: 'Altri classici', title: 'Anello dei Campelli', osm: 'Anello dei Campelli', loop: true },
+  { group: 'Altri classici', title: 'Sentiero del 70° UOEI', osm: 'Sentiero del 70° UOEI' },
+  { group: 'Altri classici', title: 'Senterun', osm: 'Senterun' },
+  { group: 'Altri classici', title: 'Sentiero della Marmotta', osm: 'Sentiero della Marmotta' },
 ];

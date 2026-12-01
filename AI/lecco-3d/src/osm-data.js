@@ -14,7 +14,9 @@ export { osmMeta };
 export const GRID_CELL = 40;          // m
 const PAD_FLAG = 0x80000000;
 // half widths (m) by class: path, footway, track, steps, bridleway, via_ferrata (not painted)
-const HALF_WIDTH = [0.45, 0.7, 1.35, 0.7, 0.75, 0];
+const HALF_WIDTH = [0.45, 0.7, 1.35, 0.7, 0.75, 0, 1];
+// watercourses (class 6): half width by width class (brook, torrent, main torrent, river)
+const RIVER_HW = [0.8, 1.6, 3.2, 24];
 const BORDER = 1.6;                   // worn-grass band beyond the trail edge (m)
 const HL_MARGIN = 40;                 // highlighted itineraries are drawn a few pixels wide, even far away
 export const HL_FLAG = 1 << 8;
@@ -49,7 +51,17 @@ export async function loadOsm() {
   // de-duplicate hub itineraries (same route ref and destination)
   for (let i = pits.length - 1; i > 0; i--) if (pits.slice(0, i).some((q) => q.place === pits[i].place && q.ref === pits[i].ref && q.dest === pits[i].dest)) pits.splice(i, 1);
   const nTrailSeg = nSeg;
-  for (const it of [...its, ...pits]) nSeg += Math.abs(it.end - it.start);
+  // classic itineraries (src/peaks.js CLASSICS): owner ids 160 + k
+  const cits = osmMeta.classics || [];
+  cits.forEach((c, k) => {
+    c.owner = 160 + k;
+    // huts along the way: index -> distance from the start (profile)
+    let cum = 0;
+    const along = new Float32Array(c.end - c.start + 1);
+    for (let i = c.start + 1; i <= c.end; i++) { cum += Math.hypot(routePts[2 * i] - routePts[2 * i - 2], routePts[2 * i + 1] - routePts[2 * i - 1]); along[i - c.start] = cum; }
+    c.stops = (c.stops || []).map((st) => ({ name: st.name, along: along[st.index - c.start] || 0 }));
+  });
+  for (const it of [...its, ...pits, ...cits]) nSeg += Math.abs(it.end - it.start);
   const nPads = huts.length + crosses.length;
   const segs = new Float32Array((nSeg + 2 * nPads) * 4);
   const attr = new Uint32Array(Math.max(1, nSeg));
@@ -60,14 +72,17 @@ export async function loadOsm() {
     let hw = HALF_WIDTH[c];
     if (hw > 0) {
       const sac = f & 7;
-      if (c === 0 && sac >= 3) hw *= 0.7;              // demanding mountain trails are narrow
-      if (f & 8) hw *= 1.25;                            // marked routes: more worn
-      if (f & 16) hw *= 0.6;                            // poor visibility
+      if (c === 6) hw = RIVER_HW[f & 3];
+      else {
+        if (c === 0 && sac >= 3) hw *= 0.7;            // demanding mountain trails are narrow
+        if (f & 8) hw *= 1.25;                          // marked routes: more worn
+        if (f & 16) hw *= 0.6;                          // poor visibility
+      }
       for (let i = 0; i < n - 1; i++) {
         const a = p + i, b = p + i + 1;
         segs.set([pts[2 * a], pts[2 * a + 1], pts[2 * b], pts[2 * b + 1]], s * 4);
         attr[s] = c | (sac << 4) | ((f & 8) << 4) | (Math.round(hw * 1000) << 16);
-        half[s] = hw;
+        half[s] = c === 6 ? hw * 1.5 + 1.5 : hw;       // grid margin: rivers paint gravel banks
         s++;
       }
     }
@@ -77,14 +92,18 @@ export async function loadOsm() {
   // selection owner id (attr bits 16..23): summits 1..127, trail hubs 128..255; 0 = nothing selected.
   // Itinerary segments are duplicated per owner, so an id (not a bit mask) is enough.
   const peakBit = (id) => { const k = PEAKS.findIndex((pk) => pk.id === id); return k >= 0 ? 1 + k : 128 + PLACES.findIndex((pl) => pl.id === id); };
-  for (const it of [...its, ...pits]) {
+  for (const it of [...its, ...pits, ...cits]) {
     const dir = it.end > it.start ? 1 : -1;
     const d = Math.max(0, DIFFS.indexOf(it.diff));
     it.segA = s;                                   // contiguous segment range: lets the shader emphasise one itinerary
+    let cum = 0;                                   // distance from the itinerary start (animated dashes)
     for (let i = it.start; i !== it.end; i += dir) {
       const a = i, b = i + dir;
       segs.set([routePts[2 * a], routePts[2 * a + 1], routePts[2 * b], routePts[2 * b + 1]], s * 4);
-      attr[s] = HL_FLAG | (d << 9) | (peakBit(it.peak ?? it.place) << 16);
+      // cumulative distance mod 1024 m in 1/4 m (12 bits: attr bits 12..15 low, 24..31 high)
+      const q = Math.round((cum % 1024) * 4) & 4095;
+      attr[s] = HL_FLAG | (d << 9) | ((it.owner ?? peakBit(it.peak ?? it.place)) << 16) | ((q & 15) << 12) | ((q >> 4) << 24);
+      cum += Math.hypot(routePts[2 * b] - routePts[2 * a], routePts[2 * b + 1] - routePts[2 * a + 1]);
       half[s] = HL_MARGIN - BORDER - 0.5;
       s++;
     }
@@ -173,19 +192,22 @@ export async function loadOsm() {
     places.find((p) => p.id === it.place).its.push(it);
   }
   for (const p of places) p.its.sort((a, b) => (a.ref || 'zzz').localeCompare(b.ref || 'zzz', 'it', { numeric: true }) || a.length - b.length);
-  // pins: x, y, z, selection bit | r, g, b, kind (0 trailhead, 1 junction / destination)
+  // pins: x, y, z, selection bit | r, g, b, kind (0 trailhead, 1 junction / destination, 2 route start, 3 route end)
   const pinList = [];
   for (const t of ths) pinList.push([t.x, t.y, t.z, peakBit(t.peak), ...(t.connector ? [0.7, 0.7, 0.7] : [1.0, 0.45, 0.1]), t.connector ? 1 : 0]);
   for (const p of places) {
     pinList.push([p.x, p.y, p.z, peakBit(p.id), 1.0, 0.45, 0.1, 0]);
     for (const it of p.its) pinList.push([it.ex, it.h1, it.ez, peakBit(p.id), 0.75, 0.75, 0.75, 1]);
   }
+  // two reserved slots at the end: start / end markers of the selected itinerary (owner 0 = hidden,
+  // written by renderer.setRoutePins)
+  pinList.push([0, 0, 0, 0, 0.15, 0.85, 0.35, 2], [0, 0, 0, 0, 0.9, 0.15, 0.12, 3]);
   const pins = new Float32Array(pinList.length * 8);
   pinList.forEach((v, k) => pins.set(v, k * 8));
 
   return {
     segs, attr, grid, gridInfo: [gx0, gz0, GRID_CELL, dim], nSeg, nTrailSeg, nPads, maxPerCell,
-    mesh, lineData, routePts, trailheads: ths, byPeak, pins, peakBit, huts, places,
+    mesh, lineData, routePts, trailheads: ths, byPeak, pins, peakBit, huts, places, classics: cits,
   };
 }
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { readGeoTiff } from './tiff.mjs';
 import { toXZ } from './geo.mjs';
-import { PEAKS, PLACES, CROP } from '../src/peaks.js';
+import { PEAKS, PLACES, CROP, CLASSICS } from '../src/peaks.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const EXTRACT = join(ROOT, 'data/osm/extract.json');
@@ -18,7 +18,10 @@ const OUT_DIR = join(ROOT, 'src/generated');
 
 const HALF = CROP.extent / 2;
 const Q0 = -HALF - 2000, QS = (CROP.extent + 4000) / 65535;     // ~0.44 m quantisation
-const CLASSES = ['path', 'footway', 'track', 'steps', 'bridleway', 'via_ferrata'];
+const CLASSES = ['path', 'footway', 'track', 'steps', 'bridleway', 'via_ferrata', 'river'];
+const RIRU = join(ROOT, 'data/hydro/riru.json');
+// river width class (flags bits 0..2): 0 brook, 1 torrent, 2 main torrent, 3 river
+const MAIN_TORRENTS = /gerenzone|caldone|bione|pioverna|rossiga|gallavesa|galavesa|enna|greghentino|sonna|bevera|lambro|esino|meria|zerbo|varrone|inferno|brembo|imagna|serta|cosia|ritorto|riotorto/i;
 const SAC = { hiking: 1, mountain_hiking: 2, demanding_mountain_hiking: 3, alpine_hiking: 4, demanding_alpine_hiking: 5, difficult_alpine_hiking: 6 };
 const MIN_TRAIL_ELE = 330;       // drop urban footways in the valley (city detail is out of scope)
 const MIN_HUT_ELE = 600;
@@ -111,6 +114,27 @@ export function bakeOsm({ quiet = false } = {}) {
     const sac = SAC[w.tags.sac_scale] || 0;
     const badVis = /bad|horrible|no/.test(w.tags.trail_visibility || '') ? 1 : 0;
     ways.push({ cls, flags: sac | (onRoute ? 8 : 0) | (badVis << 4), pts: s });
+  }
+  // --- watercourses (Regione Lombardia RIRU, data/hydro/riru.json): class 'river', width class
+  // in flags; polylines clipped to the crop
+  let nRiver = 0;
+  if (existsSync(RIRU)) {
+    const riru = JSON.parse(readFileSync(RIRU, 'utf8'));
+    const RIVER = CLASSES.indexOf('river');
+    for (const [name, c] of riru.features) {
+      const wc = /\badda\b/i.test(name) ? 3 : MAIN_TORRENTS.test(name) ? 2 : /torrente|fiume/i.test(name) ? 1 : 0;
+      const ll = new Array(c.length);
+      for (let i = 0; i < c.length; i += 2) { ll[i] = c[i + 1]; ll[i + 1] = c[i]; }   // riru.json stores lon, lat
+      const pts = project(ll);
+      let run = [];
+      const flush = () => { if (run.length >= 4) { ways.push({ cls: RIVER, flags: wc, pts: simplify(run, 1.0) }); nRiver++; } run = []; };
+      for (let i = 0; i < pts.length; i += 2) {
+        if (inCrop(pts[i], pts[i + 1], -20)) run.push(pts[i], pts[i + 1]);
+        else flush();
+      }
+      flush();
+    }
+    log(`watercourses: ${nRiver} polylines from RIRU`);
   }
   const trailPts = ways.reduce((s, w) => s + w.pts.length / 2, 0);
 
@@ -301,6 +325,83 @@ export function bakeOsm({ quiet = false } = {}) {
       }
     }
   });
+  // --- classic itineraries (src/peaks.js CLASSICS): the longest continuous chain of the relation
+  const classics = [];
+  const nearestName = (x, z, max = 400) => {
+    let best = max, bn = '';
+    for (const nm of named) { const d = Math.hypot(nm.x - x, nm.z - z); if (d < best) { best = d; bn = nm.name; } }
+    return bn;
+  };
+  for (const c of CLASSICS) {
+    const r = ex.routes.find((q) => q.name === c.osm);
+    if (!r) { log(`  classic not found in OSM: ${c.osm}`); continue; }
+    const pieces = r.ways.map((id) => wayGeom.get(id)).filter(Boolean).map((p) => p.slice());
+    if (!pieces.length) continue;
+    // greedy chaining (as for the summit routes), keep the longest chain
+    const used = new Uint8Array(pieces.length);
+    const near = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz) < 3;
+    const rev = (a) => { const o = []; for (let i = a.length - 2; i >= 0; i -= 2) o.push(a[i], a[i + 1]); return o; };
+    let best = null, bestLen = 0;
+    for (let s0 = 0; s0 < pieces.length; s0++) {
+      if (used[s0]) continue;
+      used[s0] = 1;
+      let chain = pieces[s0];
+      for (let grew = true; grew;) {
+        grew = false;
+        for (let k = 0; k < pieces.length; k++) {
+          if (used[k]) continue;
+          const p = pieces[k], n = p.length;
+          const ex0 = chain[chain.length - 2], ez0 = chain[chain.length - 1], sx0 = chain[0], sz0 = chain[1];
+          if (near(ex0, ez0, p[0], p[1])) chain = chain.concat(p.slice(2));
+          else if (near(ex0, ez0, p[n - 2], p[n - 1])) chain = chain.concat(rev(p).slice(2));
+          else if (near(sx0, sz0, p[n - 2], p[n - 1])) chain = p.slice(0, -2).concat(chain);
+          else if (near(sx0, sz0, p[0], p[1])) chain = rev(p).slice(0, -2).concat(chain);
+          else continue;
+          used[k] = 1; grew = true;
+        }
+      }
+      let len = 0;
+      for (let i = 2; i < chain.length; i += 2) len += Math.hypot(chain[i] - chain[i - 2], chain[i + 1] - chain[i - 1]);
+      if (len > bestLen) { bestLen = len; best = chain; }
+    }
+    let pts = simplify(best, 0.5);
+    let inside = 0;
+    for (let i = 0; i < pts.length; i += 2) if (inCrop(pts[i], pts[i + 1], -100)) inside++;
+    if (inside < 0.8 * pts.length / 2) { log(`  classic outside the scene: ${c.title}`); continue; }
+    const n = pts.length / 2;
+    const loop = !!c.loop || r.roundtrip || Math.hypot(pts[0] - pts[2 * n - 2], pts[1] - pts[2 * n - 1]) < 60;
+    // direction: from the relation's 'from' end if it can be told, else from the lower end (uphill)
+    let h0 = demBil(pts[0], pts[1]), h1 = demBil(pts[2 * n - 2], pts[2 * n - 1]);
+    if (!loop && h1 < h0) { pts = rev(pts); [h0, h1] = [h1, h0]; }
+    let len = 0, dplus = 0, lastH = h0, acc = 0, hMax = h0;
+    for (let i = 2; i < pts.length; i += 2) {
+      const seg = Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+      len += seg; acc += seg;
+      if (acc >= 25 || i === pts.length - 2) { const h = demBil(pts[i], pts[i + 1]); if (h > lastH) dplus += h - lastH; lastH = h; acc = 0; hMax = Math.max(hMax, h); }
+    }
+    const maxSac = Math.max(0, ...r.ways.map((id) => sacOf.get(id) || 0));
+    const diff = normCai(r.cai) || ['', 'T', 'E', 'EE', 'EEA', 'EEA', 'EEA'][maxSac] || '';
+    const est = (() => { const h = len / 4000, v = dplus / 400; return Math.round((Math.max(h, v) + Math.min(h, v) / 2) * 60); })();
+    let minutes = Math.max(parseDur(r.durF), parseDur(r.durB));
+    const timeSrc = minutes && minutes > est * 0.4 && minutes < est * 3 ? 'osm' : 'stima';
+    if (timeSrc === 'stima') minutes = est;
+    const offset = routePts.length / 2;
+    routePts.push(...pts);
+    const fromName = nearestName(pts[0], pts[1]) || r.from || `quota ${Math.round(h0)} m`;
+    const toName = loop ? fromName : nearestName(pts[2 * n - 2], pts[2 * n - 1]) || r.to || `quota ${Math.round(h1)} m`;
+    // huts along the way
+    const stops = [];
+    for (const h of huts) {
+      let bd = 1e9, bi = 0;
+      for (let i = 0; i < n; i++) { const d = Math.hypot(pts[2 * i] - h.x, pts[2 * i + 1] - h.z) - Math.max(h.hu, h.hv); if (d < bd) { bd = d; bi = i; } }
+      if (bd < 40) stops.push({ name: h.name || (h.type === 'bivouac' ? 'Bivacco' : 'Rifugio'), index: offset + bi });
+    }
+    classics.push({ group: c.group, title: c.title, note: c.note || '', ref: r.ref, osmName: r.name, start: offset, end: offset + n - 1, loop,
+      length: Math.round(len), dplus: Math.round(dplus), minutes, timeSrc, diff, h0: Math.round(h0), h1: Math.round(h1), hMax: Math.round(hMax),
+      fromName, toName, stops, coverage: Math.round((100 * bestLen) / Math.max(1, bestLen)) });
+  }
+  log(`classic itineraries: ${classics.length} of ${CLASSICS.length}`);
+
   // trailheads: same peak, same name (or within 80 m) -> one marker
   const trailheads = [];
   for (const it of itineraries) {
@@ -403,7 +504,7 @@ export function bakeOsm({ quiet = false } = {}) {
 
   const meta = {
     quant: { origin: Q0, scale: QS }, ways: nW, trailPoints: nT, routePoints: nR, classes: CLASSES,
-    routes, huts, crosses, itineraries, trailheads, placeItineraries, bridges, aerial, timestamp: ex.timestamp,
+    routes, huts, crosses, itineraries, trailheads, placeItineraries, classics, bridges, aerial, timestamp: ex.timestamp,
     // named summits for the panorama labels: [x, z, ele, priority, name]; priority favours the start
     // summits, then summits with a cross / wiki article / marked routes, then height
     peakLabels: (() => {

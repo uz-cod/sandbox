@@ -2,13 +2,42 @@
 import { loadTerrain, meta, groundHeight, groundHeightCubic, toLatLon } from './terrain-data.js';
 import { loadOsm, osmMeta, reversed } from './osm-data.js';
 import { createRenderer } from './renderer.js';
+import { VIEWPOINTS } from './viewpoints.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply } from './math.js';
-import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto } from './camera.js';
+import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto, nav, setOrbit, setCeiling, screenRayHit, flyToPoint, PITCH_MIN, PITCH_MAX } from './camera.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const canvas = $('gpu');
 const status = $('status');
+
+// ------------------------------------------------------------------ quality presets
+// scale: max render scale (dynamic resolution may go down to minScale); msaa and pre need a reload.
+const QUALITY = {
+  bassa: { label: 'Bassa', scale: 0.75, minScale: 0.45, msaa: 1, pre: 1024, heroRange: 0, relief: 4, fineShadows: false, vertexFeatures: 1500, trees: true, clouds: false },
+  media: { label: 'Media', scale: 1.0, minScale: 0.55, msaa: 1, pre: 2048, heroRange: 9000, heroTau: 1.8, relief: 6, fineShadows: false, vertexFeatures: 3000, trees: true, clouds: true },
+  alta: { label: 'Alta', scale: 1.0, minScale: 0.7, msaa: 4, pre: 2048, heroRange: 16000, heroTau: 1.0, relief: 8, fineShadows: true, vertexFeatures: 5000, trees: true, clouds: true },
+  ultra: { label: 'Ultra', scale: 1.5, minScale: 0.8, msaa: 4, pre: 2048, heroRange: 16000, heroTau: 0.6, relief: 8, fineShadows: true, vertexFeatures: 5000, trees: true, clouds: true },
+};
+const QKEY = 'lecco3d.quality', NKEY = 'lecco3d.peakNames';
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+// first visit: guess from the GPU (integrated / software adapters start low, dynamic resolution does the rest)
+async function guessQuality() {
+  try {
+    const ad = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    if (!ad) return 'bassa';
+    const info = ad.info || {};
+    const v = `${info.vendor || ''} ${info.architecture || ''} ${info.description || ''}`.toLowerCase();
+    if (ad.isFallbackAdapter || info.isFallbackAdapter || /swiftshader|llvmpipe|software/.test(v)) return 'bassa';
+    if (/intel|qualcomm|arm|mali|adreno|powervr/.test(v)) return 'bassa';
+    if (/apple/.test(v)) return 'media';
+    if (/nvidia|amd|ati/.test(v)) return 'alta';
+    return 'media';
+  } catch { return 'media'; }
+}
+const qParam = params.get('quality');
+let qualityName = QUALITY[qParam] ? qParam : QUALITY[store.get(QKEY)] ? store.get(QKEY) : null;
+let quality = QUALITY[qualityName || 'media'];
 
 const opts = {
   precomputeSize: Number(params.get('pre')) || 2048,
@@ -19,7 +48,7 @@ const opts = {
   relief: Number(params.get('relief') ?? 1),
   debug: Number(params.get('dbg') ?? 0),
   debugLevels: params.has('levels') ? Number(params.get('levels')) : undefined,
-  renderScale: Number(params.get('scale')) || Math.min(window.devicePixelRatio || 1, 1.5),
+  renderScale: Number(params.get('scale')) || 1,
   onProgress: (msg) => { status.textContent = msg; },
   offscreen: params.has('shot'),
   trees: params.get('trees') !== '0',
@@ -33,7 +62,7 @@ if (params.get('hud') === '0') document.body.classList.add('nohud');
 const peaks = meta.peaks.filter((p) => p.found);
 let osm = null;
 let renderer = null;
-let activePeak = -1;
+let activePeak = -1, activeClassic = null;
 
 function fmtKm(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`; }
 
@@ -48,10 +77,11 @@ function showTrails(i) {
   const p = peaks[i];
   const ths = (p && osm?.byPeak.get(p.id)) || [];
   const n = ths.reduce((s, t) => s + t.its.length, 0);
-  $('trailsHead').innerHTML = n
-    ? `Partenze per la vetta <span class="dim">· ${n} itinerari</span> <button id="overview" title="Vista d'insieme (V)">vista d'insieme</button>`
-    : 'Nessun itinerario segnato verso la vetta';
+  $('trailsHead').innerHTML = n ? `Sentieri per la vetta <span class="dim">· ${n}</span>` : 'Nessun itinerario segnato verso la vetta';
+  $('trailsTools').innerHTML = n ? `<button id="overview" title="Vista d'insieme (V)">vista d'insieme</button>` : '';
   $('overview')?.addEventListener('click', (e) => { e.stopPropagation(); overview(i); });
+  panelState.trailCount = n;
+  layoutPanels();
   for (const t of ths) {
     const row = document.createElement('div');
     row.className = 'th' + (t.connector ? ' junction' : '');
@@ -68,6 +98,7 @@ function showTrails(i) {
         it.timeSrc === 'osm' ? 'tempo da OSM' : 'tempo stimato (4 km/h, 400 m/h)', ...it.stops.map((s) => `${s.name} a ${fmtKm(s.along)}`)].filter(Boolean).join('\n');
       r.innerHTML = `<span class="r">${esc(it.ref || '–')}</span><span class="d d${esc(it.diff || 'x')}">${esc(it.diff || '?')}</span>`
         + `<span class="n">${fmtKm(it.length)} · +${it.dplus} m · ${fmtTime(it.minutes)}${it.timeSrc === 'osm' ? '' : '*'}</span>`;
+      it._row = r;
       r.addEventListener('click', (e) => { e.stopPropagation(); selectItinerary(it, r, t.name, p.name); });
       row.appendChild(r);
     }
@@ -97,6 +128,8 @@ function selectPlace(k) {
   const box = $('trails');
   box.innerHTML = '';
   $('trailsHead').innerHTML = `Sentieri da ${esc(pl.name)} <span class="dim">· ${pl.its.length}</span>`;
+  $('trailsTools').innerHTML = '';
+  ui.trailsOpen = true; panelState.trailCount = pl.its.length; layoutPanels();
   const head = document.createElement('div');
   head.className = 'th';
   for (const it of pl.its) {
@@ -138,8 +171,9 @@ function sampleItinerary(it) {
   return out;
 }
 function clearItinerary() {
+  if (profile?.it.owner >= 160) { renderer?.setSelection(0); activeClassic = null; }   // a classic itinerary: nothing stays highlighted
   selRow?.classList.remove('sel'); selRow = null; profile = null;
-  renderer?.setItinerary(0, 0); renderer?.setCursor(1e9, 1e9);
+  renderer?.setItinerary(0, 0); renderer?.setCursor(1e9, 1e9); renderer?.setRoutePins(null, null); setRouteLabels(null, null);
   $('profile').hidden = true;
 }
 function selectItinerary(it, row, fromName, toName) {
@@ -147,7 +181,12 @@ function selectItinerary(it, row, fromName, toName) {
   selRow?.classList.remove('sel'); selRow = row; row.classList.add('sel');
   const pts = sampleItinerary(it);
   profile = { it, pts, fromName, toName };
-  renderer.setItinerary(it.segA, it.segB);
+  // dashes run uphill: towards the higher end of the itinerary
+  renderer.setItinerary(it.segA, it.segB, pts[pts.length - 1].h >= pts[0].h ? 1 : -1);
+  const p0 = pts[0], p1 = pts[pts.length - 1];
+  renderer.setRoutePins(null, null);   // start / arrival: coloured labels instead of markers
+  if (it.loop) setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza e arrivo · ${fromName}`, h: p0.h }, null);
+  else setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza · ${fromName}`, h: p0.h }, { x: p1.x, y: p1.h, z: p1.z, text: `Arrivo · ${toName}`, h: p1.h });
   renderer.setCursor(1e9, 1e9);
   drawProfile();
   frameItinerary(pts);
@@ -156,6 +195,7 @@ function selectItinerary(it, row, fromName, toName) {
 // with the real projection until start and end fit the free screen area (left panel, profile).
 const fp = { P: new Float32Array(16), V: new Float32Array(16), VP: new Float32Array(16) };
 function frameItinerary(pts) {
+  camera.fov = Math.PI / 3;
   let cx = 0, cz = 0, ch = 0;
   for (const p of pts) { cx += p.x; cz += p.z; ch += p.h; }
   cx /= pts.length; cz /= pts.length; ch /= pts.length;
@@ -165,18 +205,25 @@ function frameItinerary(pts) {
   let vx = -Math.sin(a), vz = Math.cos(a);
   if (vz < 0) { vx = -vx; vz = -vz; }
   const W = canvas.clientWidth, H = canvas.clientHeight, aspect = W / H;
-  const tanV = Math.tan(Math.PI / 6), tanH = tanV * aspect;
+  const tanV = Math.tan(camera.fov / 2), tanH = tanV * aspect;
   // free area in NDC: right of the panel, above the profile window (both may be hidden on phones)
   const ui = $('ui').getBoundingClientRect(), pr = $('profile').getBoundingClientRect();
-  const fx0 = W > 700 ? -1 + 2 * (ui.right + 20) / W : -0.92, fx1 = 0.94;
-  const fy0 = W > 700 ? -1 + 2 * (H - pr.top + 20) / H : -0.6, fy1 = 0.86;
+  // generous margins: start / end markers stand ~80 px above their point with a label on top, and
+  // their labels are centred on them (half a label width beside the panel and the screen edge)
+  const LBL = 120, PIN_TOP = 70;
+  const uiRight = $('ui').hidden ? 0 : ui.right;
+  // right: keep clear of the HUD / light pill column in the top-right corner
+  const hud = $('hud').getBoundingClientRect();
+  const rightClear = W > 700 ? Math.max(LBL + 10, W - hud.left + 20 + LBL * 0.75) : LBL;   // + part of a centred label
+  const fx0 = W > 700 ? -1 + 2 * (uiRight + 20 + LBL) / W : -0.8, fx1 = 1 - 2 * rightClear / W;
+  const fy0 = W > 700 ? -1 + 2 * (H - pr.top + 30) / H : -0.55, fy1 = 1 - 2 * PIN_TOP / H;
   const el = (34 * Math.PI) / 180;
   let ext = 0;
   for (const p of pts) ext = Math.max(ext, Math.hypot(p.x - cx, p.z - cz));
   let dist = Math.max(450, ext * 2.2), yawOff = 0, pitchOff = 0;
   let x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
-  perspectiveReverseZ(fp.P, Math.PI / 3, aspect, 0.5);
-  for (let iter = 0; iter < 6; iter++) {
+  perspectiveReverseZ(fp.P, camera.fov, aspect, 0.5);
+  for (let iter = 0; iter < 8; iter++) {
     x = cx + vx * dist * Math.cos(el); z = cz + vz * dist * Math.cos(el);
     y = Math.max(ch + dist * Math.sin(el), groundHeight(x, z) + 150);
     yaw = Math.atan2(cx - x, -(cz - z)) + yawOff;
@@ -184,7 +231,7 @@ function frameItinerary(pts) {
     viewFromYawPitch(fp.V, yaw, pitch); multiply(fp.VP, fp.P, fp.V);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const M = fp.VP;
-    for (let k = 0; k < pts.length; k += 2) {
+    for (let k = 0; k < pts.length; k = k + 2 >= pts.length && k !== pts.length - 1 ? pts.length - 1 : k + 2) {   // every other point + the end
       const X = pts[k].x - x, Y = pts[k].h - y, Z = pts[k].z - z;
       const w = M[3] * X + M[7] * Y + M[11] * Z + M[15];
       if (w <= 1) { x0 = -9; x1 = 9; y0 = -9; y1 = 9; break; }
@@ -192,7 +239,7 @@ function frameItinerary(pts) {
       x0 = Math.min(x0, nx); x1 = Math.max(x1, nx); y0 = Math.min(y0, ny); y1 = Math.max(y1, ny);
     }
     const s = Math.max((x1 - x0) / (fx1 - fx0), (y1 - y0) / (fy1 - fy0));
-    dist = Math.max(400, dist * Math.min(3, Math.max(0.4, s * 1.08)));
+    dist = Math.max(500, dist * Math.min(3, Math.max(0.4, s * 1.15)));
     yawOff += Math.atan(((x0 + x1) / 2 - (fx0 + fx1) / 2) * tanH) * 0.9;
     pitchOff += Math.atan(((y0 + y1) / 2 - (fy0 + fy1) / 2) * tanV) * 0.9;
   }
@@ -226,7 +273,8 @@ function drawProfile() {
     + `<g id="profCur" style="display:none"><line y1="${mt}" y2="${H - mb}" class="cur"/><circle r="4" class="curp"/><text class="curt" y="${mt + 9}"></text></g>`;
   let up = 0, dn = 0;
   for (let k = 1; k < pts.length; k++) { const d = pts[k].h - pts[k - 1].h; if (d > 0) up += d; else dn -= d; }
-  $('profTitle').innerHTML = `<span class="r">${esc(it.ref || '–')}</span><span class="d d${esc(it.diff || 'x')}">${esc(it.diff || '?')}</span> ${esc(fromName)} → ${esc(toName)}`;
+  const route = it.title ? `${esc(it.title)} <span class="dim">· ${it.loop ? `anello da ${esc(fromName)}` : `${esc(fromName)} → ${esc(toName)}`}</span>` : `${esc(fromName)} → ${esc(toName)}`;
+  $('profTitle').innerHTML = `<span class="r">${esc(it.ref || '–')}</span><span class="d d${esc(it.diff || 'x')}">${esc(it.diff || '?')}</span> ${route}`;
   $('profStats').textContent = `${fmtKm(L)} · +${Math.round(up)} m −${Math.round(dn)} m · ${Math.round(pts[0].h)} → ${Math.round(pts[pts.length - 1].h)} m · max ${Math.round(hMax)} m · ${fmtTime(it.minutes)}${it.timeSrc === 'osm' ? '' : ' (stima)'}`;
   svg.onmousemove = (e) => {
     const r = svg.getBoundingClientRect();
@@ -292,7 +340,7 @@ function buildLight() {
 
 // ------------------------------------------------------------------ panorama: names of the visible summits
 // Line-of-sight test against the terrain, priority order (start summits, crosses, height), no overlaps.
-let peakLbls = [], showPeakNames = true;
+let peakLbls = [], showPeakNames = store.get(NKEY) !== '0';
 function buildPeakLabels() {
   const layer = $('peakNames');
   peakLbls = (osmMeta.peakLabels || []).map(([x, z, ele, pri, name]) => {
@@ -308,9 +356,10 @@ const placed = [];
 function updatePeakLabels(vp, cam, w, h) {
   placed.length = 0;
   let count = 0;
+  const rEnd = routeLbls[1]?.t;
   for (const p of peakLbls) {
     let vis = false;
-    if (showPeakNames && count < 28) {
+    if (showPeakNames && count < 28 && !(rEnd && Math.hypot(p.x - rEnd.x, p.z - rEnd.z) < 150)) {
       const dx = p.x - cam.x, dz = p.z - cam.z, dy = p.y - cam.y, d = Math.hypot(dx, dz);
       if (d > 120 && d < 26000) {
         const top = p.y + 2;
@@ -328,7 +377,8 @@ function updatePeakLabels(vp, cam, w, h) {
               if (groundHeight(cam.x + dx * t, cam.z + dz * t) > cam.y + (top - cam.y) * t + 4) free = false;
             }
             if (free) {
-              const bw = p.el.offsetWidth || 90;
+              if (!p.w) p.w = p.el.offsetWidth || 0;
+              const bw = p.w || 90;
               let clash = false;
               for (let q = 0; q < placed.length && !clash; q += 2) if (Math.abs(placed[q] - sx) < (bw + 70) * 0.5 && Math.abs(placed[q + 1] - sy) < 22) clash = true;
               if (!clash) {
@@ -345,6 +395,27 @@ function updatePeakLabels(vp, cam, w, h) {
     if (vis !== p.shown) { p.el.style.display = vis ? '' : 'none'; p.shown = vis; }
   }
 }
+
+// ------------------------------------------------------------------ fixed viewpoints (Shift+1..8)
+function xzOf(lat, lon) { return [(lon - meta.crop.lon) * meta.metresPerDegree.lon, (meta.crop.lat - lat) * meta.metresPerDegree.lat]; }
+function gotoViewpoint(k) {
+  const v = VIEWPOINTS[k];
+  if (!v) return;
+  endFollow(); stopAuto(); clearItinerary();
+  const [x, z] = xzOf(v.pos[0], v.pos[1]), [lx, lz] = xzOf(v.look[0], v.look[1]);
+  const y = v.alt ?? groundHeightCubic(x, z) + v.h;
+  const aspect = canvas.clientWidth / canvas.clientHeight;
+  const vfov = 2 * Math.atan(Math.tan((v.hfov * Math.PI) / 360) / aspect);
+  // pitch: either fixed, or aimed so the target (e.g. the Resegone summit) sits at 'aim' in the frame
+  const pitch = v.aim != null
+    ? Math.atan2(groundHeightCubic(lx, lz) - y, Math.hypot(lx - x, lz - z)) - Math.atan(v.aim * Math.tan(vfov / 2))
+    : (v.lookUp * Math.PI) / 180;
+  placeCamera(x, y, z, Math.atan2(lx - x, -(lz - z)), pitch, vfov, true);
+  if (v.sunset && !viewpointKeepsLight) { light.season = 'autunno'; light.t = 0.955; applyLight(); }
+  document.querySelectorAll('#views button').forEach((b, j) => b.classList.toggle('active', j === k));
+  toast(`${v.name} · ${v.note}`);
+}
+let viewpointKeepsLight = false;
 
 // Camera views
 function flyToTrailhead(t, p) {
@@ -389,15 +460,39 @@ function buildLabels(ths) {
     return { t, el };
   });
 }
+// start / end labels of the selected itinerary, above the big route markers
+const routeLbls = [];
+function setRouteLabels(a, b) {
+  for (const r of routeLbls) r.el.remove();
+  routeLbls.length = 0;
+  if (!a) return;
+  [[a, 'start'], [b, 'end']].forEach(([t, cls]) => {
+    if (!t) return;
+    const el = document.createElement('div');
+    el.className = `lbl route ${cls}`;
+    el.innerHTML = `${esc(t.text)} <span>${Math.round(t.h)} m</span>`;
+    $('labels').appendChild(el);
+    routeLbls.push({ t: { x: t.x, y: t.y, z: t.z, k: 0.02 }, el });
+  });
+}
 function updateLabels(vp, cam, w, h) {
+  for (const { t, el } of routeLbls) placeLabel(t, el, vp, cam, w, h);
+  const r0 = routeLbls[0]?.t, r1 = routeLbls[1]?.t;
   for (const { t, el } of labels) {
+    // the trailhead label under a route marker would repeat its name
+    if ((r0 && Math.hypot(t.x - r0.x, t.z - r0.z) < 60) || (r1 && Math.hypot(t.x - r1.x, t.z - r1.z) < 60)) { el.style.display = 'none'; continue; }
+    placeLabel(t, el, vp, cam, w, h);
+  }
+}
+function placeLabel(t, el, vp, cam, w, h) {
+  {
     const dx = t.x - cam.x, dz = t.z - cam.z, dist = Math.hypot(dx, dz, t.y - cam.y);
-    const H = Math.max(9, dist * 52 / h);
+    const H = Math.max(9, dist * 45 * 2 * Math.tan(camera.fov / 2) / h) * (t.k || 1);
     const X = dx, Y = t.y + H - cam.y, Z = dz;
     const cw = vp[3] * X + vp[7] * Y + vp[11] * Z + vp[15];
-    if (cw <= 0.1) { el.style.display = 'none'; continue; }
+    if (cw <= 0.1) { el.style.display = 'none'; return; }
     const cx = (vp[0] * X + vp[4] * Y + vp[8] * Z + vp[12]) / cw, cy = (vp[1] * X + vp[5] * Y + vp[9] * Z + vp[13]) / cw;
-    if (Math.abs(cx) > 1.1 || Math.abs(cy) > 1.1) { el.style.display = 'none'; continue; }
+    if (Math.abs(cx) > 1.1 || Math.abs(cy) > 1.1) { el.style.display = 'none'; return; }
     el.style.display = '';
     el.style.transform = `translate(${((cx * 0.5 + 0.5) * w).toFixed(0)}px, ${((0.5 - cy * 0.5) * h).toFixed(0)}px) translate(-50%, -130%)`;
     el.style.opacity = dist > 12000 ? '0.55' : '1';
@@ -508,15 +603,189 @@ function gotoPeak(i) {
   const th = groundHeight(p.lookX, p.lookZ);
   const pitch = Math.atan2(th - y, d + back) * 0.45;
   endFollow();
-  placeCamera(x, y, z, Math.atan2(dx, -dz), pitch);
+  selectPeakPanel(i);
+  placeCamera(x, y, z, Math.atan2(dx, -dz), Math.max(pitch, -0.12), Math.PI / 3, true);   // standing on the summit
+  panoramaHint(startPanorama);
+}
+// Selects a summit in the panel (trails, pins, ceiling) without moving the camera.
+function selectPeakPanel(i) {
+  const p = peaks[i];
+  activeClassic = null;
   document.querySelectorAll('#peaks button').forEach((b, k) => b.classList.toggle('active', k === i));
   document.querySelectorAll('#places button').forEach((b) => b.classList.remove('active'));
   activePeak = i; activePlace = -1;
+  ui.peaksOpen = false; ui.trailsOpen = true; ui.min = false; saveUi();
   clearItinerary();
   renderer?.setSelection(osm ? osm.peakBit(p.id) : 0);
+  setCeiling(Math.max(1500, p.h + 400));
+  hidePickChooser();
   showTrails(i);
-  camera.pitch = Math.max(camera.pitch, -0.12);
-  panoramaHint(startPanorama);
+}
+// Space / Esc in free flight: orbit the selected summit again, from where the camera is.
+function orbitSelectedSummit() {
+  if (activePeak < 0) return false;
+  const p = peaks[activePeak];
+  stopAuto();
+  const dx = p.x - camera.x, dz = p.z - camera.z, dy = p.h - camera.y;
+  const d = Math.hypot(dx, dy, dz);
+  setOrbit(p.x, p.h, p.z, d, false);
+  nav.gyaw = camera.yaw + wrapPi(Math.atan2(dx, -dz) - camera.yaw);
+  nav.gr = Math.min(d, 2500);
+  nav.gpitch = Math.max(PITCH_MIN, Math.min(-0.2, Math.atan2(dy, Math.hypot(dx, dz))));
+  toast(`Orbita attorno a ${p.name}`);
+  return true;
+}
+const wrapPi = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+
+// ------------------------------------------------------------------ click on a trail in the scene
+// Finds the summit itineraries passing within a few pixels of the clicked terrain point; one
+// summit: select it and the nearest itinerary; several: list them in the panel.
+const pickHit = new Float64Array(3);
+function sceneClick(cx, cy) {
+  if (follow.active) return;
+  const rect = canvas.getBoundingClientRect();
+  const nx = ((cx - rect.left) / rect.width) * 2 - 1, ny = 1 - ((cy - rect.top) / rect.height) * 2;
+  if (!screenRayHit(nx, ny, pickHit)) return;
+  const [x, , z] = pickHit;
+  const dist = Math.hypot(x - camera.x, pickHit[1] - camera.y, z - camera.z);
+  const tol = Math.max(8, dist * 2 * Math.tan(camera.fov / 2) / rect.height * 9);   // ~9 px
+  const P = osm.routePts;
+  const found = [];
+  peaks.forEach((pk, pi) => {
+    for (const t of osm.byPeak.get(pk.id) || []) for (const it of t.its) {
+      const dir = it.end > it.start ? 1 : -1;
+      let best = Infinity;
+      for (let i = it.start; i !== it.end; i += dir) {
+        const ax = P[2 * i], az = P[2 * i + 1], bx = P[2 * (i + dir)], bz = P[2 * (i + dir) + 1];
+        const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+        const h = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+        best = Math.min(best, Math.hypot(x - ax - ex * h, z - az - ez * h));
+      }
+      if (best < tol) found.push({ pi, t, it, d: best });
+    }
+  });
+  if (!found.length) return;
+  // per summit, the nearest itinerary
+  const bySummit = new Map();
+  for (const f of found) if (!bySummit.has(f.pi) || bySummit.get(f.pi).d > f.d) bySummit.set(f.pi, f);
+  const list = [...bySummit.values()].sort((a, b) => a.d - b.d);
+  if (list.length === 1) pickItinerary(list[0]);
+  else showPickChooser(list);
+}
+function pickItinerary(f) {
+  stopAuto();
+  selectPeakPanel(f.pi);
+  const row = f.it._row || document.body;
+  row.scrollIntoView?.({ block: 'nearest' });
+  selectItinerary(f.it, row, f.t.name, peaks[f.pi].name);
+}
+function showPickChooser(list) {
+  const box = $('pickChooser');
+  box.innerHTML = '<div class="pcHead">Questo sentiero porta a più vette:</div>';
+  for (const f of list) {
+    const b = document.createElement('button');
+    const pk = peaks[f.pi];
+    b.innerHTML = `<span class="n">${esc(pk.name)}</span><span class="r">${esc(f.it.ref || '–')}</span><span class="e">da ${esc(f.t.name)}</span>`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); hidePickChooser(); pickItinerary(f); });
+    box.appendChild(b);
+  }
+  box.hidden = false;
+  ui.min = false; layoutPanels();
+}
+function hidePickChooser() { const b = $('pickChooser'); if (b) b.hidden = true; }
+function sceneDblClick(cx, cy) {
+  if (follow.active) return;
+  const rect = canvas.getBoundingClientRect();
+  const nx = ((cx - rect.left) / rect.width) * 2 - 1, ny = 1 - ((cy - rect.top) / rect.height) * 2;
+  if (screenRayHit(nx, ny, pickHit)) flyToPoint(pickHit[0], pickHit[1], pickHit[2]);
+}
+
+// ------------------------------------------------------------------ collapsible panels
+// Left panel: summit list (compacted to one row once a summit is chosen) + its trails; can be
+// reduced to a pill. Right panel (light / quality): closed by default, a pill shows time and quality.
+const UKEY = 'lecco3d.ui';
+const ui = Object.assign({ min: false, light: false, views: false, classics: true, peaksOpen: true, trailsOpen: true }, (() => { try { return JSON.parse(store.get(UKEY) || '{}'); } catch { return {}; } })());
+ui.peaksOpen = true;                                  // every visit starts from the summit list
+const panelState = { trailCount: 0 };
+function saveUi() { store.set(UKEY, JSON.stringify({ min: ui.min, light: ui.light, views: ui.views, classics: ui.classics })); }
+function layoutPanels() {
+  const hasPeak = activePeak >= 0;
+  $('ui').hidden = ui.min;
+  $('uiPill').hidden = !ui.min;
+  const compact = (hasPeak || activeClassic) && !ui.peaksOpen;
+  $('peakSec').hidden = hasPeak && !ui.peaksOpen;
+  // with a classic itinerary selected the summit list folds away, the classics stay
+  document.querySelector('#peakSec .searchBox').hidden = !!activeClassic && !ui.peaksOpen;
+  $('peaks').hidden = !!activeClassic && !ui.peaksOpen;
+  $('viewsHead').hidden = !!activeClassic && !ui.peaksOpen;
+  $('peakCompact').hidden = !compact;
+  $('trailSec').hidden = !hasPeak && activePlace < 0;
+  $('trailsBody').hidden = !ui.trailsOpen;
+  $('trailsChev').textContent = ui.trailsOpen ? '▾' : '▸';
+  $('views').hidden = !ui.views;
+  $('classics').hidden = !ui.classics;
+  $('classicsHead').querySelector('.chev').textContent = ui.classics ? '▾' : '▸';
+  $('viewsHead').querySelector('.chev').textContent = ui.views ? '▾' : '▸';
+  if (activeClassic && !hasPeak) {
+    $('peakCompactName').innerHTML = `Vette <small>${peaks.length}</small>`;
+    $('uiPillText').textContent = activeClassic.title;
+  } else if (hasPeak) {
+    const p = peaks[activePeak];
+    $('peakCompactName').innerHTML = `${esc(p.name)}<small>${p.elev != null ? p.elev : Math.round(p.h)} m</small>`;
+    $('uiPillText').textContent = `${p.name} · ${panelState.trailCount} sentieri`;
+  } else $('uiPillText').textContent = 'Montagne di Lecco';
+  if (activeClassic) $('views').hidden = $('views').hidden || !ui.peaksOpen;
+  $('light').hidden = !ui.light;
+  $('lightPill').hidden = ui.light;
+}
+function updateLightPill() {
+  const t = $('todLabel')?.textContent.split('·')[0].trim() || '';
+  $('lightPillText').textContent = `☀ ${t} · ${quality.label}`;
+}
+function buildPanels() {
+  const on = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); fn(); e.currentTarget.blur(); layoutPanels(); saveUi(); });
+  on('uiMin', () => { ui.min = true; });
+  on('uiPill', () => { ui.min = false; });
+  on('peakExpand', () => { ui.peaksOpen = true; ui.trailsOpen = false; });
+  on('trailsToggle', () => { ui.trailsOpen = !ui.trailsOpen; if (ui.trailsOpen && activePeak >= 0) ui.peaksOpen = false; });
+  on('viewsHead', () => { ui.views = !ui.views; });
+  on('classicsHead', () => { ui.classics = !ui.classics; });
+  on('lightClose', () => { ui.light = false; });
+  on('lightPill', () => { ui.light = true; });
+  layoutPanels();
+  updateLightPill();
+  setInterval(updateLightPill, 1000);
+}
+
+// ------------------------------------------------------------------ classic itineraries
+function buildClassics() {
+  const box = $('classics');
+  let group = '';
+  for (const c of osm.classics) {
+    if (c.group !== group) { group = c.group; const g = document.createElement('div'); g.className = 'grp'; g.textContent = group; box.appendChild(g); }
+    const r = document.createElement('div');
+    r.className = 'cl';
+    r.title = [c.osmName, c.note, `${c.loop ? 'anello da' : 'da'} ${c.fromName}${c.loop ? '' : ` a ${c.toName}`}`, DIFF_LABEL[c.diff] ? `difficoltà ${c.diff}: ${DIFF_LABEL[c.diff]}` : '',
+      c.timeSrc === 'osm' ? 'tempo da OSM' : 'tempo stimato (4 km/h, 400 m/h)', ...c.stops.map((st) => `${st.name} a ${fmtKm(st.along)}`)].filter(Boolean).join('\n');
+    r.innerHTML = `<div class="l1">${c.ref ? `<span class="r">${esc(c.ref)}</span>` : ''}<span class="t">${esc(c.title)}</span><span class="d d${esc(c.diff || 'x')}">${esc(c.diff || '?')}</span></div>`
+      + `<div class="l2">${c.loop ? '◯ anello · ' : ''}${fmtKm(c.length)} · +${c.dplus} m · ${fmtTime(c.minutes)}${c.timeSrc === 'osm' ? '' : '*'}${c.note ? ` · ${esc(c.note)}` : ''}</div>`;
+    r.addEventListener('click', (e) => { e.stopPropagation(); selectClassic(c, r); });
+    c._row = r;
+    box.appendChild(r);
+  }
+}
+function selectClassic(c, row) {
+  endFollow(); stopAuto(); hidePickChooser();
+  document.querySelectorAll('#peaks button').forEach((b) => b.classList.remove('active'));
+  activePeak = -1; activePlace = -1;
+  clearItinerary();
+  activeClassic = c; ui.peaksOpen = false; ui.classics = true; ui.min = false;
+  renderer.setSelection(c.owner);
+  setCeiling(Math.max(1500, c.hMax + 400));
+  buildLabels([]);
+  layoutPanels();
+  selectItinerary(c, row, c.fromName, c.toName);
+  row.scrollIntoView?.({ block: 'center' });
 }
 
 function buildUI() {
@@ -528,21 +797,27 @@ function buildUI() {
     b.addEventListener('click', (e) => { e.stopPropagation(); gotoPeak(i); b.blur(); });
     list.appendChild(b);
   });
-  osm.places.forEach((pl, k) => {
+  VIEWPOINTS.forEach((v, k) => {
     const b = document.createElement('button');
-    b.innerHTML = `<kbd>◆</kbd><span class="n">${esc(pl.short)}</span><span class="e">${Math.round(pl.y)} m</span>`;
-    b.addEventListener('click', (e) => { e.stopPropagation(); selectPlace(k); b.blur(); });
-    $('places').appendChild(b);
+    b.innerHTML = `<kbd>⇧${k + 1}</kbd><span class="n">${esc(v.name)}</span><span class="e">${v.hfov}°</span>`;
+    b.title = v.note;
+    b.addEventListener('click', (e) => { e.stopPropagation(); gotoViewpoint(k); b.blur(); });
+    $('views').appendChild(b);
   });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
+    if (e.shiftKey && /^Digit[1-8]$/.test(e.code)) { gotoViewpoint(Number(e.code.slice(5)) - 1); return; }
     if (e.key === '/') { e.preventDefault(); $('search').focus(); return; }
     const k = e.key >= '1' && e.key <= '9' ? Number(e.key) - 1 : -1;
     if (k >= 0 && k < peaks.length) gotoPeak(k);
     if (e.code === 'KeyH') document.body.classList.toggle('nohud');
     if (e.code === 'KeyV' && activePeak >= 0) overview(activePeak);
-    if (e.code === 'KeyL') { showPeakNames = !showPeakNames; toast(showPeakNames ? 'Nomi delle cime visibili' : 'Nomi delle cime nascosti'); }
-    if (e.code === 'Escape' && profile && !follow.active) clearItinerary();
+    if (e.code === 'KeyL') togglePeakNames();
+    if (e.code === 'KeyO') { const ks = Object.keys(QUALITY); setQualityName(ks[(ks.indexOf(qualityName) + 1) % ks.length]); }
+    if (e.code === 'Escape' && !follow.active) { if (profile) clearItinerary(); else if (nav.mode === 'fly') orbitSelectedSummit(); }
+    if (e.code === 'Space' && !follow.active && nav.mode === 'fly') { e.preventDefault(); orbitSelectedSummit(); }
+    if (!follow.active && (e.key === '+' || e.code === 'NumpadAdd')) { camera.speedMul = Math.min(20, camera.speedMul * 1.25); toast(`Velocità di volo ×${camera.speedMul.toFixed(2)}`); }
+    if (!follow.active && (e.key === '-' || e.code === 'NumpadSubtract')) { camera.speedMul = Math.max(0.05, camera.speedMul / 1.25); toast(`Velocità di volo ×${camera.speedMul.toFixed(2)}`); }
     if (e.code === 'KeyP' && !follow.active) { if (auto.mode) stopAuto(); else startPanorama(); }
     if (e.code === 'KeyN') {
       const steps = [0, 0.2, 0.35, 0.5, 0.65];
@@ -559,11 +834,67 @@ function buildUI() {
       if (e.key === '-' || e.code === 'NumpadSubtract' || e.code === 'Minus') stepSpeed(-1);
     }
   });
-  $('credits').textContent = `${meta.attribution} · ${osmMeta.attribution}`;
+  $('version').textContent = `v${__APP_VERSION__} · aggiornato il ${__APP_DATE__}`;
+  $('creditsText').textContent = `${meta.attribution} · ${osmMeta.attribution}`;
   buildHutSearch();
   buildSpeed();
   $('profClose').addEventListener('click', (e) => { e.stopPropagation(); clearItinerary(); });
   buildPeakLabels();
+}
+
+// ------------------------------------------------------------------ quality: UI, dynamic resolution
+// Dynamic resolution: below ~28 fps the render scale drops (to the preset's minimum), above ~50 fps
+// it climbs back to the preset's maximum. Checked a few times per second, outside the frame loop.
+let dynLow = 0, dynHigh = 0;
+function adaptResolution(fps) {
+  if (shotMode || params.has('scale')) return;
+  const maxS = Math.min(quality.scale, (window.devicePixelRatio || 1) * quality.scale);
+  if (fps < 28) { dynHigh = 0; if (++dynLow >= 2 && opts.renderScale > quality.minScale) { opts.renderScale = Math.max(quality.minScale, opts.renderScale * 0.85); dynLow = 0; fitCanvas(); } }
+  else if (fps > 50) { dynLow = 0; if (++dynHigh >= 5 && opts.renderScale < maxS) { opts.renderScale = Math.min(maxS, opts.renderScale * 1.1); dynHigh = 0; fitCanvas(); } }
+  else { dynLow = 0; dynHigh = 0; }
+  const rs = $('resLabel');
+  if (rs) rs.textContent = `risoluzione ${Math.round(opts.renderScale * 100)}%`;
+}
+let fitCanvas = () => {};
+function setQualityName(name) {
+  if (!QUALITY[name] || name === qualityName) return;
+  const old = quality;
+  qualityName = name; quality = QUALITY[name];
+  store.set(QKEY, name);
+  if (old.msaa !== quality.msaa || old.pre !== quality.pre) {
+    // anti-aliasing and precomputed textures are fixed when the renderer is created: reload in place
+    const u = new URL(location.href); u.searchParams.delete('quality'); location.replace(u.href);
+    return;
+  }
+  renderer.setQuality(quality);
+  renderer.setClouds(quality.clouds ? opts.clouds || 0.35 : 0);
+  opts.renderScale = Math.min(quality.scale, (window.devicePixelRatio || 1) * quality.scale);
+  fitCanvas();
+  markQuality();
+  updateLightPill();
+  toast(`Qualità ${quality.label}`);
+}
+function markQuality() {
+  document.querySelectorAll('#quality button').forEach((b) => b.classList.toggle('on', b.dataset.q === qualityName));
+}
+function togglePeakNames() {
+  showPeakNames = !showPeakNames;
+  store.set(NKEY, showPeakNames ? '1' : '0');
+  $('namesBtn').classList.toggle('on', showPeakNames);
+  toast(showPeakNames ? 'Nomi delle cime visibili' : 'Nomi delle cime nascosti');
+}
+function buildQualityUI() {
+  const box = $('quality');
+  for (const [k, q] of Object.entries(QUALITY)) {
+    const b = document.createElement('button');
+    b.textContent = q.label; b.dataset.q = k;
+    b.addEventListener('click', (e) => { e.stopPropagation(); setQualityName(k); b.blur(); });
+    box.appendChild(b);
+  }
+  markQuality();
+  const nb = $('namesBtn');
+  nb.classList.toggle('on', showPeakNames);
+  nb.addEventListener('click', (e) => { e.stopPropagation(); togglePeakNames(); nb.blur(); });
 }
 
 async function main() {
@@ -572,6 +903,12 @@ async function main() {
     const data = await loadTerrain();
     osm = await loadOsm();
     console.info(`OSM: ${osm.nSeg} trail segments, ${osm.nPads} pads, max ${osm.maxPerCell} items/cell, ${osm.mesh.length / 10} mesh vertices`);
+    if (!qualityName) { qualityName = shotMode ? 'alta' : await guessQuality(); quality = QUALITY[qualityName]; }
+    opts.msaa = quality.msaa;
+    if (!params.has('pre')) opts.precomputeSize = quality.pre;
+    opts.quality = quality;
+    if (!params.has('scale')) opts.renderScale = Math.min(quality.scale, (window.devicePixelRatio || 1) * quality.scale);
+    if (!quality.clouds && !params.has('clouds')) opts.clouds = 0;
     renderer = await createRenderer(canvas, data, osm, opts);
     console.info(`precompute ${renderer.precomputeMs.toFixed(0)} ms`, renderer.adapterInfo);
 
@@ -580,12 +917,18 @@ async function main() {
       const h = Math.max(1, Math.round(canvas.clientHeight * opts.renderScale));
       if (w !== canvas.width || h !== canvas.height || !fit.done) { renderer.resize(w, h); fit.done = true; }
     };
+    fitCanvas = fit;
     fit();
     window.addEventListener('resize', fit);
 
     buildUI();
     buildLight();
-    attachInput(canvas);
+    buildQualityUI();
+    buildClassics();
+    buildPanels();
+    attachInput(canvas, { onClick: sceneClick, onDblClick: sceneDblClick });
+    nav.ivp = renderer.invViewProj;
+    window.__nav = { camera, nav, peaks, osm, groundHeight, vp: renderer.viewProj, get activePeak() { return activePeak; }, get profile() { return profile; } };   // debugging / tests
     const start = params.get('peak');
     const camParam = params.get('cam');
     if (camParam) {
@@ -594,6 +937,7 @@ async function main() {
     } else {
       const idx = Math.max(0, peaks.findIndex((p) => p.id === start || String(peaks.indexOf(p) + 1) === start));
       gotoPeak(idx);
+      if (!start) { ui.peaksOpen = true; ui.trailsOpen = false; layoutPanels(); }   // first view: the summit list (mockup A)
       const fp = params.get('follow');           // "<itinerary index>:<metres along>[:down]"
       if (fp) {
         const [oi, along, dn] = fp.split(':');
@@ -607,6 +951,8 @@ async function main() {
         if (all[k]) setTimeout(() => {}, 0), selectItinerary(all[k][0], document.querySelectorAll('#trails .it')[k] || document.body, all[k][1], peaks[idx].name);
       }
       if (params.has('place')) selectPlace(Number(params.get('place')) || 0);
+      if (params.has('classic')) { const c = osm.classics[Number(params.get('classic'))]; if (c) { ui.classics = true; layoutPanels(); selectClassic(c, c._row); } }
+      if (params.has('vp')) { viewpointKeepsLight = params.has('season') || params.has('tod'); gotoViewpoint(Number(params.get('vp')) - 1); }
     }
     status.remove();
 
@@ -634,7 +980,9 @@ async function main() {
       frames++;
       if (now - hudT > 400) {
         const sec = (now - hudT) / 1000;
-        hudFps.textContent = (frames / sec).toFixed(0);
+        const fpsNow = frames / sec;
+        hudFps.textContent = fpsNow.toFixed(0);
+        adaptResolution(fpsNow);
         frames = 0; hudT = now;
         toLatLon(camera.x, camera.z, ll);
         hudAlt.textContent = Math.round(camera.y);
@@ -660,6 +1008,7 @@ async function main() {
       hudAlt.textContent = Math.round(camera.y); hudAgl.textContent = Math.round(camera.agl);
       hudPos.textContent = `${ll[0].toFixed(5)}N ${ll[1].toFixed(5)}E`;
       updateFollowHud();
+      console.info(`hero tiles: ${renderer.heroStats.tiles}, vertices: ${renderer.heroStats.verts}; clipmap blocks: ${renderer.clipStats.blocks}/160`);
       window.__ready = true;
       return;
     }
@@ -667,7 +1016,7 @@ async function main() {
       updateLabels(renderer.viewProj, camera, canvas.clientWidth, canvas.clientHeight);
       updatePeakLabels(renderer.viewProj, camera, canvas.clientWidth, canvas.clientHeight);
     };
-    setInterval(lblTimer, 60);
+    setInterval(lblTimer, 100);
     requestAnimationFrame(tick);
   } catch (err) {
     console.error(err);

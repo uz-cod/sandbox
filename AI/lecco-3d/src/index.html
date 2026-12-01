@@ -11,24 +11,26 @@
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
   .panel { position: fixed; background: var(--bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 10px 12px; }
-  #ui { top: 16px; left: 16px; width: 320px; max-height: calc(100vh - 110px); overflow-y: auto; }
+  #ui { top: 16px; left: 16px; width: 320px; max-height: calc(100vh - 150px); overflow-y: auto; }
   #ui h1 { font-size: 14px; margin: 0 0 8px; font-weight: 600; letter-spacing: .02em; }
-  #peaks, #places { display: flex; flex-direction: column; gap: 2px; }
+  #peaks, #places, #views { display: flex; flex-direction: column; gap: 2px; }
   .sub { font-size: 11px; color: var(--dim); margin: 8px 0 2px 6px; text-transform: uppercase; letter-spacing: .06em; }
-  #peaks button, #places button { all: unset; cursor: pointer; display: grid; grid-template-columns: 20px 1fr auto; gap: 8px;
+  #views button, #peaks button, #places button { all: unset; cursor: pointer; display: grid; grid-template-columns: 20px 1fr auto; gap: 8px;
     align-items: center; padding: 5px 6px; border-radius: 6px; color: var(--fg); }
-  #peaks button:hover, #places button:hover { background: rgba(255,255,255,.08); }
-  #peaks button.active, #places button.active { background: rgba(255,210,122,.16); color: var(--acc); }
+  #views button:hover, #peaks button:hover, #places button:hover { background: rgba(255,255,255,.08); }
+  #views button.active, #peaks button.active, #places button.active { background: rgba(255,210,122,.16); color: var(--acc); }
+  #views kbd { font: 10px ui-monospace, monospace; color: var(--dim); border: 1px solid rgba(255,255,255,.18); border-radius: 4px; padding: 0 2px; }
+  #views .e { color: var(--dim); font-size: 11px; }
   #places kbd { color: #ff7319; border: none; }
   #peaks kbd, #places kbd { font: 11px ui-monospace, monospace; color: var(--dim); text-align: center;
     border: 1px solid rgba(255,255,255,.18); border-radius: 4px; padding: 0 3px; }
   #peaks .e, #trails .e { color: var(--dim); font-variant-numeric: tabular-nums; }
-  #trailsHead { margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.1); font-size: 12px; color: var(--dim); }
+  #trailsHead { font-size: 12px; color: var(--dim); }
   #trails { display: flex; flex-direction: column; gap: 1px; }
-  #trailsHead .dim { color: var(--dim); }
+  #trailsHead .dim, #profile .dim { color: var(--dim); font-weight: 400; }
   #trailsHead button, #trails .it button { all: unset; cursor: pointer; font-size: 11px; color: var(--acc);
     border: 1px solid rgba(255,210,122,.35); border-radius: 4px; padding: 0 5px; line-height: 16px; }
-  #trailsHead button { float: right; }
+  #trailsTools button { all: unset; cursor: pointer; font-size: 11px; color: var(--acc); border: 1px solid rgba(255,210,122,.35); border-radius: 4px; padding: 0 5px; line-height: 16px; }
   #trailsHead button:hover, #trails .it button:hover { background: rgba(255,210,122,.15); }
   #trails .th { padding: 3px 0 5px; border-bottom: 1px solid rgba(255,255,255,.06); }
   #trails .thName { all: unset; cursor: pointer; display: grid; grid-template-columns: 12px 1fr auto; gap: 7px; align-items: center;
@@ -47,6 +49,12 @@
     background: rgba(20,20,20,.62); padding: 1px 6px; border-radius: 4px; text-shadow: 0 1px 1px #000; }
   .lbl span { font-weight: 400; color: rgba(255,255,255,.75); }
   .lbl.dim { font-weight: 400; background: rgba(20,20,20,.45); }
+  .lbl.route { font-size: 12.5px; padding: 2px 8px; z-index: 2; }
+  .lbl.route.start { background: rgba(24,150,64,.95); box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0,0,0,.5); font-size: 13px; margin-top: -14px; }
+  .lbl.route.start::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 14px; background: #fff; transform: translateX(-1px); }
+  .lbl.route.end { background: rgba(205,32,28,.95); box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0,0,0,.5); font-size: 13px; margin-top: -14px; }
+  .lbl.route.end::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 14px; background: #fff; transform: translateX(-1px); }
+  .lbl.route span { color: rgba(255,255,255,.85); }
   #trails .it.hub { padding-left: 6px; align-items: start; }
   #trails .it.hub .n b { font-weight: 600; } #trails .it.hub .dim { color: var(--dim); }
   body.nohud #labels { display: none; }
@@ -101,6 +109,12 @@
   #tod { width: 100%; accent-color: #ffb24d; margin: 2px 0; }
   #light .tl { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--dim); }
   #light #todLabel { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .qrow { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin: 8px 0 3px; }
+  #quality { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+  #quality button, #namesBtn { all: unset; cursor: pointer; text-align: center; font-size: 11px; padding: 3px 0; border-radius: 5px;
+    color: var(--dim); border: 1px solid rgba(255,255,255,.14); }
+  #namesBtn { display: block; margin-top: 6px; width: 100%; box-sizing: border-box; }
+  #quality button.on, #namesBtn.on { background: var(--acc); color: #111; border-color: var(--acc); }
   @media (max-width: 640px) { #light { top: auto; bottom: 120px; } }
   #toast { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -8px); opacity: 0; transition: .25s;
     background: rgba(14,18,22,.8); padding: 6px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; }
@@ -120,6 +134,52 @@
   #help kbd { font: 11px ui-monospace, monospace; color: var(--fg); }
   #credits { position: fixed; right: 10px; bottom: 6px; max-width: 60vw; text-align: right;
     font-size: 10px; color: rgba(255,255,255,.55); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  #version { color: rgba(255,255,255,.75); margin-bottom: 2px; }
+  #pickChooser { margin: 0 0 8px; padding: 8px; border: 1px solid rgba(255,210,122,.4); border-radius: 8px; background: rgba(255,210,122,.08); }
+  #pickChooser[hidden] { display: none; }
+  #pickChooser .pcHead { font-size: 12px; color: var(--acc); margin-bottom: 4px; }
+  #pickChooser button { all: unset; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: calc(100% - 12px);
+    padding: 5px 6px; border-radius: 6px; font-size: 12.5px; }
+  #pickChooser button:hover { background: rgba(255,255,255,.08); }
+  #pickChooser .r { font: 600 10.5px ui-monospace, monospace; color: #1b1b1b; background: #f2f2f2; border-radius: 3px; padding: 0 4px;
+    box-shadow: inset 0 3px 0 #d9342b, inset 0 -3px 0 #d9342b; line-height: 17px; }
+  #pickChooser .e { grid-column: 1 / -1; color: var(--dim); font-size: 11px; }
+  #classics[hidden] { display: none; }
+  #classics .grp { font-size: 11px; color: var(--dim); margin: 8px 0 2px 6px; }
+  #classics .cl { cursor: pointer; border-radius: 6px; padding: 4px 6px; }
+  #classics .cl:hover { background: rgba(255,255,255,.07); }
+  #classics .cl.sel { background: rgba(255,255,255,.14); box-shadow: inset 2px 0 0 #fff; }
+  #classics .l1 { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  #classics .l1 .t { font-weight: 600; flex: 1; }
+  #classics .l2 { font-size: 11px; color: var(--dim); margin: 1px 0 0 2px; }
+  #classics .r { font: 600 10.5px ui-monospace, monospace; color: #1b1b1b; background: #f2f2f2; border-radius: 3px; padding: 0 4px;
+    box-shadow: inset 0 3px 0 #d9342b, inset 0 -3px 0 #d9342b; line-height: 17px; }
+  #classics .d { font: 600 10px ui-monospace, monospace; padding: 0 4px; border-radius: 3px; color: #111; line-height: 15px; }
+  #classics .dT { background: #4dcc66; } #classics .dE { background: #ffb826; } #classics .dEE { background: #f24533; color: #fff; }
+  #classics .dEEA { background: #b366ff; color: #fff; } #classics .dx { background: #bfbfbf; }
+  /* collapsible panels */
+  .chev { all: unset; cursor: pointer; width: 22px; height: 22px; flex: none; display: inline-grid; place-items: center; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,.16); color: var(--acc); font-size: 12px; line-height: 1; }
+  .chev:hover { background: rgba(255,210,122,.14); }
+  .uiHead, .lightHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .uiHead h1 { margin: 0 !important; }
+  .lightHead { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  #peakCompact { display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; }
+  #peakCompact[hidden], #views[hidden], #trailSec[hidden], #peakSec[hidden], #trailsBody[hidden], #peaks[hidden], .searchBox[hidden], .secHead[hidden] { display: none; }
+  #peakCompact .t { font-weight: 600; font-size: 13.5px; color: var(--acc); }
+  #peakCompact .t small { color: var(--dim); font-weight: 400; margin-left: 4px; }
+  .secHead { all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+    box-sizing: border-box; padding: 8px 2px 4px 6px; margin-top: 6px; border-top: 1px solid rgba(255,255,255,.1);
+    font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+  .secHead:hover { color: var(--fg); }
+  #trailSec .secHead { text-transform: none; letter-spacing: 0; font-size: 12px; }
+  #trailsTools { display: flex; justify-content: flex-end; margin: 2px 0 4px; }
+  .pill { all: unset; position: fixed; z-index: 3; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    border-radius: 999px; font-size: 12.5px; background: rgba(14,18,22,.72); border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(8px); color: var(--fg); }
+  .pill[hidden] { display: none; }
+  #uiPill { top: 16px; left: 16px; } #lightPill { top: 96px; right: 16px; }
+  body.nohud .pill { display: none; }
   #status { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; color: var(--dim); }
   #status.error { color: #ff9a8a; padding: 24px; text-align: center; }
   body.nohud .panel { display: none; }
@@ -134,27 +194,44 @@
 <div id="labels"></div>
 <div id="status">Caricamento…</div>
 <div id="ui" class="panel">
-  <h1>Montagne di Lecco</h1>
-  <div class="searchBox">
-    <input id="search" type="search" placeholder="Cerca rifugio o bivacco…  ( / )" autocomplete="off" spellcheck="false">
-    <div id="results" style="display:none"></div>
+  <div class="uiHead"><h1>Montagne di Lecco</h1><button class="chev" id="uiMin" title="Riduci il pannello">‹</button></div>
+  <div id="pickChooser" hidden></div>
+  <div id="peakCompact" hidden>
+    <button class="chev" id="peakExpand" title="Cambia vetta">▸</button>
+    <span class="t" id="peakCompactName"></span>
   </div>
-  <div id="peaks"></div>
-  <div class="sub">Località</div>
-  <div id="places"></div>
-  <div id="trailsHead"></div>
-  <div id="trails"></div>
+  <div id="peakSec">
+    <div class="searchBox">
+      <input id="search" type="search" placeholder="Cerca rifugio o bivacco…  ( / )" autocomplete="off" spellcheck="false">
+      <div id="results" style="display:none"></div>
+    </div>
+    <div id="peaks"></div>
+    <button class="secHead" id="viewsHead"><span>Punti di vista</span><span class="chev">▸</span></button>
+    <div id="views" hidden></div>
+    <button class="secHead" id="classicsHead"><span>Itinerari classici</span><span class="chev">▸</span></button>
+    <div id="classics" hidden></div>
+  </div>
+  <div id="trailSec" hidden>
+    <button class="secHead" id="trailsToggle"><span id="trailsHead"></span><span class="chev" id="trailsChev">▾</span></button>
+    <div id="trailsBody"><div id="trailsTools"></div><div id="trails"></div></div>
+  </div>
 </div>
+<button id="uiPill" class="panel pill" hidden><span class="chev">›</span><span id="uiPillText">Montagne di Lecco</span></button>
 <div id="follow" class="panel">
   <b id="fTitle"></b>
   <div class="p"><span id="fProg"></span> · <span id="fState"></span></div>
   <div class="spd">passo <span id="speed"></span> km/h</div>
   <div class="k"><kbd>Spazio</kbd> pausa · <kbd>W</kbd>/<kbd>S</kbd> avanti/indietro · <kbd>+</kbd>/<kbd>−</kbd> passo · <kbd>Shift</kbd> ×3 · mouse guarda · <kbd>F</kbd> esci</div>
 </div>
-<div id="light" class="panel">
+<button id="lightPill" class="panel pill"><span id="lightPillText">☀</span><span class="chev">▸</span></button>
+<div id="light" class="panel" hidden>
+  <div class="lightHead"><span>Luce e qualità</span><button class="chev" id="lightClose" title="Chiudi">▾</button></div>
   <div id="seasons"></div>
   <input id="tod" type="range" min="0" max="1000" step="1" aria-label="Ora del giorno">
   <div class="tl"><span>alba</span><span id="todLabel"></span><span>tramonto</span></div>
+  <div class="qrow"><span>Qualità</span><span id="resLabel"></span></div>
+  <div id="quality"></div>
+  <button id="namesBtn" class="toggle">Nomi delle vette</button>
 </div>
 <div id="hud" class="panel">
   quota <b id="alt">–</b> m · suolo +<b id="agl">–</b> m<br>
@@ -162,15 +239,15 @@
   velocità <b id="spd">–</b> · <b id="fps">–</b> fps
 </div>
 <div id="help" class="panel">
-  <kbd>Click</kbd> cattura mouse (<kbd>Esc</kbd> rilascia) · <kbd>W A S D</kbd> muovi · <kbd>E</kbd>/<kbd>Q</kbd> su/giù ·
-  <kbd>Shift</kbd> veloce · <kbd>Alt</kbd> lento · rotella: velocità · <kbd>1–9</kbd> vette · <kbd>V</kbd> vista d'insieme · <kbd>P</kbd> panorama · <kbd>B</kbd> boschi · <kbd>N</kbd> nuvole · <kbd>L</kbd> nomi cime · <kbd>H</kbd> nascondi interfaccia
+  <kbd>Trascina</kbd> gira attorno · <kbd>Tasto destro</kbd>/<kbd>Shift</kbd>+trascina sposta · rotella avvicina · doppio clic vola lì · clic su un sentiero lo seleziona ·
+  <kbd>W A S D</kbd> <kbd>E</kbd>/<kbd>Q</kbd> volo libero · <kbd>+</kbd>/<kbd>−</kbd> velocità · <kbd>Spazio</kbd> torna alla vetta · <kbd>1–9</kbd> vette · <kbd>⇧1–8</kbd> punti di vista · <kbd>V</kbd> vista d'insieme · <kbd>P</kbd> panorama · <kbd>B</kbd> boschi · <kbd>N</kbd> nuvole · <kbd>L</kbd> nomi cime · <kbd>O</kbd> qualità · <kbd>H</kbd> nascondi interfaccia
 </div>
 <div id="profile" class="panel" hidden>
   <div class="ph"><div id="profTitle"></div><button id="profClose" title="Chiudi (Esc)">×</button></div>
   <svg id="profSvg"></svg>
   <div id="profStats"></div>
 </div>
-<div id="credits"></div>
+<div id="credits"><div id="version"></div><div id="creditsText"></div></div>
 <div id="toast"></div>
 <!--APP-->
 </body>

@@ -12,21 +12,23 @@ import treesScatterWGSL from './shaders/trees-scatter.wgsl';
 import treesDrawWGSL from './shaders/trees-draw.wgsl';
 import { buildTreeMeshes } from './trees.js';
 import { meta } from './terrain-data.js';
+import { HERO_REGIONS } from './peaks.js';
+import { createHeroTiles, buildTileIndices } from './hero-tiles.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply, invert } from './math.js';
 
 const GRID = 128;                // cells per clipmap level side (must match terrain.wgsl)
 const LEVELS = 10;
 const BASE_SPACING = 2;          // metres, finest level
 const MARGIN = 6000;             // precomputed region extends this far beyond the crop
-const SAMPLES = 4;
+
 const FOV_Y = (60 * Math.PI) / 180;
 const NEAR = 0.5;
 const TREE_NEAR_MAX = 30000, TREE_FAR_MAX = 200000, HOUSE_MAX = 120000, TREE_STRIDE = 32;   // must match trees-scatter.wgsl
 
 // Frame uniform layout (floats), see struct Frame in common.wgsl
-const U_VIEWPROJ = 0, U_INVVP = 16, U_CAM = 32, U_SUN = 36, U_SUNCOL = 40, U_TERR = 44, U_EXT = 48, U_SCREEN = 52, U_FOG = 56, U_MISC = 60, U_GRID = 64, U_CLOUDS = 68, U_SEL = 72, U_SEASON = 76;
+const U_VIEWPROJ = 0, U_INVVP = 16, U_CAM = 32, U_SUN = 36, U_SUNCOL = 40, U_TERR = 44, U_EXT = 48, U_SCREEN = 52, U_FOG = 56, U_MISC = 60, U_GRID = 64, U_CLOUDS = 68, U_SEL = 72, U_SEASON = 76, U_QUAL = 80;
 
-export async function createRenderer(canvas, { heights, water, land }, osm, opts) {
+export async function createRenderer(canvas, { heights, water, land, crest }, osm, opts) {
   if (!navigator.gpu) throw new Error('WebGPU non disponibile in questo browser.');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('Nessun adattatore WebGPU disponibile.');
@@ -38,12 +40,30 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
   ctx?.configure({ device, format, alphaMode: 'opaque' });
 
   const N = meta.samples;
+  const SAMPLES = opts.msaa ?? 4;             // 1 or 4, fixed for the renderer's lifetime
   const EXT_SIZE = meta.extent + 2 * MARGIN;
   const extOrigin = [meta.origin[0] - MARGIN, meta.origin[1] - MARGIN];
 
   // ---------------------------------------------------------------- data textures
-  const heightTex = device.createTexture({ size: [N, N], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  // rows [0, N): base heights; then one block of rows per crest patch (columns [0, patch.w))
+  const patches = crest ? meta.crest.patches : [];
+  let rows = N;
+  const patchRow = patches.map((pt) => { const r = rows; rows += pt.h; return r; });
+  const heightTex = device.createTexture({ size: [N, rows], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   device.queue.writeTexture({ texture: heightTex }, heights, { bytesPerRow: N * 4 }, [N, N]);
+  patches.forEach((pt, k) => {
+    device.queue.writeTexture({ texture: heightTex, origin: [0, patchRow[k]] }, crest, { offset: pt.offset * 4, bytesPerRow: pt.w * 4 }, [pt.w, pt.h]);
+  });
+  const arr = (type, items) => `array<${type}, ${Math.max(1, items.length)}>(${items.length ? items.join(', ') : (type === 'vec4f' ? 'vec4f(0.0)' : type === 'u32' ? '0u' : '0')})`;
+  const f1 = (v) => v.toFixed(1);
+  const crestWGSL =
+    `const A2C: bool = ${SAMPLES > 1};\n` +
+    `const CREST_N: i32 = ${patches.length};\nconst CREST_SP: f32 = ${patches.length ? f1(patches[0].spacing) : '4.0'};\n` +
+    `var<private> CREST_RECT: ${'array<vec4f, ' + Math.max(1, patches.length) + '>'} = ${arr('vec4f', patches.map((pt) => `vec4f(${f1(pt.origin[0])}, ${f1(pt.origin[1])}, ${pt.w}.0, ${pt.h}.0)`))};\n` +
+    `var<private> CREST_ROW: array<i32, ${Math.max(1, patches.length)}> = ${arr('i32', patchRow.map(String))};\n` +
+    `const HERO_N: i32 = ${HERO_REGIONS.length};\n` +
+    `var<private> HERO_RECT: array<vec4f, ${HERO_REGIONS.length}> = ${arr('vec4f', HERO_REGIONS.map((r) => `vec4f(${f1(r.min[0])}, ${f1(r.min[1])}, ${f1(r.max[0])}, ${f1(r.max[1])})`))};\n` +
+    '';
   const waterTex = device.createTexture({ size: [N, N], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   device.queue.writeTexture({ texture: waterTex }, water, { bytesPerRow: N * 4 }, [N, N]);
   const landTex = device.createTexture({ size: [N, N], format: 'rg8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -54,7 +74,7 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
   const linSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 
   // ---------------------------------------------------------------- uniforms
-  const frame = new Float32Array(80);
+  const frame = new Float32Array(84);
   const frameBuf = device.createBuffer({ size: frame.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const levelData = new Float32Array(LEVELS * 8);
   const levelBuf = device.createBuffer({ size: levelData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -64,7 +84,7 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
   frame.set([1.0 * 3.3, 0.94 * 3.3, 0.84 * 3.3, 0], U_SUNCOL);
   frame.set([meta.origin[0], meta.origin[1], meta.spacing, N], U_TERR);
   frame.set([extOrigin[0], extOrigin[1], EXT_SIZE, 1 / EXT_SIZE], U_EXT);
-  frame.set([5.5e-5, 1 / 1700, opts.exposure, 1.0], U_FOG);
+  frame.set([5.5e-5, 1 / 1700, opts.exposure, 2 * Math.tan(FOV_Y / 2)], U_FOG);
   frame.set([opts.snowLine, opts.relief, opts.debug, 0], U_MISC);
   frame.set(osm.gridInfo, U_GRID);
   frame.set([opts.cloudSeed[0], opts.cloudSeed[1], opts.clouds, 0], U_CLOUDS);
@@ -122,7 +142,7 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
   const shadeLayout = storageLayout('rgba8unorm');
 
   const module = async (label, code) => {
-    const m = device.createShaderModule({ label, code: commonWGSL + '\n' + code });
+    const m = device.createShaderModule({ label, code: crestWGSL + commonWGSL + '\n' + code });
     const info = await m.getCompilationInfo();
     const errs = info.messages.filter((x) => x.type === 'error');
     if (errs.length) throw new Error(`${label}: ${errs.map((e) => `line ${e.lineNum}: ${e.message}`).join('\n')}`);
@@ -193,7 +213,7 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
   const [csNear, csFar, csHouses, csClamp] = await Promise.all(['csNear', 'csFar', 'csHouses', 'csClamp'].map((entryPoint) =>
     device.createComputePipelineAsync({ layout: scatterPL, compute: { module: scatterMod, entryPoint } })));
   const instAttrs = [{ shaderLocation: 3, offset: 0, format: 'float32x4' }, { shaderLocation: 4, offset: 16, format: 'float32x4' }];
-  const a2c = { count: SAMPLES, alphaToCoverageEnabled: true };
+  const a2c = { count: SAMPLES, alphaToCoverageEnabled: SAMPLES > 1 };
   const meshVB = [
     { arrayStride: 28, attributes: [
       { shaderLocation: 0, offset: 0, format: 'float32x3' },
@@ -202,7 +222,7 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
     ] },
     { arrayStride: TREE_STRIDE, stepMode: 'instance', attributes: instAttrs },
   ];
-  const [terrainPipe, skyPipe, buildPipe, pinPipe, treeMeshPipe, treeBBPipe, housePipe, linePipe] = await Promise.all([
+  const [terrainPipe, skyPipe, buildPipe, pinPipe, treeMeshPipe, treeBBPipe, housePipe, linePipe, heroPipe] = await Promise.all([
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [terrainLayout] }),
       vertex: { module: terrainMod, entryPoint: 'vsTerrain' },
@@ -276,6 +296,16 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil, multisample,
     }),
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [terrainLayout] }),
+      vertex: { module: terrainMod, entryPoint: 'vsHero', buffers: [{ arrayStride: 32, stepMode: 'instance', attributes: [
+        { shaderLocation: 0, offset: 0, format: 'float32x4' },    // tile origin x, z, vertex step (cells), neighbour steps
+        { shaderLocation: 1, offset: 16, format: 'float32x4' },   // region max x, z
+      ] }] },
+      fragment: { module: terrainMod, entryPoint: 'fsTerrain', targets: [{ format }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil, multisample,
+    }),
   ]);
   const terrainBG = device.createBindGroup({ layout: terrainLayout, entries: [
     { binding: 0, resource: { buffer: frameBuf } },
@@ -319,18 +349,37 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
   const fullCount = GRID * GRID * 6, ringCount = (GRID * GRID - HOLE * HOLE) * 6;
   const idx = new Uint16Array(fullCount + 4 * ringCount);
   let o = 0;
-  const emit = (hx, hz) => {
-    for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
-      if (hx >= 0 && i >= hx && i < hx + HOLE && j >= hz && j < hz + HOLE) continue;
-      const v = j * W + i;
-      idx[o++] = v; idx[o++] = v + W; idx[o++] = v + W + 1;
-      idx[o++] = v; idx[o++] = v + W + 1; idx[o++] = v + 1;
+  // index ranges per (hole variant, block): 5 variants (full, 4 hole positions) x 4 x 4 blocks of
+  // 32 x 32 cells, so blocks outside the view frustum can be skipped
+  const BLK = 32, NB = GRID / BLK;
+  const blockFirst = new Uint32Array(5 * NB * NB), blockCount = new Uint32Array(5 * NB * NB);
+  const emit = (variant, hx, hz) => {
+    for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
+      const k = variant * NB * NB + by * NB + bx;
+      blockFirst[k] = o;
+      for (let j = by * BLK; j < (by + 1) * BLK; j++) for (let i = bx * BLK; i < (bx + 1) * BLK; i++) {
+        if (hx >= 0 && i >= hx && i < hx + HOLE && j >= hz && j < hz + HOLE) continue;
+        const v = j * W + i;
+        idx[o++] = v; idx[o++] = v + W; idx[o++] = v + W + 1;
+        idx[o++] = v; idx[o++] = v + W + 1; idx[o++] = v + 1;
+      }
+      blockCount[k] = o - blockFirst[k];
     }
   };
-  emit(-1, -1);
-  for (let v = 0; v < 4; v++) emit(32 + (v & 1), 32 + (v >> 1));
+  emit(0, -1, -1);
+  for (let v = 0; v < 4; v++) emit(1 + v, 32 + (v & 1), 32 + (v >> 1));
+  const levelVariant = new Uint8Array(LEVELS);
+  const clipPlanes = new Float32Array(16);
+  const clipStats = { blocks: 0, verts: 0 };
   const indexBuf = device.createBuffer({ size: idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(indexBuf, 0, idx);
+  // hero regions: 256 m tiles with per-tile LOD and frustum culling (src/hero-tiles.js)
+  const heroTiles = createHeroTiles();
+  const tileIdx = buildTileIndices();
+  const heroIndexBuf = device.createBuffer({ size: tileIdx.idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(heroIndexBuf, 0, tileIdx.idx);
+  let heroInstBuf = null;
+  const vertsPerLod = new Uint32Array(tileIdx.verts);
   const levelFirst = new Uint32Array(LEVELS);
   const levelCount = new Uint32Array(LEVELS);
 
@@ -343,10 +392,10 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
   function resize(w, h) {
     canvas.width = w; canvas.height = h;
     msaaTex?.destroy(); depthTex?.destroy();
-    msaaTex = device.createTexture({ size: [w, h], format, sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    msaaTex = SAMPLES > 1 ? device.createTexture({ size: [w, h], format, sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
     depthTex = device.createTexture({ size: [w, h], format: 'depth32float', sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
-    msaaView = msaaTex.createView(); depthView = depthTex.createView();
-    colorAttachment.view = msaaView;
+    msaaView = msaaTex?.createView() ?? null; depthView = depthTex.createView();
+    colorAttachment.view = SAMPLES > 1 ? msaaView : null;
     depthAttachment.view = depthView;
     frame[U_SCREEN] = w; frame[U_SCREEN + 1] = h; frame[U_SCREEN + 2] = 1 / w; frame[U_SCREEN + 3] = 1 / h;
   }
@@ -367,11 +416,12 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
       const last = l === LEVELS - 1;
       levelData[b + 3] = last ? 1e9 : 45 * s;
       levelData[b + 4] = last ? 1e9 + 1 : 61.5 * s;
-      if (l === 0) { levelFirst[l] = 0; levelCount[l] = fullCount; }
+      if (l === 0) { levelFirst[l] = 0; levelCount[l] = fullCount; levelVariant[l] = 0; }
       else {
         const hx = Math.round((prevCx - ccx) / s), hz = Math.round((prevCz - ccz) / s);
         levelFirst[l] = fullCount + (hx + 2 * hz) * ringCount;
         levelCount[l] = ringCount;
+        levelVariant[l] = 1 + hx + 2 * hz;
       }
       prevCx = ccx; prevCz = ccz;
     }
@@ -379,7 +429,9 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
 
   function render(cam, time, target = null) {
     const w = canvas.width, h = canvas.height;
-    perspectiveReverseZ(proj, FOV_Y, w / h, NEAR);
+    const fov = cam.fov || FOV_Y;
+    perspectiveReverseZ(proj, fov, w / h, NEAR);
+    frame[U_FOG + 3] = 2 * Math.tan(fov / 2);
     viewFromYawPitch(view, cam.yaw, cam.pitch);
     multiply(vp, proj, view);
     invert(ivp, vp);
@@ -390,7 +442,9 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
     updateLevels(cam.x, cam.z);
     device.queue.writeBuffer(levelBuf, 0, levelData);
 
-    colorAttachment.resolveTarget = target ?? ctx.getCurrentTexture().createView();
+    const outView = target ?? ctx.getCurrentTexture().createView();
+    if (SAMPLES > 1) colorAttachment.resolveTarget = outView;
+    else { colorAttachment.view = outView; colorAttachment.resolveTarget = undefined; colorAttachment.storeOp = 'store'; }
     const enc = device.createCommandEncoder();
     if (treesOn) {
       device.queue.writeBuffer(argsBuf, 0, argsInit);
@@ -407,7 +461,45 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
     pass.setBindGroup(0, terrainBG);
     pass.setIndexBuffer(indexBuf, 'uint16');
     const nl = opts.debugLevels ?? LEVELS;
-    for (let l = 0; l < nl; l++) pass.drawIndexed(levelCount[l], 1, levelFirst[l], 0, l);
+    // frustum side planes (camera-relative): row3 +/- row0, row3 +/- row1
+    for (let p = 0; p < 4; p++) {
+      const r = p < 2 ? 0 : 1, sg = p % 2 === 0 ? 1 : -1;
+      for (let c = 0; c < 4; c++) clipPlanes[p * 4 + c] = vp[c * 4 + 3] + sg * vp[c * 4 + r];
+    }
+    clipStats.blocks = 0; clipStats.verts = 0;
+    const yLo = 150 - cam.y, yHi = 2700 - cam.y;          // terrain height range (conservative)
+    for (let l = 0; l < nl; l++) {
+      const s = levelData[l * 8 + 2], ox = levelData[l * 8] - cam.x, oz = levelData[l * 8 + 1] - cam.z;
+      const vb = levelVariant[l] * NB * NB;
+      for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
+        const k = vb + by * NB + bx;
+        if (blockCount[k] === 0) continue;
+        // block AABB, one cell of margin for the CDLOD morph
+        const x0 = ox + (bx * BLK - 1) * s, x1 = ox + ((bx + 1) * BLK + 1) * s;
+        const z0 = oz + (by * BLK - 1) * s, z1 = oz + ((by + 1) * BLK + 1) * s;
+        let inside = true;
+        for (let p = 0; p < 4 && inside; p++) {
+          const a = clipPlanes[p * 4], b = clipPlanes[p * 4 + 1], c = clipPlanes[p * 4 + 2], d = clipPlanes[p * 4 + 3];
+          if (a * (a >= 0 ? x1 : x0) + b * (b >= 0 ? yHi : yLo) + c * (c >= 0 ? z1 : z0) + d < 0) inside = false;
+        }
+        if (!inside) continue;
+        pass.drawIndexed(blockCount[k], 1, blockFirst[k], 0, l);
+        clipStats.blocks++; clipStats.verts += blockCount[k] / 6 * 4;
+      }
+    }
+    const nTiles = heroTiles.update(vp, cam, h, Math.tan(fov / 2), frame[U_QUAL], heroTau, vertsPerLod);
+    if (nTiles > 0) {
+      const inst = heroTiles.inst;
+      if (!heroInstBuf) heroInstBuf = device.createBuffer({ size: inst.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(heroInstBuf, 0, inst, 0, nTiles * 8);
+      pass.setPipeline(heroPipe);
+      pass.setIndexBuffer(heroIndexBuf, 'uint32');
+      pass.setVertexBuffer(0, heroInstBuf);
+      for (let k = 0; k < 4; k++) {
+        const c = heroTiles.counts[k];
+        if (c > 0) pass.drawIndexed(tileIdx.ranges[k].count, c, tileIdx.ranges[k].first, 0, heroTiles.offsets[k]);
+      }
+    }
     if (meshVerts > 0) {
       pass.setPipeline(buildPipe);
       pass.setBindGroup(0, buildBG);
@@ -476,15 +568,29 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
 
   // selected summit bit mask: highlights its itineraries and shows its trailhead pins
   function setSelection(mask) { frame[U_MISC + 3] = mask; }
+  // start / end markers of the selected itinerary (the last two pin slots); null hides them
+  const routePin = new Float32Array(16);
+  function setRoutePins(a, b) {
+    const own = (v) => (v ? frame[U_MISC + 3] : 0);
+    routePin.set([a ? a.x : 0, a ? a.y : 0, a ? a.z : 0, own(a), 0.15, 0.85, 0.35, 2,
+      b ? b.x : 0, b ? b.y : 0, b ? b.z : 0, own(b), 0.9, 0.15, 0.12, 3]);
+    device.queue.writeBuffer(pinBuf, (pinCount - 2) * 32, routePin);
+  }
   // Sun from azimuth (deg, clockwise from north) / elevation (deg): colour and exposure follow the
   // elevation, and the terrain shadow / AO pass is re-run (a few ms on a real GPU).
   function setSun(azDeg, elDeg) {
     const az = (azDeg * Math.PI) / 180, el = (Math.max(1.0, elDeg) * Math.PI) / 180;
     frame[U_SUN] = Math.sin(az) * Math.cos(el); frame[U_SUN + 1] = Math.sin(el); frame[U_SUN + 2] = -Math.cos(az) * Math.cos(el);
     const s = Math.sin(el), warm = 1 - Math.min(1, s / 0.45);          // 0 high sun .. 1 on the horizon
-    const I = 3.3 * Math.min(1, 0.35 + s * 1.6);
-    frame[U_SUNCOL] = I * 1.0; frame[U_SUNCOL + 1] = I * (0.94 - 0.30 * warm); frame[U_SUNCOL + 2] = I * (0.84 - 0.50 * warm);
-    frame[U_FOG + 2] = opts.exposure * (1 + 0.3 * warm);
+    // direct sun through the atmosphere: Kasten-Young air mass, per-channel optical depth
+    // (Rayleigh + aerosol), relative to the zenith -> white-ish by day, orange-red near sunset
+    const eld = Math.max(1.0, elDeg);
+    const am = 1 / (s + 0.50572 * Math.pow(eld + 6.07995, -1.6364)) - 1;
+    const I = 3.3 * Math.min(1, 0.55 + s * 1.2);
+    frame[U_SUNCOL] = I * 1.0 * Math.exp(-0.045 * am);
+    frame[U_SUNCOL + 1] = I * 0.97 * Math.exp(-0.10 * am);
+    frame[U_SUNCOL + 2] = I * 0.92 * Math.exp(-0.22 * am);
+    frame[U_FOG + 2] = opts.exposure * (1 + 0.15 * warm);
     device.queue.writeBuffer(frameBuf, 0, frame);
     const enc = device.createCommandEncoder();
     const cp = enc.beginComputePass();
@@ -497,8 +603,12 @@ export async function createRenderer(canvas, { heights, water, land }, osm, opts
   function setSeason(s) { frame.set([s.autumn, s.winter, s.dry, s.treeSnow], U_SEASON); frame[U_MISC] = s.snow; }
   function setTrees(on) { treesOn = on; }
   function setClouds(cov) { frame[U_CLOUDS + 2] = cov; }
-  function setItinerary(a, b) { frame[U_SEL] = a; frame[U_SEL + 1] = b; }
+  // quality: hero mesh range (m, 0 = off), relief octaves, per-pixel crest shadows, vertex feature range
+  let heroTau = 1;
+  function setQuality(q) { frame.set([q.heroRange, q.relief, q.fineShadows ? 1 : 0, q.vertexFeatures], U_QUAL); heroTau = q.heroTau ?? 1; }
+  setQuality(opts.quality);
+  function setItinerary(a, b, dir = 1) { frame[U_SEL] = a; frame[U_SEL + 1] = b; frame[U_CLOUDS + 3] = dir; }
   function setCursor(x, z) { frame[U_SEL + 2] = x; frame[U_SEL + 3] = z; }
 
-  return { device, resize, render, capture, setSelection, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
+  return { device, resize, render, capture, invViewProj: ivp, heroStats: heroTiles.stats, clipStats, setQuality, setSelection, setRoutePins, setSun, setSeason, setTrees, setClouds, setItinerary, setCursor, viewProj: vp, precomputeMs, adapterInfo: adapter.info };
 }

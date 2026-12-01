@@ -1,0 +1,41 @@
+{
+ "source": "Regione Lombardia, DTM 5x5 (ed. 2015), ImageServer BaseMap/DTM5_RL_img, Geoportale della Lombardia",
+ "license": "IODL 2.0 (Regione Lombardia open data)",
+ "crs": "EPSG:32632",
+ "ulx": 515001.8694,
+ "uly": 5098001.2481,
+ "spacing": 5.0,
+ "width": 6599,
+ "height": 6400,
+ "encoding": "int16 little-endian decimetres, -32768 = nodata, row-major from the NW corner, deflate-raw; cell centre = ulx + (i + 0.5) * spacing",
+ "quadrants": [
+  {
+   "file": "lecco_5m_00.i16.deflate",
+   "col": 0,
+   "row": 0,
+   "width": 3299,
+   "height": 3200
+  },
+  {
+   "file": "lecco_5m_01.i16.deflate",
+   "col": 3299,
+   "row": 0,
+   "width": 3300,
+   "height": 3200
+  },
+  {
+   "file": "lecco_5m_10.i16.deflate",
+   "col": 0,
+   "row": 3200,
+   "width": 3299,
+   "height": 3200
+  },
+  {
+   "file": "lecco_5m_11.i16.deflate",
+   "col": 3299,
+   "row": 3200,
+   "width": 3300,
+   "height": 3200
+  }
+ ]
+}
