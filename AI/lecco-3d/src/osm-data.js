@@ -51,7 +51,17 @@ export async function loadOsm() {
   // de-duplicate hub itineraries (same route ref and destination)
   for (let i = pits.length - 1; i > 0; i--) if (pits.slice(0, i).some((q) => q.place === pits[i].place && q.ref === pits[i].ref && q.dest === pits[i].dest)) pits.splice(i, 1);
   const nTrailSeg = nSeg;
-  for (const it of [...its, ...pits]) nSeg += Math.abs(it.end - it.start);
+  // classic itineraries (src/peaks.js CLASSICS): owner ids 160 + k
+  const cits = osmMeta.classics || [];
+  cits.forEach((c, k) => {
+    c.owner = 160 + k;
+    // huts along the way: index -> distance from the start (profile)
+    let cum = 0;
+    const along = new Float32Array(c.end - c.start + 1);
+    for (let i = c.start + 1; i <= c.end; i++) { cum += Math.hypot(routePts[2 * i] - routePts[2 * i - 2], routePts[2 * i + 1] - routePts[2 * i - 1]); along[i - c.start] = cum; }
+    c.stops = (c.stops || []).map((st) => ({ name: st.name, along: along[st.index - c.start] || 0 }));
+  });
+  for (const it of [...its, ...pits, ...cits]) nSeg += Math.abs(it.end - it.start);
   const nPads = huts.length + crosses.length;
   const segs = new Float32Array((nSeg + 2 * nPads) * 4);
   const attr = new Uint32Array(Math.max(1, nSeg));
@@ -82,7 +92,7 @@ export async function loadOsm() {
   // selection owner id (attr bits 16..23): summits 1..127, trail hubs 128..255; 0 = nothing selected.
   // Itinerary segments are duplicated per owner, so an id (not a bit mask) is enough.
   const peakBit = (id) => { const k = PEAKS.findIndex((pk) => pk.id === id); return k >= 0 ? 1 + k : 128 + PLACES.findIndex((pl) => pl.id === id); };
-  for (const it of [...its, ...pits]) {
+  for (const it of [...its, ...pits, ...cits]) {
     const dir = it.end > it.start ? 1 : -1;
     const d = Math.max(0, DIFFS.indexOf(it.diff));
     it.segA = s;                                   // contiguous segment range: lets the shader emphasise one itinerary
@@ -92,7 +102,7 @@ export async function loadOsm() {
       segs.set([routePts[2 * a], routePts[2 * a + 1], routePts[2 * b], routePts[2 * b + 1]], s * 4);
       // cumulative distance mod 1024 m in 1/4 m (12 bits: attr bits 12..15 low, 24..31 high)
       const q = Math.round((cum % 1024) * 4) & 4095;
-      attr[s] = HL_FLAG | (d << 9) | (peakBit(it.peak ?? it.place) << 16) | ((q & 15) << 12) | ((q >> 4) << 24);
+      attr[s] = HL_FLAG | (d << 9) | ((it.owner ?? peakBit(it.peak ?? it.place)) << 16) | ((q & 15) << 12) | ((q >> 4) << 24);
       cum += Math.hypot(routePts[2 * b] - routePts[2 * a], routePts[2 * b + 1] - routePts[2 * a + 1]);
       half[s] = HL_MARGIN - BORDER - 0.5;
       s++;
@@ -197,7 +207,7 @@ export async function loadOsm() {
 
   return {
     segs, attr, grid, gridInfo: [gx0, gz0, GRID_CELL, dim], nSeg, nTrailSeg, nPads, maxPerCell,
-    mesh, lineData, routePts, trailheads: ths, byPeak, pins, peakBit, huts, places,
+    mesh, lineData, routePts, trailheads: ths, byPeak, pins, peakBit, huts, places, classics: cits,
   };
 }
 

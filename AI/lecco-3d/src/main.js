@@ -62,7 +62,7 @@ if (params.get('hud') === '0') document.body.classList.add('nohud');
 const peaks = meta.peaks.filter((p) => p.found);
 let osm = null;
 let renderer = null;
-let activePeak = -1;
+let activePeak = -1, activeClassic = null;
 
 function fmtKm(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`; }
 
@@ -171,6 +171,7 @@ function sampleItinerary(it) {
   return out;
 }
 function clearItinerary() {
+  if (profile?.it.owner >= 160) { renderer?.setSelection(0); activeClassic = null; }   // a classic itinerary: nothing stays highlighted
   selRow?.classList.remove('sel'); selRow = null; profile = null;
   renderer?.setItinerary(0, 0); renderer?.setCursor(1e9, 1e9); renderer?.setRoutePins(null, null); setRouteLabels(null, null);
   $('profile').hidden = true;
@@ -183,8 +184,9 @@ function selectItinerary(it, row, fromName, toName) {
   // dashes run uphill: towards the higher end of the itinerary
   renderer.setItinerary(it.segA, it.segB, pts[pts.length - 1].h >= pts[0].h ? 1 : -1);
   const p0 = pts[0], p1 = pts[pts.length - 1];
-  renderer.setRoutePins({ x: p0.x, y: p0.h, z: p0.z }, null);   // arrival: a red label instead of a marker
-  setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza · ${fromName}`, h: p0.h }, { x: p1.x, y: p1.h, z: p1.z, text: `Arrivo · ${toName}`, h: p1.h });
+  renderer.setRoutePins(null, null);   // start / arrival: coloured labels instead of markers
+  if (it.loop) setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza e arrivo · ${fromName}`, h: p0.h }, null);
+  else setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza · ${fromName}`, h: p0.h }, { x: p1.x, y: p1.h, z: p1.z, text: `Arrivo · ${toName}`, h: p1.h });
   renderer.setCursor(1e9, 1e9);
   drawProfile();
   frameItinerary(pts);
@@ -208,7 +210,7 @@ function frameItinerary(pts) {
   const ui = $('ui').getBoundingClientRect(), pr = $('profile').getBoundingClientRect();
   // generous margins: start / end markers stand ~80 px above their point with a label on top, and
   // their labels are centred on them (half a label width beside the panel and the screen edge)
-  const LBL = 120, PIN_TOP = 135;
+  const LBL = 120, PIN_TOP = 70;
   const uiRight = $('ui').hidden ? 0 : ui.right;
   // right: keep clear of the HUD / light pill column in the top-right corner
   const hud = $('hud').getBoundingClientRect();
@@ -271,7 +273,8 @@ function drawProfile() {
     + `<g id="profCur" style="display:none"><line y1="${mt}" y2="${H - mb}" class="cur"/><circle r="4" class="curp"/><text class="curt" y="${mt + 9}"></text></g>`;
   let up = 0, dn = 0;
   for (let k = 1; k < pts.length; k++) { const d = pts[k].h - pts[k - 1].h; if (d > 0) up += d; else dn -= d; }
-  $('profTitle').innerHTML = `<span class="r">${esc(it.ref || '–')}</span><span class="d d${esc(it.diff || 'x')}">${esc(it.diff || '?')}</span> ${esc(fromName)} → ${esc(toName)}`;
+  const route = it.title ? `${esc(it.title)} <span class="dim">· ${it.loop ? `anello da ${esc(fromName)}` : `${esc(fromName)} → ${esc(toName)}`}</span>` : `${esc(fromName)} → ${esc(toName)}`;
+  $('profTitle').innerHTML = `<span class="r">${esc(it.ref || '–')}</span><span class="d d${esc(it.diff || 'x')}">${esc(it.diff || '?')}</span> ${route}`;
   $('profStats').textContent = `${fmtKm(L)} · +${Math.round(up)} m −${Math.round(dn)} m · ${Math.round(pts[0].h)} → ${Math.round(pts[pts.length - 1].h)} m · max ${Math.round(hMax)} m · ${fmtTime(it.minutes)}${it.timeSrc === 'osm' ? '' : ' (stima)'}`;
   svg.onmousemove = (e) => {
     const r = svg.getBoundingClientRect();
@@ -464,11 +467,12 @@ function setRouteLabels(a, b) {
   routeLbls.length = 0;
   if (!a) return;
   [[a, 'start'], [b, 'end']].forEach(([t, cls]) => {
+    if (!t) return;
     const el = document.createElement('div');
     el.className = `lbl route ${cls}`;
     el.innerHTML = `${esc(t.text)} <span>${Math.round(t.h)} m</span>`;
     $('labels').appendChild(el);
-    routeLbls.push({ t: { x: t.x, y: t.y, z: t.z, k: cls === 'start' ? 1.75 : 0.02 }, el });
+    routeLbls.push({ t: { x: t.x, y: t.y, z: t.z, k: 0.02 }, el });
   });
 }
 function updateLabels(vp, cam, w, h) {
@@ -606,6 +610,7 @@ function gotoPeak(i) {
 // Selects a summit in the panel (trails, pins, ceiling) without moving the camera.
 function selectPeakPanel(i) {
   const p = peaks[i];
+  activeClassic = null;
   document.querySelectorAll('#peaks button').forEach((b, k) => b.classList.toggle('active', k === i));
   document.querySelectorAll('#places button').forEach((b) => b.classList.remove('active'));
   activePeak = i; activePlace = -1;
@@ -699,26 +704,37 @@ function sceneDblClick(cx, cy) {
 // Left panel: summit list (compacted to one row once a summit is chosen) + its trails; can be
 // reduced to a pill. Right panel (light / quality): closed by default, a pill shows time and quality.
 const UKEY = 'lecco3d.ui';
-const ui = Object.assign({ min: false, light: false, views: false, peaksOpen: true, trailsOpen: true }, (() => { try { return JSON.parse(store.get(UKEY) || '{}'); } catch { return {}; } })());
+const ui = Object.assign({ min: false, light: false, views: false, classics: true, peaksOpen: true, trailsOpen: true }, (() => { try { return JSON.parse(store.get(UKEY) || '{}'); } catch { return {}; } })());
 ui.peaksOpen = true;                                  // every visit starts from the summit list
 const panelState = { trailCount: 0 };
-function saveUi() { store.set(UKEY, JSON.stringify({ min: ui.min, light: ui.light, views: ui.views })); }
+function saveUi() { store.set(UKEY, JSON.stringify({ min: ui.min, light: ui.light, views: ui.views, classics: ui.classics })); }
 function layoutPanels() {
   const hasPeak = activePeak >= 0;
   $('ui').hidden = ui.min;
   $('uiPill').hidden = !ui.min;
+  const compact = (hasPeak || activeClassic) && !ui.peaksOpen;
   $('peakSec').hidden = hasPeak && !ui.peaksOpen;
-  $('peakCompact').hidden = !hasPeak || ui.peaksOpen;
+  // with a classic itinerary selected the summit list folds away, the classics stay
+  document.querySelector('#peakSec .searchBox').hidden = !!activeClassic && !ui.peaksOpen;
+  $('peaks').hidden = !!activeClassic && !ui.peaksOpen;
+  $('viewsHead').hidden = !!activeClassic && !ui.peaksOpen;
+  $('peakCompact').hidden = !compact;
   $('trailSec').hidden = !hasPeak && activePlace < 0;
   $('trailsBody').hidden = !ui.trailsOpen;
   $('trailsChev').textContent = ui.trailsOpen ? '▾' : '▸';
   $('views').hidden = !ui.views;
+  $('classics').hidden = !ui.classics;
+  $('classicsHead').querySelector('.chev').textContent = ui.classics ? '▾' : '▸';
   $('viewsHead').querySelector('.chev').textContent = ui.views ? '▾' : '▸';
-  if (hasPeak) {
+  if (activeClassic && !hasPeak) {
+    $('peakCompactName').innerHTML = `Vette <small>${peaks.length}</small>`;
+    $('uiPillText').textContent = activeClassic.title;
+  } else if (hasPeak) {
     const p = peaks[activePeak];
     $('peakCompactName').innerHTML = `${esc(p.name)}<small>${p.elev != null ? p.elev : Math.round(p.h)} m</small>`;
     $('uiPillText').textContent = `${p.name} · ${panelState.trailCount} sentieri`;
   } else $('uiPillText').textContent = 'Montagne di Lecco';
+  if (activeClassic) $('views').hidden = $('views').hidden || !ui.peaksOpen;
   $('light').hidden = !ui.light;
   $('lightPill').hidden = ui.light;
 }
@@ -733,11 +749,43 @@ function buildPanels() {
   on('peakExpand', () => { ui.peaksOpen = true; ui.trailsOpen = false; });
   on('trailsToggle', () => { ui.trailsOpen = !ui.trailsOpen; if (ui.trailsOpen && activePeak >= 0) ui.peaksOpen = false; });
   on('viewsHead', () => { ui.views = !ui.views; });
+  on('classicsHead', () => { ui.classics = !ui.classics; });
   on('lightClose', () => { ui.light = false; });
   on('lightPill', () => { ui.light = true; });
   layoutPanels();
   updateLightPill();
   setInterval(updateLightPill, 1000);
+}
+
+// ------------------------------------------------------------------ classic itineraries
+function buildClassics() {
+  const box = $('classics');
+  let group = '';
+  for (const c of osm.classics) {
+    if (c.group !== group) { group = c.group; const g = document.createElement('div'); g.className = 'grp'; g.textContent = group; box.appendChild(g); }
+    const r = document.createElement('div');
+    r.className = 'cl';
+    r.title = [c.osmName, c.note, `${c.loop ? 'anello da' : 'da'} ${c.fromName}${c.loop ? '' : ` a ${c.toName}`}`, DIFF_LABEL[c.diff] ? `difficoltà ${c.diff}: ${DIFF_LABEL[c.diff]}` : '',
+      c.timeSrc === 'osm' ? 'tempo da OSM' : 'tempo stimato (4 km/h, 400 m/h)', ...c.stops.map((st) => `${st.name} a ${fmtKm(st.along)}`)].filter(Boolean).join('\n');
+    r.innerHTML = `<div class="l1">${c.ref ? `<span class="r">${esc(c.ref)}</span>` : ''}<span class="t">${esc(c.title)}</span><span class="d d${esc(c.diff || 'x')}">${esc(c.diff || '?')}</span></div>`
+      + `<div class="l2">${c.loop ? '◯ anello · ' : ''}${fmtKm(c.length)} · +${c.dplus} m · ${fmtTime(c.minutes)}${c.timeSrc === 'osm' ? '' : '*'}${c.note ? ` · ${esc(c.note)}` : ''}</div>`;
+    r.addEventListener('click', (e) => { e.stopPropagation(); selectClassic(c, r); });
+    c._row = r;
+    box.appendChild(r);
+  }
+}
+function selectClassic(c, row) {
+  endFollow(); stopAuto(); hidePickChooser();
+  document.querySelectorAll('#peaks button').forEach((b) => b.classList.remove('active'));
+  activePeak = -1; activePlace = -1;
+  clearItinerary();
+  activeClassic = c; ui.peaksOpen = false; ui.classics = true; ui.min = false;
+  renderer.setSelection(c.owner);
+  setCeiling(Math.max(1500, c.hMax + 400));
+  buildLabels([]);
+  layoutPanels();
+  selectItinerary(c, row, c.fromName, c.toName);
+  row.scrollIntoView?.({ block: 'center' });
 }
 
 function buildUI() {
@@ -876,6 +924,7 @@ async function main() {
     buildUI();
     buildLight();
     buildQualityUI();
+    buildClassics();
     buildPanels();
     attachInput(canvas, { onClick: sceneClick, onDblClick: sceneDblClick });
     nav.ivp = renderer.invViewProj;
@@ -902,6 +951,7 @@ async function main() {
         if (all[k]) setTimeout(() => {}, 0), selectItinerary(all[k][0], document.querySelectorAll('#trails .it')[k] || document.body, all[k][1], peaks[idx].name);
       }
       if (params.has('place')) selectPlace(Number(params.get('place')) || 0);
+      if (params.has('classic')) { const c = osm.classics[Number(params.get('classic'))]; if (c) { ui.classics = true; layoutPanels(); selectClassic(c, c._row); } }
       if (params.has('vp')) { viewpointKeepsLight = params.has('season') || params.has('tod'); gotoViewpoint(Number(params.get('vp')) - 1); }
     }
     status.remove();
