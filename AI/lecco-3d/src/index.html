@@ -11,7 +11,7 @@
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
   .panel { position: fixed; background: var(--bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 10px 12px; }
-  #ui { top: 16px; left: 16px; width: 320px; max-height: calc(100vh - 150px); overflow-y: auto; }
+
   #ui h1 { font-size: 14px; margin: 0 0 8px; font-weight: 600; letter-spacing: .02em; }
   #peaks, #places, #views { display: flex; flex-direction: column; gap: 2px; }
   .sub { font-size: 11px; color: var(--dim); margin: 8px 0 2px 6px; text-transform: uppercase; letter-spacing: .06em; }
@@ -101,7 +101,7 @@
   .pk b { font-weight: 600; color: #fff; }
   .pk::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 1px; height: 12px; background: rgba(255,255,255,.75); }
   body.nohud #peakNames { display: none; }
-  #light { top: 96px; right: 16px; width: 250px; padding: 8px 10px; }
+
   #seasons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-bottom: 6px; }
   #seasons button { all: unset; cursor: pointer; text-align: center; font-size: 11px; padding: 3px 0; border-radius: 5px;
     color: var(--dim); border: 1px solid rgba(255,255,255,.14); }
@@ -115,7 +115,7 @@
     color: var(--dim); border: 1px solid rgba(255,255,255,.14); }
   #namesBtn { display: block; margin-top: 6px; width: 100%; box-sizing: border-box; }
   #quality button.on, #namesBtn.on { background: var(--acc); color: #111; border-color: var(--acc); }
-  @media (max-width: 640px) { #light { top: auto; bottom: 120px; } }
+
   #toast { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -8px); opacity: 0; transition: .25s;
     background: rgba(14,18,22,.8); padding: 6px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -127,10 +127,10 @@
   #follow .p { font: 12px ui-monospace, monospace; color: var(--dim); }
   #follow .k { font-size: 11px; color: var(--dim); margin-top: 4px; }
   body.following #follow { display: block; }
-  body.following #help { display: none; }
+
   #hud { top: 16px; right: 16px; font: 12px ui-monospace, monospace; color: var(--dim); text-align: right; }
   #hud b { color: var(--fg); font-weight: 500; }
-  #help { bottom: 16px; left: 16px; color: var(--dim); font-size: 12px; max-width: 520px; }
+
   #help kbd { font: 11px ui-monospace, monospace; color: var(--fg); }
   #credits { position: fixed; right: 10px; bottom: 6px; max-width: 60vw; text-align: right;
     font-size: 10px; color: rgba(255,255,255,.55); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
@@ -180,11 +180,35 @@
   .pill[hidden] { display: none; }
   #uiPill { top: 16px; left: 16px; } #lightPill { top: 96px; right: 16px; }
   body.nohud .pill { display: none; }
+  /* icon rail + drawers */
+  #rail { top: 16px; left: 16px; width: 44px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 12px; }
+  #rail .ri { all: unset; cursor: pointer; position: relative; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: #dfe6ec; }
+  #rail .ri svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #rail .ri:hover { background: rgba(255,255,255,.08); }
+  #rail .ri.on { background: rgba(255,201,92,.18); color: var(--acc); box-shadow: inset 2px 0 0 var(--acc); }
+  #rail .ri.ai.on { background: rgba(155,140,255,.2); color: #a99cff; box-shadow: inset 2px 0 0 #a99cff; }
+  #rail .ri .tip { position: absolute; left: 44px; white-space: nowrap; font-size: 11.5px; background: rgba(0,0,0,.75); padding: 2px 8px; border-radius: 5px;
+    opacity: 0; pointer-events: none; transition: opacity .12s; }
+  #rail .ri:hover .tip { opacity: 1; }
+  #rail .rsep { width: 22px; height: 1px; background: rgba(255,255,255,.13); margin: 3px 0; }
+  .drawer { top: 16px; left: 72px; width: 320px; max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 12px; }
+  .drawer[hidden] { display: none !important; }
+  .dHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 13.5px; margin-bottom: 8px; }
+  .dClose { all: unset; cursor: pointer; color: var(--dim); font-size: 16px; padding: 0 4px; }
+  .dClose:hover { color: var(--fg); }
+  .aiT { color: #a99cff; }
+  #create .soon { color: var(--dim); font-size: 12.5px; line-height: 1.45; margin: 4px 0 2px; }
+  #light.drawer { width: 270px; padding: 10px 12px; }
+  #help.drawer { width: 330px; color: var(--fg); font-size: 12px; }
+  #help .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; margin: 0; }
+  #help dt { color: var(--fg); white-space: nowrap; } #help dd { margin: 0; color: var(--dim); }
+  #hud { padding: 4px 10px !important; border-radius: 999px !important; font: 11.5px ui-monospace, monospace; }
+  #hud #hudMore { display: none; } #hud:hover #hudMore { display: inline; }
   #status { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; color: var(--dim); }
   #status.error { color: #ff9a8a; padding: 24px; text-align: center; }
   body.nohud .panel { display: none; }
   @media (max-width: 640px) {
-    #ui { width: auto; right: 16px; } #help { display: none; } #hud { top: auto; bottom: 32px; }
+    .drawer { left: 68px; right: 12px; width: auto !important; } #hud { top: auto; bottom: 32px; }
   }
 </style>
 </head>
@@ -193,8 +217,25 @@
 <div id="peakNames"></div>
 <div id="labels"></div>
 <div id="status">Caricamento…</div>
-<div id="ui" class="panel">
-  <div class="uiHead"><h1>Montagne di Lecco</h1><button class="chev" id="uiMin" title="Riduci il pannello">‹</button></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-lens" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.01"/></symbol>
+</svg>
+<nav id="rail" class="panel">
+  <button class="ri" data-d="explore" title="Esplora vette e sentieri ( / )"><svg><use href="#i-lens"/></svg><span class="tip">Esplora vette e sentieri</span></button>
+  <button class="ri ai" data-d="create" title="Crea itinerario ( I )"><svg><use href="#i-spark"/></svg><span class="tip">Crea itinerario</span></button>
+  <div class="rsep"></div>
+  <button class="ri" data-d="light" title="Luce e qualità"><svg><use href="#i-sun"/></svg><span class="tip">Luce e qualità</span></button>
+  <button class="ri" data-d="help" title="Comandi"><svg><use href="#i-help"/></svg><span class="tip">Comandi</span></button>
+</nav>
+<div id="create" class="panel drawer" hidden>
+  <div class="dHead"><span class="aiT">✦ Crea itinerario</span><button class="dClose" title="Chiudi (Esc)">‹</button></div>
+  <p class="soon">In arrivo: indica partenza, dislivello, lunghezza e tempo (minimi e massimi) e l'app ti propone itinerari nuovi da vedere in 3D e scaricare in GPX.</p>
+</div>
+<div id="ui" class="panel drawer" hidden>
+  <div class="dHead"><span>Esplora</span><button class="dClose" title="Chiudi (Esc)">‹</button></div>
   <div id="pickChooser" hidden></div>
   <div id="peakCompact" hidden>
     <button class="chev" id="peakExpand" title="Cambia vetta">▸</button>
@@ -216,16 +257,16 @@
     <div id="trailsBody"><div id="trailsTools"></div><div id="trails"></div></div>
   </div>
 </div>
-<button id="uiPill" class="panel pill" hidden><span class="chev">›</span><span id="uiPillText">Montagne di Lecco</span></button>
+<span id="uiPillText" hidden></span>
 <div id="follow" class="panel">
   <b id="fTitle"></b>
   <div class="p"><span id="fProg"></span> · <span id="fState"></span></div>
   <div class="spd">passo <span id="speed"></span> km/h</div>
   <div class="k"><kbd>Spazio</kbd> pausa · <kbd>W</kbd>/<kbd>S</kbd> avanti/indietro · <kbd>+</kbd>/<kbd>−</kbd> passo · <kbd>Shift</kbd> ×3 · mouse guarda · <kbd>F</kbd> esci</div>
 </div>
-<button id="lightPill" class="panel pill"><span id="lightPillText">☀</span><span class="chev">▸</span></button>
-<div id="light" class="panel" hidden>
-  <div class="lightHead"><span>Luce e qualità</span><button class="chev" id="lightClose" title="Chiudi">▾</button></div>
+<span id="lightPillText" hidden></span>
+<div id="light" class="panel drawer" hidden>
+  <div class="dHead"><span>Luce e qualità</span><button class="dClose" title="Chiudi (Esc)">‹</button></div>
   <div id="seasons"></div>
   <input id="tod" type="range" min="0" max="1000" step="1" aria-label="Ora del giorno">
   <div class="tl"><span>alba</span><span id="todLabel"></span><span>tramonto</span></div>
@@ -233,14 +274,26 @@
   <div id="quality"></div>
   <button id="namesBtn" class="toggle">Nomi delle vette</button>
 </div>
-<div id="hud" class="panel">
-  quota <b id="alt">–</b> m · suolo +<b id="agl">–</b> m<br>
-  <span id="pos">–</span><br>
-  velocità <b id="spd">–</b> · <b id="fps">–</b> fps
+<div id="hud" class="panel" title="velocità di volo, posizione">
+  <b id="alt">–</b> m · <b id="fps">–</b> fps<span id="hudMore"> · suolo +<b id="agl">–</b> m · <span id="pos">–</span> · ×<b id="spd">–</b></span>
 </div>
-<div id="help" class="panel">
-  <kbd>Trascina</kbd> gira attorno · <kbd>Tasto destro</kbd>/<kbd>Shift</kbd>+trascina sposta · rotella avvicina · doppio clic vola lì · clic su un sentiero lo seleziona ·
-  <kbd>W A S D</kbd> <kbd>E</kbd>/<kbd>Q</kbd> volo libero · <kbd>+</kbd>/<kbd>−</kbd> velocità · <kbd>Spazio</kbd> torna alla vetta · <kbd>1–9</kbd> vette · <kbd>V</kbd> vista d'insieme · <kbd>P</kbd> panorama · <kbd>B</kbd> boschi · <kbd>N</kbd> nuvole · <kbd>L</kbd> nomi cime · <kbd>O</kbd> qualità · <kbd>H</kbd> nascondi interfaccia
+<div id="help" class="panel drawer" hidden>
+  <div class="dHead"><span>Comandi</span><button class="dClose" title="Chiudi (Esc)">‹</button></div>
+  <dl class="keys">
+    <dt>Trascina</dt><dd>gira attorno / guardati attorno</dd>
+    <dt>Tasto destro, <kbd>Shift</kbd>+trascina</dt><dd>sposta il punto</dd>
+    <dt>Rotella</dt><dd>avvicina / allontana</dd>
+    <dt>Doppio clic</dt><dd>vola lì</dd>
+    <dt>Clic su un sentiero</dt><dd>lo seleziona</dd>
+    <dt><kbd>W A S D</kbd> <kbd>E</kbd>/<kbd>Q</kbd></dt><dd>volo libero (<kbd>+</kbd>/<kbd>−</kbd> velocità)</dd>
+    <dt><kbd>Spazio</kbd></dt><dd>torna alla vetta</dd>
+    <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>vette</dd>
+    <dt><kbd>V</kbd> / <kbd>P</kbd></dt><dd>vista d'insieme / panorama</dd>
+    <dt><kbd>/</kbd> / <kbd>I</kbd></dt><dd>esplora / crea itinerario</dd>
+    <dt><kbd>B</kbd> <kbd>N</kbd> <kbd>L</kbd> <kbd>O</kbd></dt><dd>boschi, nuvole, nomi cime, qualità</dd>
+    <dt><kbd>H</kbd></dt><dd>nascondi interfaccia</dd>
+    <dt><kbd>Esc</kbd></dt><dd>chiude il cassetto / l'itinerario</dd>
+  </dl>
 </div>
 <div id="profile" class="panel" hidden>
   <div class="ph"><div id="profTitle"></div><button id="profClose" title="Chiudi (Esc)">×</button></div>

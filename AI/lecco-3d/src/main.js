@@ -368,7 +368,7 @@ function updatePeakLabels(vp, cam, w, h) {
         if (cw > 1) {
           const sx = ((vp[0] * X + vp[4] * Y + vp[8] * Z + vp[12]) / cw * 0.5 + 0.5) * w;
           const sy = (0.5 - (vp[1] * X + vp[5] * Y + vp[9] * Z + vp[13]) / cw * 0.5) * h;
-          if (sx > 20 && sx < w - 20 && sy > 30 && sy < h - 10) {
+          if (sx > 70 && sx < w - 20 && sy > 30 && sy < h - 10) {   // left: the icon rail
             // line of sight: terrain must stay below the eye-to-summit line
             let free = true;
             const steps = Math.min(60, Math.max(8, Math.round(d / 150)));
@@ -614,7 +614,7 @@ function selectPeakPanel(i) {
   document.querySelectorAll('#peaks button').forEach((b, k) => b.classList.toggle('active', k === i));
   document.querySelectorAll('#places button').forEach((b) => b.classList.remove('active'));
   activePeak = i; activePlace = -1;
-  ui.peaksOpen = false; ui.trailsOpen = true; ui.min = false; saveUi();
+  ui.peaksOpen = false; ui.trailsOpen = true; saveUi();
   clearItinerary();
   renderer?.setSelection(osm ? osm.peakBit(p.id) : 0);
   setCeiling(Math.max(1500, p.h + 400));
@@ -690,7 +690,7 @@ function showPickChooser(list) {
     box.appendChild(b);
   }
   box.hidden = false;
-  ui.min = false; layoutPanels();
+  showExplore(); layoutPanels();
 }
 function hidePickChooser() { const b = $('pickChooser'); if (b) b.hidden = true; }
 function sceneDblClick(cx, cy) {
@@ -700,58 +700,53 @@ function sceneDblClick(cx, cy) {
   if (screenRayHit(nx, ny, pickHit)) flyToPoint(pickHit[0], pickHit[1], pickHit[2]);
 }
 
-// ------------------------------------------------------------------ collapsible panels
-// Left panel: summit list (compacted to one row once a summit is chosen) + its trails; can be
-// reduced to a pill. Right panel (light / quality): closed by default, a pill shows time and quality.
+// ------------------------------------------------------------------ icon rail + drawers
+// A thin rail of icons (Esplora, Crea itinerario, Luce e qualità, Comandi); each opens one drawer,
+// one at a time; all closed by default so the panorama fills the screen. Inside Esplora the summit
+// list folds into one row once a summit or a classic itinerary is chosen.
 const UKEY = 'lecco3d.ui';
-const ui = Object.assign({ min: false, light: false, views: false, classics: true, peaksOpen: true, trailsOpen: true }, (() => { try { return JSON.parse(store.get(UKEY) || '{}'); } catch { return {}; } })());
-ui.peaksOpen = true;                                  // every visit starts from the summit list
+const ui = Object.assign({ drawer: '', classics: true, peaksOpen: true, trailsOpen: true }, (() => { try { return JSON.parse(store.get(UKEY) || '{}'); } catch { return {}; } })());
+ui.peaksOpen = true;
+ui.views = false;
+const DRAWERS = { explore: 'ui', create: 'create', light: 'light', help: 'help' };
 const panelState = { trailCount: 0 };
-function saveUi() { store.set(UKEY, JSON.stringify({ min: ui.min, light: ui.light, views: ui.views, classics: ui.classics })); }
+function saveUi() { store.set(UKEY, JSON.stringify({ drawer: ui.drawer, classics: ui.classics })); }
+function openDrawer(name) { ui.drawer = ui.drawer === name ? '' : name; layoutPanels(); saveUi(); }
+function showExplore() { if (ui.drawer !== 'explore') { ui.drawer = 'explore'; saveUi(); } }
 function layoutPanels() {
+  for (const [k, id] of Object.entries(DRAWERS)) $(id).hidden = ui.drawer !== k;
+  document.querySelectorAll('#rail .ri').forEach((b) => b.classList.toggle('on', b.dataset.d === ui.drawer));
   const hasPeak = activePeak >= 0;
-  $('ui').hidden = ui.min;
-  $('uiPill').hidden = !ui.min;
   const compact = (hasPeak || activeClassic) && !ui.peaksOpen;
   $('peakSec').hidden = hasPeak && !ui.peaksOpen;
-  // with a classic itinerary selected the summit list folds away, the classics stay
   document.querySelector('#peakSec .searchBox').hidden = !!activeClassic && !ui.peaksOpen;
   $('peaks').hidden = !!activeClassic && !ui.peaksOpen;
   $('viewsHead').hidden = true;   // viewpoints removed from the panel (?vp= still works for tests)
+  $('views').hidden = true;
   $('peakCompact').hidden = !compact;
   $('trailSec').hidden = !hasPeak && activePlace < 0;
   $('trailsBody').hidden = !ui.trailsOpen;
   $('trailsChev').textContent = ui.trailsOpen ? '▾' : '▸';
-  $('views').hidden = true;
   $('classics').hidden = !ui.classics;
   $('classicsHead').querySelector('.chev').textContent = ui.classics ? '▾' : '▸';
-  $('viewsHead').querySelector('.chev').textContent = ui.views ? '▾' : '▸';
-  if (activeClassic && !hasPeak) {
-    $('peakCompactName').innerHTML = `Vette <small>${peaks.length}</small>`;
-    $('uiPillText').textContent = activeClassic.title;
-  } else if (hasPeak) {
+  if (activeClassic && !hasPeak) $('peakCompactName').innerHTML = `Vette <small>${peaks.length}</small>`;
+  else if (hasPeak) {
     const p = peaks[activePeak];
     $('peakCompactName').innerHTML = `${esc(p.name)}<small>${p.elev != null ? p.elev : Math.round(p.h)} m</small>`;
-    $('uiPillText').textContent = `${p.name} · ${panelState.trailCount} sentieri`;
-  } else $('uiPillText').textContent = 'Montagne di Lecco';
-  if (activeClassic) $('views').hidden = $('views').hidden || !ui.peaksOpen;
-  $('light').hidden = !ui.light;
-  $('lightPill').hidden = ui.light;
+  }
 }
 function updateLightPill() {
   const t = $('todLabel')?.textContent.split('·')[0].trim() || '';
-  $('lightPillText').textContent = `☀ ${t} · ${quality.label}`;
+  const b = document.querySelector('#rail .ri[data-d="light"] .tip');
+  if (b) b.textContent = `Luce e qualità · ${t} · ${quality.label}`;
 }
 function buildPanels() {
   const on = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); fn(); e.currentTarget.blur(); layoutPanels(); saveUi(); });
-  on('uiMin', () => { ui.min = true; });
-  on('uiPill', () => { ui.min = false; });
+  document.querySelectorAll('#rail .ri').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openDrawer(b.dataset.d); b.blur(); }));
+  document.querySelectorAll('.drawer .dClose').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); ui.drawer = ''; layoutPanels(); saveUi(); }));
   on('peakExpand', () => { ui.peaksOpen = true; ui.trailsOpen = false; });
   on('trailsToggle', () => { ui.trailsOpen = !ui.trailsOpen; if (ui.trailsOpen && activePeak >= 0) ui.peaksOpen = false; });
-  on('viewsHead', () => { ui.views = !ui.views; });
   on('classicsHead', () => { ui.classics = !ui.classics; });
-  on('lightClose', () => { ui.light = false; });
-  on('lightPill', () => { ui.light = true; });
   layoutPanels();
   updateLightPill();
   setInterval(updateLightPill, 1000);
@@ -779,7 +774,7 @@ function selectClassic(c, row) {
   document.querySelectorAll('#peaks button').forEach((b) => b.classList.remove('active'));
   activePeak = -1; activePlace = -1;
   clearItinerary();
-  activeClassic = c; ui.peaksOpen = false; ui.classics = true; ui.min = false;
+  activeClassic = c; ui.peaksOpen = false; ui.classics = true;
   renderer.setSelection(c.owner);
   setCeiling(Math.max(1500, c.hMax + 400));
   buildLabels([]);
@@ -806,14 +801,15 @@ function buildUI() {
   });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
-    if (e.key === '/') { e.preventDefault(); $('search').focus(); return; }
+    if (e.key === '/') { e.preventDefault(); ui.drawer = 'explore'; ui.peaksOpen = true; layoutPanels(); saveUi(); $('search').focus(); return; }
+    if (e.code === 'KeyI') { openDrawer('create'); return; }
     const k = e.key >= '1' && e.key <= '9' ? Number(e.key) - 1 : -1;
     if (k >= 0 && k < peaks.length) gotoPeak(k);
     if (e.code === 'KeyH') document.body.classList.toggle('nohud');
     if (e.code === 'KeyV' && activePeak >= 0) overview(activePeak);
     if (e.code === 'KeyL') togglePeakNames();
     if (e.code === 'KeyO') { const ks = Object.keys(QUALITY); setQualityName(ks[(ks.indexOf(qualityName) + 1) % ks.length]); }
-    if (e.code === 'Escape' && !follow.active) { if (profile) clearItinerary(); else if (nav.mode === 'fly') orbitSelectedSummit(); }
+    if (e.code === 'Escape' && !follow.active) { if (profile) clearItinerary(); else if (ui.drawer) { ui.drawer = ''; layoutPanels(); saveUi(); } else if (nav.mode === 'fly') orbitSelectedSummit(); }
     if (e.code === 'Space' && !follow.active && nav.mode === 'fly') { e.preventDefault(); orbitSelectedSummit(); }
     if (!follow.active && (e.key === '+' || e.code === 'NumpadAdd')) { camera.speedMul = Math.min(20, camera.speedMul * 1.25); toast(`Velocità di volo ×${camera.speedMul.toFixed(2)}`); }
     if (!follow.active && (e.key === '-' || e.code === 'NumpadSubtract')) { camera.speedMul = Math.max(0.05, camera.speedMul / 1.25); toast(`Velocità di volo ×${camera.speedMul.toFixed(2)}`); }
@@ -924,6 +920,7 @@ async function main() {
     buildLight();
     buildQualityUI();
     buildClassics();
+    if (params.has('drawer')) ui.drawer = params.get('drawer');
     buildPanels();
     attachInput(canvas, { onClick: sceneClick, onDblClick: sceneDblClick });
     nav.ivp = renderer.invViewProj;
@@ -936,7 +933,6 @@ async function main() {
     } else {
       const idx = Math.max(0, peaks.findIndex((p) => p.id === start || String(peaks.indexOf(p) + 1) === start));
       gotoPeak(idx);
-      if (!start) { ui.peaksOpen = true; ui.trailsOpen = false; layoutPanels(); }   // first view: the summit list (mockup A)
       const fp = params.get('follow');           // "<itinerary index>:<metres along>[:down]"
       if (fp) {
         const [oi, along, dn] = fp.split(':');
@@ -950,7 +946,7 @@ async function main() {
         if (all[k]) setTimeout(() => {}, 0), selectItinerary(all[k][0], document.querySelectorAll('#trails .it')[k] || document.body, all[k][1], peaks[idx].name);
       }
       if (params.has('place')) selectPlace(Number(params.get('place')) || 0);
-      if (params.has('classic')) { const c = osm.classics[Number(params.get('classic'))]; if (c) { ui.classics = true; layoutPanels(); selectClassic(c, c._row); } }
+      if (params.has('classic')) { const c = osm.classics[Number(params.get('classic'))]; if (c) { ui.classics = true; ui.drawer = 'explore'; layoutPanels(); selectClassic(c, c._row); } }
       if (params.has('vp')) { viewpointKeepsLight = params.has('season') || params.has('tod'); gotoViewpoint(Number(params.get('vp')) - 1); }
     }
     status.remove();
@@ -986,7 +982,7 @@ async function main() {
         toLatLon(camera.x, camera.z, ll);
         hudAlt.textContent = Math.round(camera.y);
         hudAgl.textContent = Math.round(camera.agl);
-        hudSpd.textContent = `×${camera.speedMul.toFixed(2)}`;
+        hudSpd.textContent = camera.speedMul.toFixed(2);
         hudPos.textContent = `${ll[0].toFixed(5)}N ${ll[1].toFixed(5)}E`;
         updateFollowHud();
       }
