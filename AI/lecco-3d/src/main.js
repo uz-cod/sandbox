@@ -717,12 +717,12 @@ function layoutPanels() {
   // with a classic itinerary selected the summit list folds away, the classics stay
   document.querySelector('#peakSec .searchBox').hidden = !!activeClassic && !ui.peaksOpen;
   $('peaks').hidden = !!activeClassic && !ui.peaksOpen;
-  $('viewsHead').hidden = !!activeClassic && !ui.peaksOpen;
+  $('viewsHead').hidden = true;   // viewpoints removed from the panel (?vp= still works for tests)
   $('peakCompact').hidden = !compact;
   $('trailSec').hidden = !hasPeak && activePlace < 0;
   $('trailsBody').hidden = !ui.trailsOpen;
   $('trailsChev').textContent = ui.trailsOpen ? '▾' : '▸';
-  $('views').hidden = !ui.views;
+  $('views').hidden = true;
   $('classics').hidden = !ui.classics;
   $('classicsHead').querySelector('.chev').textContent = ui.classics ? '▾' : '▸';
   $('viewsHead').querySelector('.chev').textContent = ui.views ? '▾' : '▸';
@@ -806,7 +806,6 @@ function buildUI() {
   });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
-    if (e.shiftKey && /^Digit[1-8]$/.test(e.code)) { gotoViewpoint(Number(e.code.slice(5)) - 1); return; }
     if (e.key === '/') { e.preventDefault(); $('search').focus(); return; }
     const k = e.key >= '1' && e.key <= '9' ? Number(e.key) - 1 : -1;
     if (k >= 0 && k < peaks.length) gotoPeak(k);
