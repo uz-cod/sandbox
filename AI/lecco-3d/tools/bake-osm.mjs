@@ -115,6 +115,28 @@ export function bakeOsm({ quiet = false } = {}) {
     const badVis = /bad|horrible|no/.test(w.tags.trail_visibility || '') ? 1 : 0;
     ways.push({ cls, flags: sac | (onRoute ? 8 : 0) | (badVis << 4), pts: s });
   }
+  // --- route members on roads (data/osm/network.json, Overpass export with every member of the
+  // hiking relations): only the geometry of ways that belong to an itinerary is used, to chain
+  // the routes without gaps; these road pieces are not painted as trails.
+  const NETWORK = join(ROOT, 'data/osm/network.json');
+  let nRoadMembers = 0;
+  const netMembers = new Map();   // relation id -> main-route way ids in order (no approach / alternative)
+  if (existsSync(NETWORK)) {
+    const net = JSON.parse(readFileSync(NETWORK, 'utf8'));
+    const memberIds = new Set();
+    for (const e of net.elements) if (e.type === 'relation' && e.tags?.route === 'hiking') {
+      for (const m of e.members || []) if (m.type === 'way') memberIds.add(m.ref);
+      netMembers.set(e.id, (e.members || []).filter((m) => m.type === 'way' && !/approach|alternative|excursion|connection/.test(m.role || '')).map((m) => m.ref));
+    }
+    for (const r of ex.routes) for (const id of r.ways) memberIds.add(id);
+    for (const e of net.elements) {
+      if (e.type !== 'way' || !e.geometry || wayGeom.has(e.id) || !memberIds.has(e.id)) continue;
+      wayGeom.set(e.id, project(e.geometry.flatMap((g) => [Math.round(g.lat * 1e6), Math.round(g.lon * 1e6)])));
+      nRoadMembers++;
+    }
+    log(`route members added from network.json: ${nRoadMembers}`);
+  }
+
   // --- watercourses (Regione Lombardia RIRU, data/hydro/riru.json): class 'river', width class
   // in flags; polylines clipped to the crop
   let nRiver = 0;
@@ -335,7 +357,8 @@ export function bakeOsm({ quiet = false } = {}) {
   for (const c of CLASSICS) {
     const r = ex.routes.find((q) => q.name === c.osm);
     if (!r) { log(`  classic not found in OSM: ${c.osm}`); continue; }
-    const pieces = r.ways.map((id) => wayGeom.get(id)).filter(Boolean).map((p) => p.slice());
+    const mainWays = netMembers.get(r.id) || r.ways;
+    const pieces = mainWays.map((id) => wayGeom.get(id)).filter(Boolean).map((p) => p.slice());
     if (!pieces.length) continue;
     // greedy chaining (as for the summit routes), keep the longest chain
     const used = new Uint8Array(pieces.length);
@@ -364,15 +387,60 @@ export function bakeOsm({ quiet = false } = {}) {
       for (let i = 2; i < chain.length; i += 2) len += Math.hypot(chain[i] - chain[i - 2], chain[i + 1] - chain[i - 1]);
       if (len > bestLen) { bestLen = len; best = chain; }
     }
+    // members in relation order (the way OSM describes a route): orient each piece to continue
+    // the previous one, bridge small gaps (< 120 m), start a new chain on larger ones
+    {
+      const ordered = mainWays.map((id) => wayGeom.get(id)).filter(Boolean);
+      const chainsO = [];
+      let cur = null;
+      for (const p of ordered) {
+        const n = p.length;
+        if (!cur) { cur = p.slice(); continue; }
+        const ex0 = cur[cur.length - 2], ez0 = cur[cur.length - 1];
+        const dHead = Math.hypot(p[0] - ex0, p[1] - ez0), dTail = Math.hypot(p[n - 2] - ex0, p[n - 1] - ez0);
+        // the first piece may itself be reversed: check joining at its start too
+        if (chainsO.length === 0 && cur.length === ordered[0].length) {
+          const sx = cur[0], sz = cur[1];
+          const dS = Math.min(Math.hypot(p[0] - sx, p[1] - sz), Math.hypot(p[n - 2] - sx, p[n - 1] - sz));
+          if (dS + 1 < Math.min(dHead, dTail)) cur = rev(cur);
+        }
+        const e2x = cur[cur.length - 2], e2z = cur[cur.length - 1];
+        const h = Math.hypot(p[0] - e2x, p[1] - e2z), t = Math.hypot(p[n - 2] - e2x, p[n - 1] - e2z);
+        const piece = h <= t ? p : rev(p), gap = Math.min(h, t);
+        if (gap < 120) cur = cur.concat(gap < 3 ? piece.slice(2) : piece);
+        else { chainsO.push(cur); cur = piece.slice(); }
+      }
+      if (cur) chainsO.push(cur);
+      for (const ch of chainsO) {
+        let len = 0;
+        for (let i = 2; i < ch.length; i += 2) len += Math.hypot(ch[i] - ch[i - 2], ch[i + 1] - ch[i - 1]);
+        if (len > bestLen * 1.02) { bestLen = len; best = ch; }
+      }
+    }
     let pts = simplify(best, 0.5);
-    let inside = 0;
-    for (let i = 0; i < pts.length; i += 2) if (inCrop(pts[i], pts[i + 1], -100)) inside++;
-    if (inside < 0.8 * pts.length / 2) { log(`  classic outside the scene: ${c.title}`); continue; }
+    // long routes leaving the scene: keep the longest run inside it (at least 2 km)
+    let clipped = false;
+    {
+      let bs = -1, bl = 0, s0 = -1, lenRun = 0;
+      for (let i = 0; i <= pts.length; i += 2) {
+        const ins = i < pts.length && inCrop(pts[i], pts[i + 1], -100);
+        if (ins) { if (s0 < 0) { s0 = i; lenRun = 0; } else lenRun += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]); }
+        else if (s0 >= 0) { if (lenRun > bl) { bl = lenRun; bs = s0; } s0 = -1; }
+        if (ins && i === pts.length - 2 && lenRun > bl) { bl = lenRun; bs = s0; }
+      }
+      let total = 0;
+      for (let i = 2; i < pts.length; i += 2) total += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+      if (bs < 0 || bl < Math.min(2000, 0.8 * total)) { log(`  classic outside the scene: ${c.title}`); continue; }
+      let e = bs;
+      while (e + 2 < pts.length && inCrop(pts[e + 2], pts[e + 3], -100)) e += 2;
+      if (bs > 0 || e < pts.length - 2) { pts = pts.slice(bs, e + 2); clipped = true; }
+    }
     const n = pts.length / 2;
-    const loop = !!c.loop || r.roundtrip || Math.hypot(pts[0] - pts[2 * n - 2], pts[1] - pts[2 * n - 1]) < 60;
+    const loop = !clipped && (!!c.loop || r.roundtrip) || Math.hypot(pts[0] - pts[2 * n - 2], pts[1] - pts[2 * n - 1]) < 60;
     // direction: from the relation's 'from' end if it can be told, else from the lower end (uphill)
     let h0 = demBil(pts[0], pts[1]), h1 = demBil(pts[2 * n - 2], pts[2 * n - 1]);
-    if (!loop && h1 < h0) { pts = rev(pts); [h0, h1] = [h1, h0]; }
+    let flipped = false;
+    if (!loop && h1 < h0 && !c.keepDirection) { pts = rev(pts); [h0, h1] = [h1, h0]; flipped = true; }
     let len = 0, dplus = 0, lastH = h0, acc = 0, hMax = h0;
     for (let i = 2; i < pts.length; i += 2) {
       const seg = Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
@@ -387,8 +455,9 @@ export function bakeOsm({ quiet = false } = {}) {
     if (timeSrc === 'stima') minutes = est;
     const offset = routePts.length / 2;
     routePts.push(...pts);
-    const fromName = nearestName(pts[0], pts[1]) || r.from || `quota ${Math.round(h0)} m`;
-    const toName = loop ? fromName : nearestName(pts[2 * n - 2], pts[2 * n - 1]) || r.to || `quota ${Math.round(h1)} m`;
+    // names: the nearest hut / summit / place, else the relation's from / to
+    const fromName = nearestName(pts[0], pts[1], 250) || (!clipped && (flipped ? r.to : r.from)) || nearestName(pts[0], pts[1]) || `quota ${Math.round(h0)} m`;
+    const toName = loop ? fromName : nearestName(pts[2 * n - 2], pts[2 * n - 1], 250) || (!clipped && (flipped ? r.from : r.to)) || nearestName(pts[2 * n - 2], pts[2 * n - 1]) || `quota ${Math.round(h1)} m`;
     // huts along the way
     const stops = [];
     for (const h of huts) {
@@ -396,7 +465,7 @@ export function bakeOsm({ quiet = false } = {}) {
       for (let i = 0; i < n; i++) { const d = Math.hypot(pts[2 * i] - h.x, pts[2 * i + 1] - h.z) - Math.max(h.hu, h.hv); if (d < bd) { bd = d; bi = i; } }
       if (bd < 40) stops.push({ name: h.name || (h.type === 'bivouac' ? 'Bivacco' : 'Rifugio'), index: offset + bi });
     }
-    classics.push({ group: c.group, title: c.title, note: c.note || '', ref: r.ref, osmName: r.name, start: offset, end: offset + n - 1, loop,
+    classics.push({ group: c.group, title: c.title, note: [c.note, clipped ? 'solo il tratto nella zona' : ''].filter(Boolean).join(' · '), ref: r.ref, osmName: r.name, start: offset, end: offset + n - 1, loop,
       length: Math.round(len), dplus: Math.round(dplus), minutes, timeSrc, diff, h0: Math.round(h0), h1: Math.round(h1), hMax: Math.round(hMax),
       fromName, toName, stops, coverage: Math.round((100 * bestLen) / Math.max(1, bestLen)) });
   }
