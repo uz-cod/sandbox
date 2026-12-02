@@ -14,7 +14,7 @@ fn vsRoute(@builtin(vertex_index) vid: u32, r: RIn) -> ROut {
   var p = mix(r.a.xyz, r.b.xyz, k.x);
   let toCam = F.camPos.xyz - p;
   let dist = length(toCam);
-  let hw = dist * 4.5 * F.screen.w * F.fog.w;                 // ~4.5 px half width at any distance
+  let hw = dist * 2.4 * F.screen.w * F.fog.w;                 // ~2.4 px half width at any distance
   let side = normalize(cross(d, toCam) + vec3f(0.0, 1e-5, 0.0));
   p += side * k.y * hw + dn * (k.x * 2.0 - 1.0) * hw * 0.8;    // overlap at the joints
   var o: ROut;
@@ -27,11 +27,11 @@ fn vsRoute(@builtin(vertex_index) vid: u32, r: RIn) -> ROut {
 
 fn routeColor(i: ROut) -> vec3f {
   let pfx = distance(i.world, F.camPos.xyz) * F.fog.w * F.screen.w;
-  let period = exp2(clamp(round(log2(pfx * 30.0)), 3.0, 11.0));
+  let period = exp2(clamp(round(log2(pfx * 24.0)), 3.0, 11.0));
   let ph = fract((i.s - F.camPos.w * period * 1.5) / period);
   let dash = smoothstep(0.0, 0.08, ph) * (1.0 - smoothstep(0.42, 0.5, ph));
   let core = mix(vec3f(0.42, 0.33, 1.0), vec3f(1.0, 1.0, 1.0) * 1.6, dash);
-  return select(core, vec3f(0.02, 0.015, 0.05), abs(i.v) > 0.62);
+  return select(core, vec3f(0.02, 0.015, 0.05), abs(i.v) > 0.58);
 }
 
 @fragment
