@@ -574,6 +574,7 @@ export function bakeOsm({ quiet = false } = {}) {
   const meta = {
     quant: { origin: Q0, scale: QS }, ways: nW, trailPoints: nT, routePoints: nR, classes: CLASSES,
     routes, huts, crosses, itineraries, trailheads, placeItineraries, classics, bridges, aerial, timestamp: ex.timestamp,
+    localities: placeNames.filter((pn) => inCrop(pn.x, pn.z, 1500)).map((pn) => [pn.name, +pn.x.toFixed(0), +pn.z.toFixed(0)]),
     // named summits for the panorama labels: [x, z, ele, priority, name]; priority favours the start
     // summits, then summits with a cross / wiki article / marked routes, then height
     peakLabels: (() => {

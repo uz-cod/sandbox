@@ -80,7 +80,19 @@ export async function loadGraph() {
     }
     return best;
   };
-  G = { N, E, nx, nz, ea, eb, flags, len, up, dn, adjS, adjE, off, px, pz, nearest, poi: new Uint8Array(N), poiName: new Map(), poiEle: new Map() };
+  // main connected component, and nodes touching a marked trail (start snapping)
+  const par = new Int32Array(N);
+  for (let k = 0; k < N; k++) par[k] = k;
+  const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+  for (let e = 0; e < E; e++) { const a = find(ea[e]), b = find(eb[e]); if (a !== b) par[a] = b; }
+  const csize = new Uint32Array(N);
+  for (let k = 0; k < N; k++) csize[find(k)]++;
+  let mainRoot = 0;
+  for (let k = 0; k < N; k++) if (csize[k] > csize[mainRoot]) mainRoot = k;
+  const inMain = new Uint8Array(N), onMarked = new Uint8Array(N);
+  for (let k = 0; k < N; k++) inMain[k] = find(k) === mainRoot ? 1 : 0;
+  for (let e = 0; e < E; e++) if (flags[e] & 8) { onMarked[ea[e]] = 1; onMarked[eb[e]] = 1; }
+  G = { N, E, nx, nz, ea, eb, flags, len, up, dn, adjS, adjE, off, px, pz, nearest, inMain, onMarked, poi: new Uint8Array(N), poiName: new Map(), poiEle: new Map() };
   return G;
 }
 
@@ -186,19 +198,32 @@ function routeWorker() {
     }
     const R = p.ranges;
     // ranges may be open on one side: [min, Infinity] or [0, max]
-    const mid = (r) => (!r ? 0 : r[1] === Infinity ? r[0] * 1.2 : r[0] === 0 ? r[1] * 0.75 : (r[0] + r[1]) / 2);
+    const mid = (r) => (!r ? 0 : r[1] === Infinity ? r[0] * 1.2 : r[0] === 0 ? r[1] * 0.85 : (r[0] + r[1]) / 2);
     // target length (m) from whichever ranges were given
     let Lt = R.l ? mid(R.l) : R.d ? mid(R.d) * 11 : R.t ? mid(R.t) / 60 * 3000 : 10000;
     Lt = Math.max(1500, Math.min(40000, Lt));
-    // start tree
-    dijkstra(p.start, -1, cost, null, Lt * 1.1);
-    const cand = [];
-    for (let k = 0; k < g.N; k++) {
-      if (stamp[k] === cur && done[k] === cur) { dist0[k] = dist[k]; prev0[k] = prevE[k]; cand.push(k); }
-      else { dist0[k] = Infinity; prev0[k] = -1; }
-    }
-    prev0[p.start] = -1;
-    const sx = g.nx[p.start], sz = g.nz[p.start];
+    // starts: the chosen one, or (no start) every trailhead of the area in random order
+    const starts = p.start >= 0 ? [p.start] : p.starts.slice();
+    for (let i = starts.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = starts[i]; starts[i] = starts[j]; starts[j] = t; }
+    const multi = starts.length > 1;
+    const rej = { overlap: 0, l: 0, d: 0, t: 0, poi: 0, shape: 0, nowp: 0, nopath: 0 };
+    const seenV = { up: [Infinity, -Infinity], L: [Infinity, -Infinity], min: [Infinity, -Infinity] };
+    const found = [];
+    const pen = new Float32Array(E);
+    let attempts = 0;
+    const MAXA = multi ? 900 : 260, TMAX = multi ? 7000 : 4500, PER_START = multi ? 10 : MAXA;
+    let cand = [], START = -1, sx = 0, sz = 0;
+    const setStart = (st) => {
+      START = st;
+      dijkstra(st, -1, cost, null, Lt * 1.1);
+      cand = [];
+      for (let k = 0; k < g.N; k++) {
+        if (stamp[k] === cur && done[k] === cur) { dist0[k] = dist[k]; prev0[k] = prevE[k]; cand.push(k); }
+        else { dist0[k] = Infinity; prev0[k] = -1; }
+      }
+      prev0[st] = -1;
+      sx = g.nx[st]; sz = g.nz[st];
+    };
     const pick = (lo, hi, poiOnly, notNear) => {
       let list = cand.filter((k) => dist0[k] >= lo && dist0[k] <= hi && (!poiOnly || g.poi[k]));
       if (notNear !== undefined) {
@@ -207,38 +232,50 @@ function routeWorker() {
       }
       return list.length ? list[Math.floor(rand() * list.length)] : -1;
     };
-    const pen = new Float32Array(E);
-    const found = [];
-    let attempts = 0;
-    const MAXA = 220, TMAX = 4500;
+    let si = -1, left = 0;
     while (attempts < MAXA && Date.now() - t0 < TMAX) {
+      if (left <= 0) { si = (si + 1) % starts.length; if (si === 0 && attempts > 0 && !multi) { /* single start: keep going */ } setStart(starts[si]); left = PER_START; }
+      left--;
       attempts++;
       if (attempts % 25 === 0) self.postMessage({ type: 'progress', id, attempts, found: found.length });
       pen.fill(1);
       const segs = [];
       const usePoi = p.viaPoi || rand() < 0.4;
       let ok = true;
-      if (p.loop) {
+      // summit / hut loop: up to a POI by the best way, back by a different one ("up the 928, down the 929")
+      if (p.loop && rand() < 0.5) {
+        const top = pick(Lt * 0.25, Lt * 0.6, true);
+        if (top >= 0) {
+          if (!pathFrom(prev0, START, top, segs)) { rej.nopath++; continue; }
+          for (const sg of segs) pen[sg >> 1] = 8;
+          ok = dijkstra(top, START, cost, pen, Lt * 3) && pathFrom(prevE, top, START, segs);
+          if (!ok) { rej.nopath++; continue; }
+        }
+      }
+      if (segs.length) { /* summit loop built */ } else if (p.loop) {
         const p1 = pick(Lt * 0.18, Lt * 0.45, usePoi) >= 0 ? pick(Lt * 0.18, Lt * 0.45, usePoi) : pick(Lt * 0.18, Lt * 0.45, false);
-        if (p1 < 0) continue;
-        const p2 = pick(Lt * 0.15, Lt * 0.42, false, p1);
-        if (p2 < 0) continue;
-        if (!pathFrom(prev0, p.start, p1, segs)) continue;
+        if (p1 < 0) { rej.nowp++; continue; }
+        // second waypoint to the side of the first; in a valley (everything along one axis) any direction
+        let p2 = pick(Lt * 0.15, Lt * 0.42, false, p1);
+        if (p2 < 0 || p2 === p1) p2 = pick(Lt * 0.12, Lt * 0.5, false);
+        if (p2 < 0 || p2 === p1) { rej.nowp++; continue; }
+        if (!pathFrom(prev0, START, p1, segs)) { rej.nopath++; continue; }
         for (const s of segs) pen[s >> 1] = 6;
         let n0 = segs.length;
         ok = dijkstra(p1, p2, cost, pen, Lt * 3) && pathFrom(prevE, p1, p2, segs);
-        if (!ok) continue;
+        if (!ok) { rej.nopath++; continue; }
         for (let i = n0; i < segs.length; i++) pen[segs[i] >> 1] = 6;
         n0 = segs.length;
-        ok = dijkstra(p2, p.start, cost, pen, Lt * 3) && pathFrom(prevE, p2, p.start, segs);
-        if (!ok) continue;
+        ok = dijkstra(p2, START, cost, pen, Lt * 3) && pathFrom(prevE, p2, START, segs);
+        if (!ok) { rej.nopath++; continue; }
       } else {
         const end = pick(Lt * 0.5, Lt * 0.95, usePoi) >= 0 ? pick(Lt * 0.5, Lt * 0.95, usePoi) : pick(Lt * 0.5, Lt * 0.95, false);
         if (end < 0) continue;
-        const via = pick(Lt * 0.2, Lt * 0.55, false, end);
-        if (via < 0) { if (!pathFrom(prev0, p.start, end, segs)) continue; }
+        let via = pick(Lt * 0.2, Lt * 0.55, false, end);
+        if (via === end) via = -1;
+        if (via < 0) { if (!pathFrom(prev0, START, end, segs)) continue; }
         else {
-          if (!pathFrom(prev0, p.start, via, segs)) continue;
+          if (!pathFrom(prev0, START, via, segs)) continue;
           for (const s of segs) pen[s >> 1] = 6;
           ok = dijkstra(via, end, cost, pen, Lt * 3) && pathFrom(prevE, via, end, segs);
           if (!ok) continue;
@@ -256,20 +293,30 @@ function routeWorker() {
         if (g.flags[e] & 16) roadL += g.len[e];
         maxSac = Math.max(maxSac, g.flags[e] & 7);
       }
-      if (L < 500 || rep / L > 0.22) continue;
+      // a common stem at the start of a loop (one way out of a village) is allowed: "lollipop"
+      let stem = 0;
+      if (p.loop) for (let i = 0, j = segs.length - 1; i < j && (segs[i] >> 1) === (segs[j] >> 1); i++, j--) stem += g.len[segs[i] >> 1];
+      const repLoop = rep - stem;
+      if (L < 500) { rej.shape++; continue; }
+      if (repLoop / L > 0.15 || stem / L > 0.4) { rej.overlap++; continue; }
       const h = L / 4000, v = upS / 400 + dnS / 800;
       const minutes = Math.round((Math.max(h, v) + Math.min(h, v) / 2) * 60);
+      seenV.up[0] = Math.min(seenV.up[0], upS); seenV.up[1] = Math.max(seenV.up[1], upS);
+      seenV.L[0] = Math.min(seenV.L[0], L); seenV.L[1] = Math.max(seenV.L[1], L);
+      seenV.min[0] = Math.min(seenV.min[0], minutes); seenV.min[1] = Math.max(seenV.min[1], minutes);
       const inR = (r, x) => !r || (x >= r[0] && x <= r[1]);
-      if (!inR(R.l, L) || !inR(R.d, upS) || !inR(R.t, minutes)) continue;
+      if (!inR(R.d, upS)) { rej.d++; continue; }
+      if (!inR(R.l, L)) { rej.l++; continue; }
+      if (!inR(R.t, minutes)) { rej.t++; continue; }
       const dev = (r, x) => (r ? Math.abs(x - mid(r)) / Math.max(1, r[1] === Infinity ? mid(r) : r[1] - r[0]) : 0);
       const pois = [];
       for (const s of segs) {
         const e = s >> 1;
         for (const k of [g.ea[e], g.eb[e]]) if (g.poi[k] && !pois.includes(k)) pois.push(k);
       }
-      const score = dev(R.l, L) + dev(R.d, upS) + dev(R.t, minutes) + (rep / L) * 3 + (roadL / L) * (p.avoidRoads ? 2 : 0.5) - Math.min(pois.length, 4) * 0.12;
-      if (p.viaPoi && !pois.length) continue;
-      found.push({ segs, L, up: upS, dn: dnS, minutes, maxSac, roadL, pois, score, set: seen });
+      const score = dev(R.l, L) + dev(R.d, upS) + dev(R.t, minutes) + (repLoop / L) * 3 + (stem / L) * 1.2 + (roadL / L) * (p.avoidRoads ? 2 : 0.5) - Math.min(pois.length, 4) * 0.12;
+      if (p.viaPoi && !pois.length) { rej.poi++; continue; }
+      found.push({ segs, L, up: upS, dn: dnS, minutes, maxSac, roadL, stem, pois, score, set: seen, start: START });
     }
     // varied selection: best first, skip routes sharing more than half their length with a chosen one
     found.sort((a, b) => a.score - b.score);
@@ -281,10 +328,12 @@ function routeWorker() {
         for (const e of r.set.keys()) if (q.set.has(e)) common += g.len[e];
         if (common / Math.min(r.L, q.L) > 0.5) { similar = true; break; }
       }
+      if (!similar && multi && out.filter((q) => q.start === r.start).length >= 2) similar = true;   // spread over the starts
       if (!similar) out.push(r);
-      if (out.length >= 6) break;
+      if (out.length >= (multi ? 8 : 6)) break;
     }
-    return { attempts, found: found.length, routes: out.map((r) => ({ segs: Int32Array.from(r.segs), L: r.L, up: r.up, dn: r.dn, minutes: r.minutes, maxSac: r.maxSac, roadL: r.roadL, pois: r.pois })) };
+    return { attempts, found: found.length, rej, seen: seenV, starts: starts.length,
+      routes: out.map((r) => ({ segs: Int32Array.from(r.segs), L: r.L, up: r.up, dn: r.dn, minutes: r.minutes, maxSac: r.maxSac, roadL: r.roadL, stem: r.stem, pois: r.pois, start: r.start })) };
   }
 }
 

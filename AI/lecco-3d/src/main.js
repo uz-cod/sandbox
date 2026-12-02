@@ -796,6 +796,7 @@ function nameNear(x, z, maxD = 350) {
     for (const t of osm.trailheads) if (t.name && !t.connector && !/sentiero a|quota /.test(t.name)) gen.names.push({ n: t.name, x: t.x, z: t.z });
     for (const h of osm.huts) if (h.name) gen.names.push({ n: h.name, x: h.x, z: h.z });
     for (const [x, zz, , , n] of osmMeta.peakLabels || []) gen.names.push({ n, x, z: zz });
+    for (const [n, x, zz] of osmMeta.localities || []) gen.names.push({ n, x, z: zz });
   }
   let best = maxD, bn = '';
   for (const c of gen.names) { const d = Math.hypot(c.x - x, c.z - z); if (d < best) { best = d; bn = c.n; } }
@@ -812,15 +813,17 @@ async function prepareGenerator() {
   startWorker((m) => { $('cMsg').textContent = `Ricerca… ${m.attempts} tentativi, ${m.found} itinerari validi`; });
   gen.ready = true; gen.preparing = false;
   $('cGo').disabled = false;
-  $('cMsg').textContent = gen.start < 0 ? 'Scegli la partenza: cercala qui sopra oppure ◎ e clicca sulla mappa.' : '';
+  $('cMsg').textContent = gen.start < 0 ? 'Partenza vuota = cerco da tutti i punti di partenza della zona. Oppure scegline una qui sopra o con ◎ sulla mappa.' : '';
 }
 function setGenStart(x, z, name) {
   const G = graph();
   if (!G) return;
-  const k = G.nearest(x, z, 500);
+  // snap to the main network, on a marked trail when only marked trails are wanted
+  const marked = $('cMarked').checked;
+  const k = G.nearest(x, z, 800, (q) => G.inMain[q] && (!marked || G.onMarked[q]));
   gen.picking = false; document.body.classList.remove('picking'); $('cPick').classList.remove('on');
-  if (k < 0) { $('cStartInfo').textContent = 'Nessun sentiero entro 500 m da quel punto.'; return; }
-  gen.start = k;
+  if (k < 0) { $('cStartInfo').textContent = `Nessun sentiero${marked ? ' segnato' : ''} entro 800 m da quel punto.`; return; }
+  gen.start = k; gen.startXZ = [x, z];
   const sx = G.nx[k], sz = G.nz[k], h = groundHeightCubic(sx, sz);
   gen.startName = name || nameNear(sx, sz) || `quota ${Math.round(h)} m`;
   $('cStart').value = gen.startName;
@@ -837,9 +840,19 @@ function readRange(a, b, scale) {
 }
 async function runGenerator() {
   if (!gen.ready) return;
-  if (gen.start < 0) { $('cMsg').textContent = 'Scegli prima la partenza.'; return; }
+  // no start: every real trailhead of the area (on the main network)
+  if (!$('cStart').value.trim()) { gen.start = -1; gen.startName = ''; setRouteLabels(null, null); }
+  let starts = [];
+  if (gen.start < 0) {
+    const G = graph(), seen = new Set();
+    for (const t of [...osm.trailheads, ...osm.places, ...(osmMeta.localities || []).map(([name, x, z]) => ({ name, x, z }))]) {
+      if (!t.name || t.connector || /sentiero a|quota /.test(t.name)) continue;
+      const k = G.nearest(t.x, t.z, 300, (q) => G.inMain[q] && (!$('cMarked').checked || G.onMarked[q]));
+      if (k >= 0 && !seen.has(k)) { seen.add(k); starts.push(k); }
+    }
+  }
   const p = {
-    start: gen.start, loop: gen.type === 'loop', maxSac: SAC_OF_DIFF[gen.diff],
+    start: gen.start, starts, loop: gen.type === 'loop', maxSac: SAC_OF_DIFF[gen.diff],
     onlyMarked: $('cMarked').checked, viaPoi: $('cPoi').checked, avoidRoads: $('cRoads').checked,
     ranges: { d: readRange('cDmin', 'cDmax', 1), l: readRange('cLmin', 'cLmax', 1000), t: readRange('cTmin', 'cTmax', 60) },
     seed: (Date.now() * 2654435761) >>> 0,
@@ -847,22 +860,35 @@ async function runGenerator() {
   $('cGo').disabled = true;
   $('cMsg').textContent = 'Ricerca…';
   const res = await generateRoutes(p);
+  window.__lastGen = res;
   $('cGo').disabled = false;
   if (!res.routes.length) {
-    $('cMsg').textContent = `Nessun itinerario trovato con questi criteri (${res.attempts} tentativi). Prova ad allargare gli intervalli, ad alzare la difficoltà o a togliere "solo sentieri segnati".`;
+    // tell which criterion stops the search, with the values actually met
+    const r = res.rej, sv = res.seen, km = (m) => (m / 1000).toFixed(1);
+    const top = Object.entries(r).sort((a, b) => b[1] - a[1])[0];
+    let why = '';
+    if (top && top[1] > 0) {
+      if (top[0] === 'd') why = `I giri trovati salgono tra ${Math.round(sv.up[0])} e ${Math.round(sv.up[1])} m: il dislivello chiesto è fuori da questo intervallo.`;
+      else if (top[0] === 'l') why = `I giri trovati sono lunghi tra ${km(sv.L[0])} e ${km(sv.L[1])} km: la lunghezza chiesta è fuori da questo intervallo.`;
+      else if (top[0] === 't') why = `I giri trovati richiedono tra ${fmtTime(sv.min[0])} e ${fmtTime(sv.min[1])}: il tempo chiesto è fuori da questo intervallo.`;
+      else if (top[0] === 'poi') why = 'Nessun giro valido passa da una vetta o da un rifugio: prova a togliere quell\'opzione.';
+      else if (top[0] === 'overlap') why = 'Da qui i giri tornano quasi tutti per la stessa strada: prova "Da A a B" o un\'altra partenza.';
+    }
+    $('cMsg').textContent = `Nessun itinerario trovato con questi criteri (${res.attempts} tentativi${res.starts > 1 ? ` da ${res.starts} partenze` : ''}). ${why || 'Prova ad allargare gli intervalli o ad alzare la difficoltà.'}`;
     return;
   }
   $('cMsg').textContent = '';
   const G = graph();
   gen.routes = res.routes.map((r) => {
     const last = r.segs[r.segs.length - 1], endNode = (last & 1) === 0 ? G.eb[last >> 1] : G.ea[last >> 1];
-    const pois = r.pois.filter((k) => k !== gen.start);
+    const startName = gen.start >= 0 ? gen.startName : nameNear(G.nx[r.start], G.nz[r.start]) || `quota ${Math.round(groundHeightCubic(G.nx[r.start], G.nz[r.start]))} m`;
+    const pois = r.pois.filter((k) => k !== r.start);
     const summits = pois.filter((k) => G.poi[k] === 1).sort((a, b) => G.poiEle.get(b) - G.poiEle.get(a));
     const huts = pois.filter((k) => G.poi[k] === 2);
     const top = summits[0] ?? huts[0];
     const endName = G.poi[endNode] ? G.poiName.get(endNode) : nameNear(G.nx[endNode], G.nz[endNode]) || `quota ${Math.round(groundHeightCubic(G.nx[endNode], G.nz[endNode]))} m`;
-    const title = p.loop ? `Anello da ${gen.startName}${top !== undefined ? ` per ${G.poiName.get(top)}` : ''}` : `${gen.startName} → ${endName}`;
-    return { ...r, title, endName, loop: p.loop, diff: DIFF_OF_SAC(r.maxSac), via: [...summits, ...huts].map((k) => G.poiName.get(k)) };
+    const title = p.loop ? `Anello da ${startName}${top !== undefined ? ` per ${G.poiName.get(top)}` : ''}` : `${startName} → ${endName}`;
+    return { ...r, title, startName, endName, loop: p.loop, diff: DIFF_OF_SAC(r.maxSac), via: [...summits, ...huts].map((k) => G.poiName.get(k)) };
   });
   // same title twice: name the second place touched, else number the variants
   const used = new Map();
@@ -885,7 +911,7 @@ function showGenResults(res) {
     c.className = 'card';
     const via = r.via.length ? ` · ${r.via.slice(0, 3).map(esc).join(', ')}` : '';
     c.innerHTML = `<div class="t1"><span>${esc(r.title)}</span><span class="d d${r.diff}">${r.diff}</span></div>`
-      + `<div class="t2">${fmtKm(r.L)} · +${Math.round(r.up)} m · ${fmtTime(r.minutes)}${via}${r.roadL > 200 ? ` · ${fmtKm(r.roadL)} su strada` : ''}</div>`;
+      + `<div class="t2">${fmtKm(r.L)} · +${Math.round(r.up)} m · ${fmtTime(r.minutes)}${via}${r.roadL > 200 ? ` · ${fmtKm(r.roadL)} su strada` : ''}${r.stem > 300 ? ` · ${fmtKm(r.stem)} in comune andata/ritorno` : ''}</div>`;
     const g = document.createElement('button');
     g.className = 'gpx'; g.textContent = '⤓ GPX';
     g.addEventListener('click', (e) => { e.stopPropagation(); downloadGpx(r); });
@@ -918,10 +944,10 @@ function showGenRoute(k, card) {
     stops.push({ name: n, along });
   }
   const it = { title: r.title, ref: '✦', diff: r.diff, minutes: r.minutes, timeSrc: 'stima', loop: r.loop, stops: stops.sort((a, b) => a.along - b.along) };
-  profile = { it, pts, fromName: gen.startName, toName: r.loop ? gen.startName : r.endName };
+  profile = { it, pts, fromName: r.startName, toName: r.loop ? r.startName : r.endName };
   const p0 = pts[0], p1 = pts[pts.length - 1];
-  if (r.loop) setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza e arrivo · ${gen.startName}`, h: p0.h }, null);
-  else setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza · ${gen.startName}`, h: p0.h }, { x: p1.x, y: p1.h, z: p1.z, text: `Arrivo · ${r.endName}`, h: p1.h });
+  if (r.loop) setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza e arrivo · ${r.startName}`, h: p0.h }, null);
+  else setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza · ${r.startName}`, h: p0.h }, { x: p1.x, y: p1.h, z: p1.z, text: `Arrivo · ${r.endName}`, h: p1.h });
   setCeiling(Math.max(1500, Math.max(...pts.map((p) => p.h)) + 400));
   drawProfile();
   frameItinerary(pts);
@@ -948,8 +974,10 @@ function buildCreate() {
   for (const t of osm.trailheads) if (t.name && !t.connector && !/sentiero a|quota /.test(t.name) && !seen.has(t.name)) { seen.add(t.name); starts.push({ n: t.name, x: t.x, z: t.z }); }
   for (const h of osm.huts) if (h.name && !seen.has(h.name)) { seen.add(h.name); starts.push({ n: h.name, x: h.x, z: h.z }); }
   for (const pl of osm.places) if (!seen.has(pl.name)) { seen.add(pl.name); starts.push({ n: pl.name, x: pl.x, z: pl.z }); }
+  for (const [n, x, z] of osmMeta.localities || []) if (!seen.has(n)) { seen.add(n); starts.push({ n, x, z }); }
   starts.sort((a, b) => a.n.localeCompare(b.n, 'it'));
   for (const st of starts) { const o = document.createElement('option'); o.value = st.n; dl.appendChild(o); }
+  $('cStart').addEventListener('input', () => { if (!$('cStart').value.trim()) { gen.start = -1; $('cStartInfo').textContent = 'ovunque nella zona'; setRouteLabels(null, null); } });
   $('cStart').addEventListener('change', () => {
     const st = starts.find((q) => q.n === $('cStart').value);
     if (st) prepareGenerator().then(() => setGenStart(st.x, st.z, st.n));
@@ -968,6 +996,7 @@ function buildCreate() {
     $(id).querySelectorAll('button').forEach((q) => q.classList.toggle('on', q === b));
   }));
   seg('cType', 'type'); seg('cDiff', 'diff');
+  $('cMarked').addEventListener('change', () => { if (gen.start >= 0 && gen.startXZ) setGenStart(gen.startXZ[0], gen.startXZ[1], gen.startName); });
   $('cGo').addEventListener('click', (e) => { e.stopPropagation(); runGenerator(); });
   $('cBack').addEventListener('click', (e) => { e.stopPropagation(); $('cResults').hidden = true; $('cForm').hidden = false; clearItinerary(); });
   document.querySelector('#rail .ri[data-d="create"]').addEventListener('click', () => prepareGenerator());
@@ -1188,7 +1217,7 @@ async function main() {
         ui.drawer = 'create'; layoutPanels();
         const st = gen.names || nameNear(0, 0, 1);
         void st;
-        const cand = [...osm.trailheads, ...osm.huts, ...osm.places].find((q) => q.name === stName);
+        const cand = [...osm.trailheads, ...osm.huts, ...osm.places, ...(osmMeta.localities || []).map(([name, x, z]) => ({ name, x, z }))].find((q) => q.name === stName);
         if (cand) setGenStart(cand.x, cand.z, cand.name);
         for (const o of opts2) {
           const m = /^([dlt])(\d*\.?\d*)-(\d*\.?\d*)$/.exec(o);
