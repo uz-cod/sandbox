@@ -1149,8 +1149,8 @@ async function main() {
     const start = params.get('peak');
     const camParam = params.get('cam');
     if (camParam) {
-      const [x, y, z, yaw, pitch] = camParam.split(',').map(Number);
-      placeCamera(x, y, z, (yaw * Math.PI) / 180, (pitch * Math.PI) / 180);
+      const [x, y, z, yaw, pitch, vfov] = camParam.split(',').map(Number);
+      placeCamera(x, y, z, (yaw * Math.PI) / 180, (pitch * Math.PI) / 180, vfov ? (vfov * Math.PI) / 180 : Math.PI / 3, true);
     } else {
       const idx = Math.max(0, peaks.findIndex((p) => p.id === start || String(peaks.indexOf(p) + 1) === start));
       gotoPeak(idx);

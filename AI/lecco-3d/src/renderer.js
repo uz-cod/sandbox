@@ -18,7 +18,7 @@ import { createHeroTiles, buildTileIndices } from './hero-tiles.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply, invert } from './math.js';
 
 const GRID = 128;                // cells per clipmap level side (must match terrain.wgsl)
-const LEVELS = 10;
+const LEVELS = 10;                // ~65 km out; beyond the crop the far tiles draw the distant mountains
 const BASE_SPACING = 2;          // metres, finest level
 const MARGIN = 6000;             // precomputed region extends this far beyond the crop
 
@@ -29,7 +29,7 @@ const TREE_NEAR_MAX = 30000, TREE_FAR_MAX = 200000, HOUSE_MAX = 120000, TREE_STR
 // Frame uniform layout (floats), see struct Frame in common.wgsl
 const U_VIEWPROJ = 0, U_INVVP = 16, U_CAM = 32, U_SUN = 36, U_SUNCOL = 40, U_TERR = 44, U_EXT = 48, U_SCREEN = 52, U_FOG = 56, U_MISC = 60, U_GRID = 64, U_CLOUDS = 68, U_SEL = 72, U_SEASON = 76, U_QUAL = 80;
 
-export async function createRenderer(canvas, { heights, water, land, crest }, osm, opts) {
+export async function createRenderer(canvas, { heights, water, land, crest, far }, osm, opts) {
   if (!navigator.gpu) throw new Error('WebGPU non disponibile in questo browser.');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('Nessun adattatore WebGPU disponibile.');
@@ -50,8 +50,11 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   const patches = crest ? meta.crest.patches : [];
   let rows = N;
   const patchRow = patches.map((pt) => { const r = rows; rows += pt.h; return r; });
+  const farRow = rows;
+  if (far) rows += far.h;
   const heightTex = device.createTexture({ size: [N, rows], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   device.queue.writeTexture({ texture: heightTex }, heights, { bytesPerRow: N * 4 }, [N, N]);
+  if (far) device.queue.writeTexture({ texture: heightTex, origin: [0, farRow] }, far.data, { bytesPerRow: far.w * 4 }, [far.w, far.h]);
   patches.forEach((pt, k) => {
     device.queue.writeTexture({ texture: heightTex, origin: [0, patchRow[k]] }, crest, { offset: pt.offset * 4, bytesPerRow: pt.w * 4 }, [pt.w, pt.h]);
   });
@@ -59,6 +62,8 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   const f1 = (v) => v.toFixed(1);
   const crestWGSL =
     `const A2C: bool = ${SAMPLES > 1};\n` +
+    (far ? `const FAR_O = vec2f(${far.origin[0].toFixed(1)}, ${far.origin[1].toFixed(1)});\nconst FAR_SP: f32 = ${far.spacing.toFixed(1)};\nconst FAR_W: i32 = ${far.w};\nconst FAR_H: i32 = ${far.h};\nconst FAR_ROW: i32 = ${farRow};\n`
+      : 'const FAR_O = vec2f(0.0);\nconst FAR_SP: f32 = 1.0;\nconst FAR_W: i32 = 0;\nconst FAR_H: i32 = 0;\nconst FAR_ROW: i32 = 0;\n') +
     `const CREST_N: i32 = ${patches.length};\nconst CREST_SP: f32 = ${patches.length ? f1(patches[0].spacing) : '4.0'};\n` +
     `var<private> CREST_RECT: ${'array<vec4f, ' + Math.max(1, patches.length) + '>'} = ${arr('vec4f', patches.map((pt) => `vec4f(${f1(pt.origin[0])}, ${f1(pt.origin[1])}, ${pt.w}.0, ${pt.h}.0)`))};\n` +
     `var<private> CREST_ROW: array<i32, ${Math.max(1, patches.length)}> = ${arr('i32', patchRow.map(String))};\n` +
@@ -85,7 +90,7 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   frame.set([1.0 * 3.3, 0.94 * 3.3, 0.84 * 3.3, 0], U_SUNCOL);
   frame.set([meta.origin[0], meta.origin[1], meta.spacing, N], U_TERR);
   frame.set([extOrigin[0], extOrigin[1], EXT_SIZE, 1 / EXT_SIZE], U_EXT);
-  frame.set([5.5e-5, 1 / 1700, opts.exposure, 2 * Math.tan(FOV_Y / 2)], U_FOG);
+  frame.set([2.4e-5, 1 / 1700, opts.exposure, 2 * Math.tan(FOV_Y / 2)], U_FOG);   // clear day: the Alps visible ~150-200 km away
   frame.set([opts.snowLine, opts.relief, opts.debug, 0], U_MISC);
   frame.set(osm.gridInfo, U_GRID);
   frame.set([opts.cloudSeed[0], opts.cloudSeed[1], opts.clouds, 0], U_CLOUDS);
@@ -395,6 +400,16 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
   device.queue.writeBuffer(indexBuf, 0, idx);
   // hero regions: 256 m tiles with per-tile LOD and frustum culling (src/hero-tiles.js)
   const heroTiles = createHeroTiles();
+  // distant mountains: 250 m tiles over the far grid, skipping what lies inside the crop
+  const FAR_IN = 900, CROP_H = (meta.samples - 1) * meta.spacing / 2;
+  const farTiles = far ? createHeroTiles({
+    regions: [{ min: far.origin, max: [far.origin[0] + (far.w - 1) * far.spacing, far.origin[1] + (far.h - 1) * far.spacing] }],
+    cell: far.spacing, kind: 2, fine: 0, drop: 3500,
+    height: (x, z) => { const i = Math.round((x - far.origin[0]) / far.spacing), j = Math.round((z - far.origin[1]) / far.spacing);
+      return far.data[Math.min(far.h - 1, Math.max(0, j)) * far.w + Math.min(far.w - 1, Math.max(0, i))]; },
+    skip: (x0, z0, x1, z1) => x0 > -CROP_H + FAR_IN - 250 && x1 < CROP_H - FAR_IN + 250 && z0 > -CROP_H + FAR_IN - 250 && z1 < CROP_H - FAR_IN + 250,
+  }) : null;
+  let farInstBuf = null;
   const tileIdx = buildTileIndices();
   const heroIndexBuf = device.createBuffer({ size: tileIdx.idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(heroIndexBuf, 0, tileIdx.idx);
@@ -487,7 +502,7 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
       for (let c = 0; c < 4; c++) clipPlanes[p * 4 + c] = vp[c * 4 + 3] + sg * vp[c * 4 + r];
     }
     clipStats.blocks = 0; clipStats.verts = 0;
-    const yLo = 150 - cam.y, yHi = 2700 - cam.y;          // terrain height range (conservative)
+    const yLo = 0 - cam.y, yHi = 2700 - cam.y;            // terrain height range of the clipmap (the far tiles draw the distant Alps)
     for (let l = 0; l < nl; l++) {
       const s = levelData[l * 8 + 2], ox = levelData[l * 8] - cam.x, oz = levelData[l * 8 + 1] - cam.z;
       const vb = levelVariant[l] * NB * NB;
@@ -503,8 +518,27 @@ export async function createRenderer(canvas, { heights, water, land, crest }, os
           if (a * (a >= 0 ? x1 : x0) + b * (b >= 0 ? yHi : yLo) + c * (c >= 0 ? z1 : z0) + d < 0) inside = false;
         }
         if (!inside) continue;
+        if (far) {
+          const L = CROP_H + FAR_IN + 4 * s;
+          if (x0 + cam.x > L || x1 + cam.x < -L || z0 + cam.z > L || z1 + cam.z < -L) continue;
+        }
         pass.drawIndexed(blockCount[k], 1, blockFirst[k], 0, l);
         clipStats.blocks++; clipStats.verts += blockCount[k] / 6 * 4;
+      }
+    }
+    if (farTiles) {
+      const nFar = farTiles.update(vp, cam, h, Math.tan(fov / 2), 400000, heroTau * 1.5, vertsPerLod);
+      if (nFar > 0) {
+        const inst = farTiles.inst;
+        if (!farInstBuf) farInstBuf = device.createBuffer({ size: inst.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+        device.queue.writeBuffer(farInstBuf, 0, inst, 0, nFar * 8);
+        pass.setPipeline(heroPipe);
+        pass.setIndexBuffer(heroIndexBuf, 'uint32');
+        pass.setVertexBuffer(0, farInstBuf);
+        for (let k = 0; k < 4; k++) {
+          const c = farTiles.counts[k];
+          if (c > 0) pass.drawIndexed(tileIdx.ranges[k].count, c, tileIdx.ranges[k].first, 0, farTiles.offsets[k]);
+        }
       }
     }
     const nTiles = heroTiles.update(vp, cam, h, Math.tan(fov / 2), frame[U_QUAL], heroTau, vertsPerLod);

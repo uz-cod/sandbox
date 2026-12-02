@@ -100,13 +100,20 @@ fn gridLinear(g: vec2f) -> f32 {
              mix(hLoad(b + vec2i(0, 1)), hLoad(b + vec2i(1, 1)), f.x), f.y);
 }
 
-// Beyond the 25 km crop: low rolling hills (placeholder until a real horizon ring exists).
+// Beyond the 25 km crop: the distant mountains (data/far: Copernicus GLO-90 on a 500 m grid,
+// stored in the height texture below the crest patches; FAR_* injected by renderer.js).
 // Mirrored in src/terrain-data.js (fallbackHeight) for the camera ground clamp.
+fn fLoad(p: vec2i) -> f32 {
+  return textureLoad(heightTex, vec2i(clamp(p.x, 0, FAR_W - 1), clamp(p.y, 0, FAR_H - 1) + FAR_ROW), 0).r;
+}
 fn fallbackHeight(xz: vec2f) -> f32 {
-  let a = sin(xz.x * 0.00031 + 1.3) * sin(xz.y * 0.00037 + 0.7);
-  let b = sin(xz.x * 0.00071 + xz.y * 0.00053 + 2.1);
-  let c = sin(xz.x * -0.00113 + xz.y * 0.00131 + 0.4);
-  return 420.0 + 260.0 * a + 120.0 * b + 60.0 * c;
+  if (FAR_W == 0) { return 300.0; }
+  let g = (xz - FAR_O) / FAR_SP;
+  let i = floor(g); let f = g - i; let b = vec2i(i);
+  let h = mix(mix(fLoad(b), fLoad(b + vec2i(1, 0)), f.x), mix(fLoad(b + vec2i(0, 1)), fLoad(b + vec2i(1, 1)), f.x), f.y);
+  // beyond the grid: fade to a low plain
+  let out = max(max(-g, g - vec2f(f32(FAR_W - 1), f32(FAR_H - 1))), vec2f(0.0));
+  return mix(h, 150.0, smoothstep(0.0, 30.0, length(out)));
 }
 
 // Returns (grid coords to sample, blend weight towards fallback).
@@ -119,7 +126,7 @@ fn edgeMap(xz: vec2f) -> vec3f {
   var m = select(g, -g, g < vec2f(0.0));
   m = select(m, 2.0 * maxg - m, m > vec2f(maxg));
   m = clamp(m, vec2f(0.0), vec2f(maxg));
-  return vec3f(m, smoothstep(300.0, 5000.0, d));
+  return vec3f(m, smoothstep(30.0, 1200.0, d));
 }
 // GLO-30 only (no crest patch): the precomputed normals use it, the crest adds its own gradient.
 fn heightBase(xz: vec2f) -> f32 {
@@ -277,6 +284,8 @@ fn zoneWeights(p: vec3f, nb: vec3f, curv: f32) -> vec3f {
   let snowLine = F.misc.x - northness * 250.0 + n1 * 120.0;
   var snowW = smoothstep(-0.15, 0.25, (h - snowLine) / 250.0 + curv * 0.12 + n2 * 0.35 + noise(p.xz / 17.0) * 0.2);
   snowW *= 1.0 - smoothstep(0.30, 0.50, slope - max(curv, 0.0) * 0.05);
+  // high Alps: snow and glaciers all year (except on the steepest faces)
+  snowW = max(snowW, smoothstep(2750.0, 3200.0, h + n1 * 150.0) * (1.0 - smoothstep(0.32, 0.5, slope)));
   return vec3f(forestW, rockW, snowW);
 }
 

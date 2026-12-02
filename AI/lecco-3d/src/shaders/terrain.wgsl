@@ -30,7 +30,8 @@ struct VSOut {
 // where the clipmap rings would be coarser and would erase the teeth (100 m cells at 6 km).
 // HERO_N, HERO_RECT (min x, z, max x, z) and HERO_COLS are prepended by renderer.js (src/peaks.js).
 const HERO_SP: f32 = 4.0;          // = CREST_SP: vertices sit on the crest patch samples
-const HERO_R0: f32 = 260.0;        // clipmap level spacing exceeds 4-6 m beyond ~250 m
+const HERO_R0: f32 = 260.0;
+const FAR_IN: f32 = 900.0;         // far tiles draw from this far beyond the crop edge        // clipmap level spacing exceeds 4-6 m beyond ~250 m
 fn inHero(xz: vec2f) -> bool {
   var r = false;
   for (var k = 0; k < HERO_N; k++) {
@@ -98,9 +99,9 @@ fn vsHero(@builtin(vertex_index) vid: u32, @location(0) tile: vec4f, @location(1
   if (i == n && sE > step) { cj = (cj + sE / 2u) / sE * sE; }
   if (j == 0u && sN > step) { ci = (ci + sN / 2u) / sN * sN; }
   if (j == n && sS > step) { ci = (ci + sS / 2u) / sS * sS; }
-  let xz = min(tile.xy + vec2f(f32(ci), f32(cj)) * HERO_SP, lim.xy);   // partial tiles at the region edge
+  let xz = min(tile.xy + vec2f(f32(ci), f32(cj)) * lim.z, lim.xy);   // partial tiles at the region edge; lim.z = cell (m)
   var o = terrainVertex(xz, false);
-  o.hero = 1.0;
+  o.hero = lim.w;                                                      // 1 hero region, 2 distant mountains
   return o;
 }
 
@@ -148,10 +149,13 @@ fn terrainVertex(xz: vec2f, fineFeatures: bool) -> VSOut {
       // watercourses: smooth bed sunk below the banks (deeper for wider ones)
       let bedW = 1.0 - smoothstep(-ft.rHalf * 0.4, 1.5, ft.rEdge);
       disp *= 1.0 - max(max(ft.padW, trailW), bedW);
-      h -= 0.15 * trailW + clamp(ft.rHalf * 0.35, 0.35, 1.8) * bedW;
+      h -= 0.15 * trailW + clamp(ft.rHalf * 0.3, 0.2, 1.5) * bedW;
     }
   }
-  let world = vec3f(xz.x, h + disp, xz.y);
+  // earth curvature (with standard refraction, R_eff = 7/6 R): the distant Alps sink below the
+  // straight horizon line by d^2 / 2R_eff (~1.5 km at 150 km)
+  let dc = distance(xz, F.camPos.xz);
+  let world = vec3f(xz.x, h + disp - dc * dc / (2.0 * 7.43e6), xz.y);
   var o: VSOut;
   o.pos = F.viewProj * vec4f(world - F.camPos.xyz, 1.0);
   o.world = world;
@@ -266,7 +270,11 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   // hero region hand-over: the fine Resegone mesh beyond HERO_R0, the clipmap elsewhere
   let cheb = max(abs(p.x - F.camPos.x), abs(p.z - F.camPos.z));
   let heroHere = inHero(p.xz) && cheb > HERO_R0;
-  if ((in.hero > 0.5) != heroHere) { discard; }
+  // distant mountains (far tiles) take over FAR_IN beyond the crop edge, with a small overlap
+  let od = max(abs(p.x - F.terr.x - 0.5 * (F.terr.w - 1.0) * F.terr.z), abs(p.z - F.terr.y - 0.5 * (F.terr.w - 1.0) * F.terr.z)) - 0.5 * (F.terr.w - 1.0) * F.terr.z;
+  if (in.hero > 1.5) { if (od < FAR_IN - 200.0) { discard; } }
+  else if (in.hero > 0.5) { if (!heroHere) { discard; } }
+  else if (heroHere || (FAR_W > 0 && od > FAR_IN)) { discard; }
 
   let toCam = F.camPos.xyz - p;
   let dist = length(toCam);
@@ -285,6 +293,13 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
     curv = ns.z;
     let sh = textureSampleLevel(shadeTex, linSamp, uv, 0.0);
     sunVis = sh.r; ao = sh.g; skyView = sh.b;
+  }
+  // distant mountains: smooth normals from the 250 m grid (no precomputed textures out there)
+  if (in.hero > 1.5 && !insideUnit(uv)) {
+    let e = FAR_SP * 0.6;
+    let hx = fallbackHeight(p.xz + vec2f(e, 0.0)) - fallbackHeight(p.xz - vec2f(e, 0.0));
+    let hz = fallbackHeight(p.xz + vec2f(0.0, e)) - fallbackHeight(p.xz - vec2f(0.0, e));
+    nBase = normalize(vec3f(-hx, 2.0 * e, -hz));
   }
   let w = waterAt(p.xz);
   var water = smoothstep(0.35, 0.65, w.r);
@@ -393,21 +408,21 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
       n = normalize(mix(n, nBase, m * 0.8));
     }
     // watercourses (Regione Lombardia RIRU): water surface, gravel banks, white water on steep reaches
-    if (ft.rEdge < 3.0 + pf) {
+    // real widths, no minimum on screen: streams vanish with distance like in reality (the Adda stays)
+    let riverFade = select(1.0 - smoothstep(150.0, 550.0, dist), 1.0, ft.rClass >= 3u);
+    if (ft.rEdge < 2.0 + pf && riverFade > 0.0) {
       let hw = ft.rHalf;
-      let hwe = max(hw, pf * 0.6);                     // keep thin streams visible from afar
-      let cov = hw / hwe * mix(1.0, 0.7, smoothstep(300.0, 4000.0, dist));
       let aa = pf * 0.5 + 0.08;
-      let wob = (noise(p.xz / 2.3) * 0.35 + noise(p.xz / 0.7) * 0.12) * min(hw, 2.0) * (1.0 - smoothstep(30.0, 300.0, dist));
+      let wob = (noise(p.xz / 2.3) * 0.35 + noise(p.xz / 0.7) * 0.12) * min(hw, 1.5) * (1.0 - smoothstep(30.0, 300.0, dist));
       let dcen = ft.rCenter + wob;
-      let wet = (1.0 - smoothstep(hwe - aa, hwe + aa, dcen)) * cov;
-      let bank = (1.0 - smoothstep(hw, hw + 0.8 + hw * 0.5, dcen)) * (1.0 - smoothstep(60.0, 900.0, dist));
-      let gravel = vec3f(0.36, 0.35, 0.32) * (0.8 + 0.4 * noise(p.xz / 0.35));
-      albedo = mix(albedo, gravel, bank * 0.75 * (1.0 - surf.snow * 0.6));
-      n = normalize(mix(n, nBase, bank * 0.6));
+      let wet = (1.0 - smoothstep(hw - aa, hw + aa, dcen)) * min(1.0, hw / max(pf * 0.5, 1e-3)) * riverFade;
+      let bank = (1.0 - smoothstep(hw, hw + 0.6 + hw * 0.4, dcen)) * (1.0 - smoothstep(30.0, 220.0, dist));
+      let gravel = vec3f(0.33, 0.32, 0.29) * (0.8 + 0.4 * noise(p.xz / 0.35));
+      albedo = mix(albedo, gravel, bank * 0.55 * (1.0 - surf.snow * 0.6));
+      n = normalize(mix(n, nBase, bank * 0.5));
       let steep = 1.0 - smoothstep(0.80, 0.95, nBase.y);
-      foam = wet * steep * select(1.0, 0.4, ft.rClass >= 3u) * (0.6 + 0.4 * noise(p.xz / 0.8 + vec2f(0.0, F.camPos.w * 1.5)));
-      water = max(water, wet * (1.0 - surf.snow * 0.8));
+      foam = wet * steep * select(0.6, 0.25, ft.rClass >= 3u) * (1.0 - smoothstep(60.0, 300.0, dist)) * (0.6 + 0.4 * noise(p.xz / 0.8 + vec2f(0.0, F.camPos.w * 1.5)));
+      water = max(water, wet * 0.85 * (1.0 - surf.snow * 0.8));
     }
     }
   }

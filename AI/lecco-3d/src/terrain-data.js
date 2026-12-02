@@ -3,6 +3,8 @@
 import meta from './generated/terrain.json';
 import blob from './generated/terrain.bin';
 import crestBlob from './generated/crest.bin';
+import farMeta from '../data/far/far.json';
+import farBlob from '../data/far/far.bin';
 
 export { meta };
 
@@ -31,10 +33,11 @@ export async function loadTerrain() {
   }
   terrain.heights = heights;
   const crest = await loadCrest();
-  return { heights, water, land, crest };
+  const far = await loadFar();
+  return { heights, water, land, crest, far };
 }
 
-export const terrain = { heights: null, crest: null };
+export const terrain = { heights: null, crest: null, far: null };
 
 // Crest patches (tools/bake-crest.mjs): 4 m residuals added to the base heights, one per
 // hero region, concatenated in crest.bin (patch.offset = first sample).
@@ -91,12 +94,30 @@ function crestCubic(x, z) {
   return 0;
 }
 
+// Distant mountains (data/far, tools/bake-far.mjs): 500 m grid, decoded once.
+async function loadFar() {
+  const stream = new Blob([farBlob]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const b = new Uint8Array(await new Response(stream).arrayBuffer());
+  const W = farMeta.w, H = farMeta.h, n = W * H, q = new Uint16Array(n), data = new Float32Array(n);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const s = j * W + i;
+    const a = i ? q[s - 1] : 0, bb = j ? q[s - W] : 0, c = i && j ? q[s - W - 1] : 0;
+    q[s] = (((b[s] << 8) | b[n + s]) + ((a + bb - c) & 0xffff)) & 0xffff;
+    data[s] = q[s] / 10 - 100;
+  }
+  terrain.far = { ...farMeta, data };
+  return terrain.far;
+}
 // Must match fallbackHeight() in shaders/common.wgsl.
 function fallbackHeight(x, z) {
-  const a = Math.sin(x * 0.00031 + 1.3) * Math.sin(z * 0.00037 + 0.7);
-  const b = Math.sin(x * 0.00071 + z * 0.00053 + 2.1);
-  const c = Math.sin(x * -0.00113 + z * 0.00131 + 0.4);
-  return 420 + 260 * a + 120 * b + 60 * c;
+  const F = terrain.far;
+  if (!F) return 300;
+  const gx = (x - F.origin[0]) / F.spacing, gz = (z - F.origin[1]) / F.spacing;
+  const cx = Math.min(F.w - 1.001, Math.max(0, gx)), cz = Math.min(F.h - 1.001, Math.max(0, gz));
+  const ix = Math.floor(cx), iz = Math.floor(cz), fx = cx - ix, fz = cz - iz, s = iz * F.w + ix, D = F.data;
+  const h = (D[s] * (1 - fx) + D[s + 1] * fx) * (1 - fz) + (D[s + F.w] * (1 - fx) + D[s + F.w + 1] * fx) * fz;
+  const out = Math.hypot(Math.max(-gx, gx - (F.w - 1), 0), Math.max(-gz, gz - (F.h - 1), 0));
+  return h + (150 - h) * smoothstep(0, 30, out);
 }
 
 function smoothstep(a, b, x) {
@@ -117,7 +138,7 @@ export function groundHeight(x, z) {
   const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
   const s = iz * N + ix;
   const h = (H[s] * (1 - fx) + H[s + 1] * fx) * (1 - fz) + (H[s + N] * (1 - fx) + H[s + N + 1] * fx) * fz;
-  const t = smoothstep(300, 5000, d);
+  const t = smoothstep(30, 1200, d);
   return (t > 0 ? h + (fallbackHeight(x, z) - h) * t : h) + crestLinear(x, z);
 }
 

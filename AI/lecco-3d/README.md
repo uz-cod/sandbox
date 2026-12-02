@@ -85,6 +85,14 @@ Netlify, run `npm run build` locally and commit dist/index.html).
   ranges dropped, a varied selection of the best ones returned (~0.1-0.5 s).
 - Times use the CAI formula (4 km/h, +400 m/h, −800 m/h); GPX export from the proposal cards.
 
+## Distant mountains
+
+`tools/bake-far.mjs` resamples 8 Copernicus GLO-90 tiles (45-47 N, 7-11 E, in data/raw/glo90/,
+not committed) on a 250 m grid -> committed data/far/far.bin (~1.4 MB): Monte Rosa, the Pennine
+and Lepontine Alps, Bernina, Disgrazia, the Orobie and Adamello around the 25 km scene. Drawn as
+250 m tiles (same LOD / culling system as the hero regions) beyond the crop, with the earth
+curvature (R_eff = 7/6 R), smooth normals from the grid and perennial snow above ~3000 m.
+
 ## How it works
 
 - **Bake** (`tools/bake-dem.mjs`, own GeoTIFF reader in `tools/tiff.mjs`): 25 × 25 km around
