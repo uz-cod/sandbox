@@ -992,8 +992,9 @@ function showRoadbook() {
   $('rbBody').innerHTML = `<div class="rbMeta">${fmtKm(r.L)} · +${Math.round(r.up)} m · ${fmtTime(r.minutes)} · <span class="d d${r.diff}">${r.diff}</span></div>`
     + (refs.length ? `<div class="rbRefs">${refs.map((l) => `<span class="rbRef" title="${esc(l.ends || '')}">${wmHtml(l.mark)}${esc(l.ref)}</span>`).join('')}</div>` : '')
     + `<p class="rbSum">${d.summary}</p><ul class="rbSteps">${steps}</ul>`
-    + '<div class="rbFoot"><span>Dati OSM: verifica sempre la segnaletica sul posto.</span><button class="gpx">⤓ GPX</button></div>';
-  $('rbBody').querySelector('.gpx').onclick = () => downloadGpx(r);
+    + '<div class="rbFoot"><span>Dati OSM: verifica sempre la segnaletica sul posto.</span><span><button class="gpx" id="rbPdf" title="Scheda stampabile / Salva come PDF">⎙ PDF</button> <button class="gpx" id="rbGpx">⤓ GPX</button></span></div>';
+  $('rbGpx').onclick = () => downloadGpx(r);
+  $('rbPdf').onclick = () => printRoadbook(r);
   $('rbBody').querySelectorAll('.rbS').forEach((li) => {
     const st = d.steps[+li.dataset.i];
     li.onmouseenter = () => { const p = r.pts[Math.min(r.pts.length - 1, r.pts.findIndex((q) => q.s >= st.s - 1))] || r.pts[0]; renderer.setCursor(p.x, p.z); };
@@ -1033,6 +1034,119 @@ function showGenRoute(k, card) {
   setCeiling(Math.max(...pts.map((p) => p.h)));
   drawProfile();
   frameItinerary(pts);
+}
+// Printable road book (A4): map of the route with the nearby trails, summits and huts, numbered
+// profile, summary and steps. Printed from a hidden iframe: the browser's "Save as PDF" makes the file.
+function printRoadbook(r) {
+  const pts = r.pts || (r.pts = routeGeometry(r.segs));
+  const d = r.desc || (r.desc = describeRoute(graph(), r, pts, routeMarks()));
+  const G = graph();
+  const plain = (h) => h.replace(/<(?!\/?b>)[^>]+>/g, '');
+  // ---- map (north up), bounding box of the route + 12 %
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+  const MW = 680, MH = 400;
+  let w = x1 - x0, h = z1 - z0;
+  const padX = Math.max(250, w * 0.12), padZ = Math.max(250, h * 0.12);
+  x0 -= padX; x1 += padX; z0 -= padZ; z1 += padZ; w = x1 - x0; h = z1 - z0;
+  const sc = Math.min(MW / w, MH / h), ox = (MW - w * sc) / 2, oz = (MH - h * sc) / 2;
+  const X = (x) => (ox + (x - x0) * sc).toFixed(1), Z = (z) => (oz + (z - z0) * sc).toFixed(1);
+  const inBox = (x, z) => x > x0 && x < x1 && z > z0 && z < z1;
+  let trails = '';
+  for (let e = 0; e < G.E; e++) {
+    const a = G.off[e], b = G.off[e + 1];
+    let any = false;
+    for (let i = a; i < b && !any; i++) any = inBox(G.px[i], G.pz[i]);
+    if (!any) continue;
+    let pl = '';
+    for (let i = a; i < b; i++) pl += `${X(G.px[i])},${Z(G.pz[i])} `;
+    trails += `<polyline points="${pl}" class="${G.flags[e] & 16 ? 'rd' : G.flags[e] & 8 ? 'mk' : 'tr'}"/>`;
+  }
+  // summits and huts, labels placed greedily without overlaps (summits first, by height)
+  let pois = '';
+  const boxes = [];
+  const place = (x, z, text, sym) => {
+    const px = +X(x), pz = +Z(z), tw = text.length * 4.3 + 4;
+    for (const [dx, anchor] of [[5, 'start'], [-5, 'end']]) {
+      const bx = anchor === 'start' ? px + dx : px + dx - tw, by = pz - 6;
+      if (bx < 2 || bx + tw > MW - 2 || boxes.some((q) => bx < q[0] + q[2] && bx + tw > q[0] && by < q[1] + 10 && by + 10 > q[1])) continue;
+      boxes.push([bx, by, tw]);
+      pois += `${sym}<text x="${px + dx}" y="${pz + 3}" text-anchor="${anchor}" class="pt">${esc(text)}</text>`;
+      return;
+    }
+    pois += sym;
+  };
+  const pk = (osmMeta.peakLabels || []).filter(([x, z]) => inBox(x, z)).sort((a, b) => b[2] - a[2]);
+  for (const [x, z, ele, , name] of pk) place(x, z, `${name} ${Math.round(ele)}`, `<path d="M${X(x)} ${+Z(z) - 4}l4 7h-8z" class="pk"/>`);
+  for (const hh of osm.huts) if (hh.name && inBox(hh.x, hh.z)) place(hh.x, hh.z, hh.name, `<rect x="${+X(hh.x) - 3}" y="${+Z(hh.z) - 3}" width="6" height="6" class="ht"/>`);
+  const route = pts.map((p) => `${X(p.x)},${Z(p.z)}`).join(' ');
+  const at = (s) => pts[Math.max(0, pts.findIndex((q) => q.s >= s - 1))];
+  const dots = d.steps.map((st, i) => { if (r.loop && st.kind === 'end') return ''; const p = at(st.s); return `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r="6.5" class="dot k${st.kind}"/><text x="${X(p.x)}" y="${+Z(p.z) + 3}" class="dn">${i + 1}</text>`; }).join('');
+  const barM = [200, 500, 1000, 2000, 5000].find((m) => m * sc > 70) || 5000;
+  const map = `<svg viewBox="0 0 ${MW} ${MH}" class="map"><rect width="${MW}" height="${MH}" class="bg"/>${trails}${pois}`
+    + `<polyline points="${route}" class="rt"/>${dots}`
+    + `<g transform="translate(14 ${MH - 16})"><rect width="${(barM * sc).toFixed(1)}" height="4" class="bar"/><text y="-4" class="pt">${barM >= 1000 ? `${barM / 1000} km` : `${barM} m`}</text></g>`
+    + `<g transform="translate(${MW - 20} 24)"><path d="M0 -14l6 14h-12z" class="pk"/><text y="12" class="dn" style="fill:#333">N</text></g></svg>`;
+  // ---- profile
+  const PW = 680, PH = 150, ml = 38, mb = 18, mt = 8;
+  const L = pts[pts.length - 1].s;
+  let hMin = Infinity, hMax = -Infinity;
+  for (const p of pts) { hMin = Math.min(hMin, p.h); hMax = Math.max(hMax, p.h); }
+  const lo = Math.floor((hMin - 40) / 100) * 100, hi = Math.ceil((hMax + 40) / 100) * 100;
+  const PX = (s) => (ml + (s / L) * (PW - ml - 6)).toFixed(1), PY = (hv) => (mt + (1 - (hv - lo) / (hi - lo)) * (PH - mt - mb)).toFixed(1);
+  const stepH = hi - lo > 900 ? 500 : hi - lo > 400 ? 200 : 100;
+  let grid = '';
+  for (let v = Math.ceil(lo / stepH) * stepH; v <= hi; v += stepH) grid += `<line x1="${ml}" x2="${PW - 6}" y1="${PY(v)}" y2="${PY(v)}" class="gl"/><text x="${ml - 4}" y="${+PY(v) + 3}" class="ax" text-anchor="end">${v}</text>`;
+  for (let s = 1000; s < L; s += L > 12000 ? 2000 : 1000) grid += `<text x="${PX(s)}" y="${PH - 4}" class="ax" text-anchor="middle">${s / 1000} km</text>`;
+  const line = pts.map((p) => `${PX(p.s)},${PY(p.h)}`).join(' ');
+  const pdots = d.steps.map((st, i) => `<circle cx="${PX(st.s)}" cy="${PY(st.h)}" r="6" class="dot k${st.kind}"/><text x="${PX(st.s)}" y="${+PY(st.h) + 3}" class="dn">${i + 1}</text>`).join('');
+  const prof = `<svg viewBox="0 0 ${PW} ${PH}" class="prof">${grid}<polygon points="${ml},${PH - mb} ${line} ${PW - 6},${PH - mb}" class="pa"/><polyline points="${line}" class="pl"/>${pdots}</svg>`;
+  // ---- steps
+  const wm = (m) => (m ? `<span class="wm" style="background:linear-gradient(${m[0]} 0 33%, ${m[1]} 33% 67%, ${m[0]} 67%)"></span>` : '');
+  const rows = d.steps.map((st, i) => `<tr><td class="n"><span class="dot k${st.kind}">${i + 1}</span></td><td class="km">${(st.s / 1000).toFixed(1).replace('.', ',')}</td>`
+    + `<td class="q">${esc(st.sub || '')}</td><td><b>${esc(st.title)}</b>${st.text ? `<div>${wm(st.mark)}${plain(st.text)}</div>` : ''}${st.sign ? `<div><span class="sign">${esc(st.sign)}</span></div>` : ''}</td></tr>`).join('');
+  const refs = [];
+  for (const l of d.legs) if (l.ref && !refs.some((q) => q.ref === l.ref)) refs.push(l);
+  const html = `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font: 10pt/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1b1b1b; margin: 0; }
+    h1 { font-size: 15pt; margin: 0 0 2px; } .meta { color: #555; margin-bottom: 6px; }
+    .d { font: 600 8.5pt ui-monospace, monospace; padding: 0 4px; border-radius: 3px; color: #111; }
+    .dT { background: #4dcc66; } .dE { background: #ffb826; } .dEE { background: #f24533; color: #fff; } .dEEA { background: #b366ff; color: #fff; }
+    .refs span { display: inline-flex; align-items: center; gap: 3px; font: 600 8.5pt ui-monospace, monospace; border: 1px solid #ccc; border-radius: 3px; padding: 0 4px; margin-right: 3px; }
+    .wm { display: inline-block; width: 12px; height: 9px; border-radius: 1.5px; box-shadow: 0 0 0 .6px #888; vertical-align: -1px; margin-right: 3px; }
+    .sum { margin: 6px 0 8px; }
+    svg { width: 100%; display: block; } .map { border: 1px solid #bbb; border-radius: 4px; margin-bottom: 6px; }
+    .bg { fill: #f6f4ee; } .tr { fill: none; stroke: #b9b3a6; stroke-width: .8; } .mk { fill: none; stroke: #c98b7a; stroke-width: 1; stroke-dasharray: 3 2; }
+    .rd { fill: none; stroke: #9a9a9a; stroke-width: 1.4; }
+    .rt { fill: none; stroke: #6a4dff; stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; opacity: .9; }
+    .pk { fill: #7a5a2b; } .ht { fill: #e08a00; } .pt { font-size: 8px; fill: #333; } .bar { fill: #333; }
+    .dot { fill: #6a4dff; stroke: #fff; stroke-width: 1.2; } .dot.kstart { fill: #2fa35a; } .dot.kend { fill: #d9352b; }
+    .dn { font: 700 7.5px system-ui, sans-serif; fill: #fff; text-anchor: middle; }
+    .gl { stroke: #ddd; stroke-width: .6; } .ax { font-size: 8px; fill: #666; } .pa { fill: #6a4dff; fill-opacity: .12; } .pl { fill: none; stroke: #6a4dff; stroke-width: 1.6; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; } tr { break-inside: avoid; }
+    td { vertical-align: top; padding: 3px 4px; border-bottom: 1px solid #e3e3e3; } td.km, td.q { white-space: nowrap; color: #555; font: 8.5pt ui-monospace, monospace; }
+    td.n { width: 20px; } td.n .dot { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #6a4dff; color: #fff; font: 700 7.5pt system-ui; }
+    td.n .dot.kstart { background: #2fa35a; } td.n .dot.kend { background: #d9352b; }
+    .sign { display: inline-block; margin-top: 2px; font-size: 8.5pt; background: #fff; border: 1px solid #ccc; border-left: 4px solid #d33; border-radius: 2px 6px 6px 2px; padding: 0 6px; }
+    .foot { margin-top: 8px; font-size: 7.5pt; color: #666; }
+  </style></head><body>
+    <h1>${esc(r.title)}</h1>
+    <div class="meta">${r.loop ? `Anello da ${esc(r.startName)}` : `${esc(r.startName)} → ${esc(r.endName)}`} · ${fmtKm(r.L)} · +${Math.round(r.up)} m / −${Math.round(r.dn ?? r.up)} m · ${fmtTime(r.minutes)} (stima CAI) · <span class="d d${r.diff}">${r.diff}</span></div>
+    ${refs.length ? `<div class="refs">${refs.map((l) => `<span>${wm(l.mark)}${esc(l.ref)}</span>`).join('')}</div>` : ''}
+    <p class="sum">${d.summary}</p>
+    ${map}${prof}
+    <table>${rows}</table>
+    <div class="foot">Montagne di Lecco · scheda generata il ${new Date().toLocaleDateString('it-IT')}. Percorso calcolato automaticamente sulla rete OpenStreetMap: tempi stimati (4 km/h, +400 m/h, −800 m/h);
+      verifica sempre segnaletica, condizioni e difficoltà sul posto. Dati © OpenStreetMap contributors (ODbL), DTM © Regione Lombardia (IODL 2.0).</div>
+  </body></html>`;
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+  window.__lastPrint = html;
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { console.warn(e); } setTimeout(() => f.remove(), 60000); }, 250);
 }
 function downloadGpx(r) {
   const pts = r.pts || (r.pts = routeGeometry(r.segs));

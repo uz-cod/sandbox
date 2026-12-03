@@ -52,6 +52,17 @@ function simplify(pts, tol) {
 // Landmarks [name, x, z, ele, kind] (kind 0 guidepost, 1 pass / saddle, 2 water, 3 church / chapel,
 // 4 shrine, 5 viewpoint) and destination signs [node, edge, leavesFromA, text]: the sign's "to" way
 // is matched to the graph edge leaving the junction node in the same direction.
+// "PIANI D'ERNA" -> "Piani d'Erna" (signs are often typed in capitals)
+const SMALL = new Set(['di', 'del', 'della', 'dei', 'degli', 'delle', 'da', 'dal', 'dalla', 'al', 'alla', 'ai', 'agli', 'alle', 'e', 'a', 'in', 'per', 'la', 'il', 'lo', 'le', 'gli']);
+function titleCase(v) {
+  if (v !== v.toUpperCase()) return v;
+  return v.toLowerCase().split(/(\s+|-|\/)/).map((w, i) => {
+    if (i > 0 && SMALL.has(w)) return w;
+    const m = /^([a-z]')(.+)$/.exec(w);        // d'erna -> d'Erna
+    if (m) return (i === 0 ? m[1][0].toUpperCase() + m[1].slice(1) : m[1]) + m[2][0].toUpperCase() + m[2].slice(1);
+    return w ? w[0].toUpperCase() + w.slice(1) : w;
+  }).join('').replace(/\b(Cai|Sec|Sel|Gam|Ana)\b/g, (x) => x.toUpperCase());
+}
 function bakeSigns(nodeXZ, edges, log) {
   if (!existsSync(GUIDEPOSTS)) { log('graph: data/osm/guideposts.json missing, no signposts'); return { marks: [], signs: [] }; }
   const els = JSON.parse(readFileSync(GUIDEPOSTS, 'utf8')).elements || [];
@@ -70,8 +81,8 @@ function bakeSigns(nodeXZ, edges, log) {
     if (kind < 0) continue;
     const [x, z] = toXZ(lat, lon);
     if (!inBox(x, z)) continue;
-    const name = (t.name || '').trim() || (kind === 2 ? (t.natural === 'spring' ? 'Sorgente' : 'Fontana') : '');
-    if (!name && kind !== 0) continue;
+    const name = titleCase((t.name || '').trim()) || (kind === 2 ? (t.natural === 'spring' ? 'Sorgente' : 'Fontana') : '');
+    if (!name) continue;
     marks.push([name, Math.round(x), Math.round(z), eleOf(t), kind]);
   }
   // node -> incident edges
@@ -105,32 +116,46 @@ function bakeSigns(nodeXZ, edges, log) {
     const t = r.tags, mem = r.members || [];
     const nodeOfRole = (re) => mem.find((m) => m.type === 'node' && re.test(m.role || '') && m.lat != null);
     const at = nodeOfRole(/^intersection$/) || nodeOfRole(/^(sign|guidepost)$/);
-    const to = mem.find((m) => m.type === 'way' && m.role === 'to' && m.geometry?.length);
-    const dest = (t.destination || t.name || '').split(';').map((v) => v.trim()).filter(Boolean);
-    if (!at || !to || !dest.length) continue;
+    const toW = mem.find((m) => m.type === 'way' && (m.role || '').trim() === 'to' && m.geometry?.length);
+    const toN = mem.find((m) => m.type === 'node' && m.role === 'to' && m.lat != null);
+    const dest = (t.destination || '').split(';').map((v) => titleCase(v.trim())).filter(Boolean);
+    if (!at || (!toW && !toN) || !dest.length) continue;
     tried++;
     const [ix, iz] = toXZ(at.lat, at.lon);
     if (!inBox(ix, iz)) continue;
     const k = nearestNode(ix, iz, 45);
     if (k < 0) continue;
+    // "to" as a polyline: the way, or the segment junction -> "to" node
     const W = [];
-    for (const g of to.geometry) { const [x, z] = toXZ(g.lat, g.lon); W.push(x, z); }
-    let best = -1, bd = 14, bdir = 0;
+    if (toW) for (const g of toW.geometry) { const [x, z] = toXZ(g.lat, g.lon); W.push(x, z); }
+    else { const [x, z] = toXZ(toN.lat, toN.lon); W.push(nodeXZ[2 * k], nodeXZ[2 * k + 1], x, z); }
+    let best = -1, bd = toW ? 14 : 18, bdir = 0;
     for (const e of inc[k]) {
       const fromA = edges[e].a === k;
-      for (const d of [15, 35]) {
+      for (const d of toW ? [15, 35] : [10, 25]) {
         const [px, pz] = pointAlong(edges[e].pts, fromA, d);
         const dd = distToLine(px, pz, W);
         if (dd < bd) { bd = dd; best = e; bdir = fromA ? 1 : 0; }
       }
     }
     if (best < 0) continue;
-    const times = String(t.time || t['destination:time'] || '').split(';').map((v) => v.trim().replace(/^(\d+)[:.](\d\d)$/, (_, h, m) => (h === '0' ? `${+m} min` : `${h}h${m === '00' ? '' : m}`)));
+    const times = String(t.time || t['destination:time'] || '').split(';').map((v) => v.trim().replace(/^(\d+)[:.](\d\d)$/, (_, h, m) => (+h === 0 ? `${+m} min` : `${+h}h${m === '00' ? '' : m}`)));
     const dists = String(t.distance || '').split(';').map((v) => v.trim());
-    const text = dest.map((d, i) => [d, times[i] || '', dists[i] || ''].filter(Boolean).join(' ')).join(' · ');
-    signs.push([k, best, bdir, text]);
+    const text = dest.map((d, i) => [d, times[i] || '', dists[i] ? `${dists[i]}${/\d$/.test(dists[i]) ? ' km' : ''}` : ''].filter(Boolean).join(' ')).join(' · ');
+    const ref = (t['destination:ref'] || '').split(';')[0].trim();
+    signs.push([k, best, bdir, ref ? `[${ref}] ${text}` : text]);
   }
-  log(`graph: ${marks.length} landmarks (${marks.filter((m) => m[4] === 0).length} guideposts), ${signs.length}/${tried} destination signs matched to edges`);
+  // several panels on the same post pointing the same way -> one text
+  const merged = new Map();
+  for (const [k, e, dir, text] of signs) {
+    const key = `${k}:${e}`, prev = merged.get(key);
+    if (!prev) merged.set(key, [k, e, dir, text]);
+    else if (!prev[3].includes(text)) prev[3] += ` · ${text}`;
+  }
+  const nSigns = signs.length;
+  signs.length = 0; signs.push(...merged.values());
+  log(`graph: ${nSigns} signs on ${signs.length} junction branches`);
+  log(`graph: ${marks.length} landmarks (${marks.filter((m) => m[4] === 0).length} guideposts), ${signs.length}/${tried} destination signs matched to edges`.replace(String(signs.length) + "/", String(nSigns) + "/"));
   return { marks, signs };
 }
 

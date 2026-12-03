@@ -75,7 +75,7 @@ DecompressionStream). La pagina funziona offline e da file://.
 | OSM sentieri, relazioni, rifugi, croci, vette | `data/osm/extract.json` | `node tools/fetch-osm.mjs` (Overpass; dal cloud Overpass è spesso bloccato) | sì |
 | OSM extra (ponti, landuse, funivie, stazioni, nomi luoghi) | `data/osm/extra.json` | export da overpass-turbo.eu con `tools/overpass-extra.overpassql` (fatto da Davide a mano) | sì |
 | OSM rete completa per itinerari e grafo | `data/osm/network.json` (48 MB) | export manuale Overpass (vie dei sentieri + strade membri di relazioni hiking) | sì |
-| OSM cartelli ai bivi (`information=guidepost`, relazioni `destination_sign`), selle/passi, sorgenti e fontane, chiese/cappelle, edicole, punti panoramici | `data/osm/guideposts.json` (opzionale) | `NODE_USE_ENV_PROXY=1 node tools/fetch-guideposts.mjs`, oppure export da overpass-turbo.eu con `tools/overpass-guideposts.overpassql` | sì (quando c'è) |
+| OSM cartelli ai bivi (`information=guidepost`, relazioni `destination_sign`), selle/passi, sorgenti e fontane, chiese/cappelle, edicole, punti panoramici | `data/osm/guideposts.json` (opzionale) | `NODE_USE_ENV_PROXY=1 node tools/fetch-guideposts.mjs`, oppure export da overpass-turbo.eu con `tools/overpass-guideposts.overpassql` | sì (export manuale di Davide, 03/12/2026: 2613 cartelli, 2857 destination_sign, ~2500 agganciati ai sentieri) |
 | Reticolo idrico RIRU (fiumi) | `data/hydro/riru.json` | `python3 tools/fetch_riru.py` | sì |
 | Foto di riferimento | `data/reference/` | solo test di silhouette, mai incluse nel bundle | sì |
 
@@ -118,7 +118,8 @@ Sistema di riferimento: metri locali centrati su 45.885 N 9.40 E (`src/peaks.js`
 - `route-gen.js`: decodifica grafo, misura archi sul terreno, Web Worker (Dijkstra con heap,
   waypoint casuali, penalità sugli archi riusati, anelli in vetta, gambo "lollipop" ≤ 40%),
   tempi formula CAI (4 km/h, +400 m/h, −800 m/h), `routeGeometry`.
-- `route-describe.js`: scaletta dell'itinerario generato (tratti per numero di sentiero, bivi con
+- `route-describe.js` (+ `printRoadbook` in main.js: scheda A4 stampabile / "Salva come PDF" con mappa
+  vettoriale dei sentieri vicini, profilo numerato, scaletta e cartelli): scaletta dell'itinerario generato (tratti per numero di sentiero, bivi con
   "lascia il X e a destra sul Y verso Z", vette/rifugi/località toccati, punto più alto, riassunto).
 - `osm-data.js`, `terrain-data.js`, `trees.js`, `peaks.js` (CROP, HERO_REGIONS, CLASSICS, hub),
   `viewpoints.js`, `math.js`.
@@ -145,8 +146,6 @@ Sistema di riferimento: metri locali centrati su 45.885 N 9.40 E (`src/peaks.js`
 
 ## 7. Backlog / idee aperte (solo su richiesta di Davide)
 
-- Cartelli ai bivi: codice pronto (bake + Descrizione + GPX), manca il file `data/osm/guideposts.json`
-  (Overpass non raggiungibile dal cloud il 03/12/2026: da esportare a mano).
 - Cervino più nitido (patch GLO-30 dedicata), nomi delle vette alpine lontane.
 - Laghi fuori dal crop disegnati come acqua.
 - Fase 2 idea dell'amico: caricare GPX delle uscite fatte.

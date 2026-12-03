@@ -87,9 +87,10 @@ export function describeRoute(G, r, pts, marks) {
       l.label = nm && (kind === 3 || kind === 2) ? nm : KIND_LABEL[kind]; l.marked = false;
     } else {
       l.marked = true;
-      const e = segs[l.i0] >> 1;
-      const R = G.sets[G.rset[e]].map((ri) => G.routes[ri]).find((q) => (q[0] || q[3]) === l.key) || ['', '', '', '', ''];
-      l.ref = R[0]; l.label = R[0] ? `sentiero ${R[0]}` : R[3]; l.mark = waymark(R[4]);
+      let R = null;
+      for (let i = l.i0; i <= l.i1 && !R; i++) R = G.sets[G.rset[segs[i] >> 1]].map((ri) => G.routes[ri]).find((q) => (q[0] || q[3]) === l.key);
+      R = R || ['', '', '', l.key, ''];
+      l.ref = R[0]; l.label = R[0] ? `sentiero ${R[0]}` : `percorso «${R[3]}»`; l.mark = waymark(R[4]);
       l.ends = R[1] && R[2] ? `${R[1]} – ${R[2]}` : (R[3] && R[0] ? R[3] : '');
     }
     let up = 0, dn = 0;
@@ -143,7 +144,8 @@ export function describeRoute(G, r, pts, marks) {
     const l = legs[k], s = l.s0, i = idxAt(pts, s);
     const turn = turnWord(((bearing(pts, i, i + 3) - bearing(pts, i - 3, i) + 540) % 360) - 180);
     const gp = lm.find((q) => q.kind === 'sign' && q.name && Math.abs(q.s - s) < 70);
-    const at = gp || nameAt(s, 160), nx = nextMark(s);
+    const at = gp || nameAt(s, 160);
+    const nx = marksOn.find((q) => q.s > s + 100 && target(q) && (!at || q.name !== at.name)) || { name: endName };
     const prevL = legs[k - 1];
     const leave = prevL.marked && l.marked ? `lascia il ${prevL.ref || prevL.label} e ` : '';
     const verb = turn === 'prosegui' ? 'prosegui sul' : `${turn} sul`;
@@ -158,7 +160,7 @@ export function describeRoute(G, r, pts, marks) {
     const sg = signAt(i);
     if (!sg || degree(i) < 3) continue;
     const s = s0[i];
-    if (steps.some((st) => Math.abs(st.s - s) < 150)) continue;
+    if (steps.some((st) => Math.abs(st.s - s) < 400)) continue;
     const gp = lm.find((q) => q.kind === 'sign' && q.name && Math.abs(q.s - s) < 70);
     if (gp) gp.used = true;
     steps.push({ s, h: hAt(s), kind: 'junction', title: gp ? gp.name : 'Bivio', sub: `${Math.round(gp?.ele || hAt(s))} m`, place: gp ? 'sign' : '',
@@ -183,7 +185,7 @@ export function describeRoute(G, r, pts, marks) {
     const g = (l.up - l.dn) / Math.max(1, l.s1 - l.s0);
     const verb = g > 0.04 ? 'sale' : g < -0.04 ? 'scende' : 'prosegue';
     const reach = marksOn.filter((q) => q.s > l.s0 + 100 && q.s <= l.s1 + 100 && target(q)).pop();
-    const ph = `${verb} col <b>${l.ref || l.label}</b>${reach ? ` fino a ${reach.name}` : ''}`;
+    const ph = `${verb} ${l.ref ? 'col' : 'col'} <b>${l.ref || l.label}</b>${reach ? ` fino a ${reach.name}` : ''}`;
     if (parts.length && parts[parts.length - 1].startsWith(verb)) parts.push(ph.slice(verb.length + 1)); else parts.push(ph);
   }
   const top = marksOn.filter((q) => q.kind === 'peak').map((q) => q.name);
