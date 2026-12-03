@@ -104,6 +104,11 @@ export function setOrbit(tx, ty, tz, r, snap = true) {
   if (snap) { nav.tx = tx; nav.ty = ty; nav.tz = tz; nav.r = r; }
 }
 export function setCeiling(h) { nav.ceil = h; }
+// farthest orbit distance at a pitch that keeps the eye below the ceiling
+function ceilingRange(pitch) {
+  const sp = Math.sin(-pitch);
+  return sp > 0.02 ? Math.max(0, (nav.ceil - nav.gty) / sp) : R_MAX;
+}
 
 let pickCb = null;
 export function attachInput(canvas, { onClick = null, onDblClick = null } = {}) {
@@ -132,7 +137,8 @@ export function attachInput(canvas, { onClick = null, onDblClick = null } = {}) 
     else { input.pdx += e.movementX; input.pdy += e.movementY; }
   });
   canvas.addEventListener('dblclick', (e) => { pickCb.onDblClick?.(e.clientX, e.clientY); });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); input.wheel += e.deltaY; }, { passive: false });
+  // deltaMode 1 = lines (Firefox), 2 = pages: normalise to pixels
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); input.wheel += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1); }, { passive: false });
 }
 // Fly to a terrain point (double click) and orbit it from a moderate distance.
 export function flyToPoint(x, y, z) {
@@ -288,10 +294,15 @@ export function updateCamera(dt) {
     // standing (r ~ 0): look up to +20 deg; orbiting at a distance: the eye stays above the target
     nav.gpitch = Math.max(PITCH_MIN, Math.min(nav.gr > 50 ? ORBIT_PITCH_MAX : PITCH_MAX, nav.gpitch));
     if (input.wheel) {
-      const f = Math.exp(input.wheel * 0.0012);
-      nav.gr = nav.gr < 1 && f > 1 ? 150 : Math.min(R_MAX, nav.gr * f);
+      const f = Math.exp(Math.max(-600, Math.min(600, input.wheel)) * 0.0012);
+      if (nav.gr < 1 && f > 1) { nav.gr = 150; if (nav.gpitch > ORBIT_PITCH_MAX) nav.gpitch = -0.25; }   // start orbiting: tilt down a little
+      else nav.gr = Math.min(R_MAX, nav.gr * f);
       if (nav.gr < 60 && f < 1) nav.gr = 0;
-      if (nav.gr > 50 && nav.gpitch > ORBIT_PITCH_MAX) nav.gpitch = Math.min(ORBIT_PITCH_MAX, -0.25);   // tilt down when pulling back
+      // pulling back against the ceiling: keep going farther by flattening the view instead of rising
+      if (f > 1 && !nav.high) {
+        const cap = ceilingRange(nav.gpitch);
+        if (nav.gr > cap) nav.gpitch = Math.min(ORBIT_PITCH_MAX, nav.gpitch + Math.log(f) * 0.6);
+      }
     }
     if (input.pdx || input.pdy) {
       // pan the target on the ground, in screen axes, scaled with the distance
@@ -301,18 +312,14 @@ export function updateCamera(dt) {
       nav.gtz += (-sy * input.pdx + cy * input.pdy) * sc;
       nav.gty = groundHeight(nav.gtx, nav.gtz);
     }
+    // ceiling: the goal distance is limited before anything moves (no step out and back)
+    if (!nav.high) nav.gr = Math.min(nav.gr, ceilingRange(nav.gpitch));
     camera.yaw += (nav.gyaw - camera.yaw) * kSm;
     camera.pitch += (nav.gpitch - camera.pitch) * kSm;
     nav.r += (nav.gr - nav.r) * kSm;
     const kT = 1 - Math.exp(-dt * 4);
     nav.tx += (nav.gtx - nav.tx) * kT; nav.ty += (nav.gty - nav.ty) * kT; nav.tz += (nav.gtz - nav.tz) * kT;
-    // ceiling: limit the distance so the eye stays below it (unless an untouched automatic view)
-    const sp = Math.sin(-camera.pitch);
-    if (!nav.high && sp > 0.02 && nav.ty + nav.r * sp > nav.ceil) {
-      const rMax = Math.max(0, (nav.ceil - nav.ty) / sp);
-      nav.r += (rMax - nav.r) * (1 - Math.exp(-dt * 3));
-      nav.gr = Math.min(nav.gr, Math.max(rMax, nav.r));
-    }
+
     const cp = Math.cos(camera.pitch);
     POS[0] = nav.tx - Math.sin(camera.yaw) * cp * nav.r;
     POS[1] = nav.ty - Math.sin(camera.pitch) * nav.r;
