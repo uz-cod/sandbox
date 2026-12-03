@@ -2,7 +2,7 @@
 
 Scopo: ripartire da zero (sessione nuova, contesto vuoto) senza perdere nulla. Leggere insieme a
 `CLAUDE.md` (regole del progetto) e `README.md` (descrizione tecnica e attribuzioni).
-Aggiornato al 03/12/2026, v1.0.53.
+Aggiornato al 03/12/2026, v1.0.59.
 
 ---
 
@@ -31,6 +31,17 @@ Aggiornato al 03/12/2026, v1.0.53.
 | Artifact privato (claude.ai) | https://claude.ai/artifact/Gxqo3Ktb23Mr9nimcaK35p — ripubblicare `dist/index.html` dopo i push; lì il download GPX non funziona (il viewer non concede download) |
 
 Nota: il submodule `apps/RunStart` è stato rimosso dal repo perché faceva fallire il build Netlify.
+
+**Verificare che un deploy sia andato**: `curl -s https://jovial-praline-398706.netlify.app/ | grep -o "v1\.0\.[0-9]*" | head -1`
+deve dare la versione di `dist/index.html` appena pushata. Il 03/12/2026 il push della v1.0.58
+(`76416bf`) non è stato pubblicato (sito fermo alla v1.0.57): causa da verificare nella dashboard
+Netlify (Deploys / Usage). Probabile esaurimento dei crediti del piano free (circa 15 deploy a
+inizio dicembre); se succede, i deploy restano sospesi fino al rinnovo o vanno lanciati a mano.
+
+**Peso del pacchetto** (v1.0.58): `dist/index.html` 12.9 MB, ~9.4 MB trasferiti (gzip/brotli
+comprimono poco: quasi tutto è binario già compresso in base64). Dentro: terrain.bin 4.6 MB,
+crest.bin 1.8 MB, far.bin 1.45 MB, graph.bin 0.78 MB, osm.bin 0.6 MB (= 9.2 MB binari, ×4/3 in
+base64 ≈ 12.3 MB), più graph.json 0.2 MB, osm.json 0.17 MB e il codice (~0.3 MB).
 
 ## 3. Build e verifica
 
@@ -119,9 +130,18 @@ Sistema di riferimento: metri locali centrati su 45.885 N 9.40 E (`src/peaks.js`
 - `route-gen.js`: decodifica grafo, misura archi sul terreno, Web Worker (Dijkstra con heap,
   waypoint casuali, penalità sugli archi riusati, anelli in vetta, gambo "lollipop" ≤ 40%),
   tempi formula CAI (4 km/h, +400 m/h, −800 m/h), `routeGeometry`.
-- `route-describe.js` (+ `printRoadbook` in main.js: scheda A4 stampabile / "Salva come PDF" con mappa
-  vettoriale dei sentieri vicini, profilo numerato, scaletta e cartelli): scaletta dell'itinerario generato (tratti per numero di sentiero, bivi con
-  "lascia il X e a destra sul Y verso Z", vette/rifugi/località toccati, punto più alto, riassunto).
+- `route-describe.js`: scaletta ("Descrizione") dell'itinerario generato: tratti per numero di
+  sentiero, bivi con "lascia il X e a destra sul Y verso Z" (lato dalla geometria della traccia),
+  nome del bivio dal cartello OSM, testo dei cartelli (destination_sign) sul ramo preso, vette,
+  rifugi, località, passi, acqua, chiese, panorami, punto più alto, riassunto di 2-3 righe.
+- Pannello Descrizione (main.js `showRoadbook`): pulsante "ⓘ Descrizione" sulla proposta; il pannello
+  prende il posto della lista ("‹ proposte" per tornare); legenda dei simboli; tappe numerate anche
+  sul nastro 3D (`setStepLabels`, etichette HTML proiettate come le altre); clic su una tappa
+  (lista o pallino 3D) = badge col nome + inquadratura del tratto ±450 m (`selectStep`), secondo
+  clic = giro intero. `printRoadbook`: scheda A4 (iframe nascosto + print → "Salva come PDF", niente
+  librerie) con mappa vettoriale (sentieri vicini, vette, rifugi, tappe numerate, scala, nord),
+  profilo numerato, riassunto, tabella delle tappe con i cartelli. `downloadGpx`: traccia +
+  waypoint per ogni tappa (nome, km, quota, istruzione, cartello) + riassunto nei metadati.
 - `osm-data.js`, `terrain-data.js`, `trees.js`, `peaks.js` (CROP, HERO_REGIONS, CLASSICS, hub),
   `viewpoints.js`, `math.js`.
 - Shader: `terrain.wgsl` (materiali roccia/prato/bosco/neve, strati inclinati, fiumi, sentieri
@@ -144,6 +164,9 @@ Sistema di riferimento: metri locali centrati su 45.885 N 9.40 E (`src/peaks.js`
   preset Bassa = solo 2D (niente compute né draw delle case).
 - "Punti di vista" rimossi dal pannello (restano via `?vp=` per i test).
 - Caricamento GPX di uscite passate: rimandato ("per ora niente caricamento gpx").
+- Descrizione itinerari: pannello dedicato che sostituisce la lista; export PDF via stampa del
+  browser (no jsPDF, la pagina resta offline e autocontenuta); i cartelli mostrati sono solo
+  quelli del ramo che si prende.
 
 ## 7. Backlog / idee aperte (solo su richiesta di Davide)
 
