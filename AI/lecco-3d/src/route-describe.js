@@ -144,7 +144,8 @@ export function describeRoute(G, r, pts, marks) {
     const l = legs[k], s = l.s0, i = idxAt(pts, s);
     const turn = turnWord(((bearing(pts, i, i + 3) - bearing(pts, i - 3, i) + 540) % 360) - 180);
     const gp = lm.find((q) => q.kind === 'sign' && q.name && Math.abs(q.s - s) < 70);
-    const at = gp || nameAt(s, 160);
+    let at = gp || nameAt(s, 160);
+    if (at && at.used && steps.some((st) => st.kind === 'junction' && st.title === at.name)) at = null;   // second junction at the same place
     const nx = marksOn.find((q) => q.s > s + 100 && target(q) && (!at || q.name !== at.name)) || { name: endName };
     const prevL = legs[k - 1];
     const leave = prevL.marked && l.marked ? `lascia il ${prevL.ref || prevL.label} e ` : '';

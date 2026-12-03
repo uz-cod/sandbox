@@ -58,7 +58,8 @@ node tools/shot.mjs "peak=2&hud=0"            # screenshot headless in shots/
 `season=primavera|estate|autunno|inverno`, `tod=0..1`, `sunaz`, `sunel`, `snow`, `exp`, `relief`,
 `dbg=1`, `trees=0`, `clouds=0..1`, `seed`, `t`, `levels`, `place=`, `it=`, `classic=`, `follow=`,
 `drawer=` (apre un pannello), `gen=Partenza|d600-1100|l8-14|t3-6|ab|poi` (lancia il generatore
-di itinerari: dislivello, lunghezza km, tempo h, "ab" = da A a B, "poi" = passa da vette/rifugi).
+di itinerari: dislivello, lunghezza km, tempo h, "ab" = da A a B, "poi" = passa da vette/rifugi);
+`rb` (con `gen`: apre la Descrizione), `rb=N` (seleziona la tappa N), `leg` (legenda aperta).
 Hook di test in pagina: `window.__gen`, `window.__nav`, `window.__lastGen`, `window.__desc`.
 
 ## 4. Dati: sorgenti e come riottenerli

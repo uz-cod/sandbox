@@ -211,8 +211,9 @@ function frameItinerary(pts) {
   const tanV = Math.tan(camera.fov / 2), tanH = tanV * aspect;
   // free area in NDC: right of the panel, above the profile window (both may be hidden on phones)
   // free area: right of the open drawer (or of the icon rail), above the profile window
-  const openD = [...document.querySelectorAll('.drawer')].find((d) => !d.hidden) || $('rail');
-  const ui = openD.getBoundingClientRect(), pr = $('profile').getBoundingClientRect();
+  const openDs = [...document.querySelectorAll('.drawer')].filter((d) => !d.hidden);
+  const ui = (openDs.length ? openDs : [$('rail')]).map((d) => d.getBoundingClientRect()).reduce((a, b) => (b.right > a.right ? b : a));
+  const pr = $('profile').getBoundingClientRect();
   // generous margins: start / end markers stand ~80 px above their point with a label on top, and
   // their labels are centred on them (half a label width beside the panel and the screen edge)
   const LBL = 120, PIN_TOP = 70;
@@ -497,7 +498,28 @@ function buildLabels(ths) {
 }
 // start / end labels of the selected itinerary, above the big route markers
 const routeLbls = [];
+const stepLbls = [];
+// numbered badges of the road-book steps on the route (start / end have their own labels)
+function setStepLabels(steps, pts, sel = -1) {
+  for (const r of stepLbls) r.el.remove();
+  stepLbls.length = 0;
+  if (!steps) return;
+  steps.forEach((st, i) => {
+    if ((st.kind === 'start' || st.kind === 'end') && i !== sel) return;
+    const p = pts[Math.max(0, pts.findIndex((q) => q.s >= st.s - 1))];
+    const el = document.createElement('div');
+    const kind = st.kind === 'junction' && st.place ? st.place : st.kind;
+    el.className = `lbl step k-${kind}${i === sel ? ' sel' : ''}`;
+    el.innerHTML = i === sel ? `<b>${i + 1}</b> ${esc(st.title)} <span>${esc(st.sub || '')}</span>` : `<b>${i + 1}</b>`;
+    el.title = `${st.title} ${st.sub || ''}`;
+    el.addEventListener('click', (e) => { e.stopPropagation(); selectStep(i); });
+    $('labels').appendChild(el);
+    stepLbls.push({ t: { x: p.x, y: p.h, z: p.z, k: 0.02 }, el, sel: i === sel });
+  });
+  needRender = true;
+}
 function setRouteLabels(a, b) {
+  setStepLabels(null);
   for (const r of routeLbls) r.el.remove();
   routeLbls.length = 0;
   if (!a) return;
@@ -512,6 +534,7 @@ function setRouteLabels(a, b) {
 }
 function updateLabels(vp, cam, w, h) {
   for (const { t, el } of routeLbls) placeLabel(t, el, vp, cam, w, h);
+  for (const { t, el } of stepLbls) placeLabel(t, el, vp, cam, w, h);
   const r0 = routeLbls[0]?.t, r1 = routeLbls[1]?.t;
   for (const { t, el } of labels) {
     // the trailhead label under a route marker would repeat its name
@@ -752,7 +775,9 @@ function showExplore() { if (ui.drawer !== 'explore') { ui.drawer = 'explore'; s
 const gen = { ready: false, preparing: false, picking: false, start: -1, startName: '', type: 'loop', diff: 'EE', routes: [], sel: -1, names: null };
 function layoutPanels() {
   for (const [k, id] of Object.entries(DRAWERS)) $(id).hidden = ui.drawer !== k;
-  $('roadbook').hidden = !(gen.rb && ui.drawer === 'create' && !$('cResults').hidden && gen.routes[gen.sel]);
+  const rbOn = !!(gen.rb && ui.drawer === 'create' && !$('cResults').hidden && gen.routes[gen.sel]);
+  $('roadbook').hidden = !rbOn;
+  if (rbOn) $('create').hidden = true;             // the road book takes the list's place
   document.querySelectorAll('#rail .ri').forEach((b) => b.classList.toggle('on', b.dataset.d === ui.drawer));
   const hasPeak = activePeak >= 0;
   const compact = (hasPeak || activeClassic) && !ui.peaksOpen;
@@ -957,6 +982,7 @@ function showGenResults(res) {
       if (gen.sel === k && gen.rb) { gen.rb = false; layoutPanels(); return; }
       gen.rb = true;
       if (gen.sel !== k) showGenRoute(k, c); else showRoadbook();
+      frameItinerary(gen.routes[k].pts);            // the route moves right of the road book
     });
     c.appendChild(inf);
     c.addEventListener('click', (e) => { e.stopPropagation(); showGenRoute(k, c); });
@@ -979,27 +1005,53 @@ function showRoadbook() {
   document.querySelectorAll('#cList .card .info').forEach((b, i) => b.classList.toggle('on', gen.rb && i === gen.sel));
   layoutPanels();
   const r = gen.routes[gen.sel];
-  if (!gen.rb || !r || !r.desc) return;
+  if (!gen.rb || !r || !r.desc) { setStepLabels(null); if (gen.step >= 0) { gen.step = -1; renderer.setCursor(1e9, 1e9); } return; }
   const d = r.desc;
   $('rbTitle').innerHTML = `<span class="aiMark">✦</span>${esc(r.title)}`;
   const refs = [];
   for (const l of d.legs) if (l.ref && !refs.some((q) => q.ref === l.ref)) refs.push(l);
-  const steps = d.steps.map((st, i) => `<li class="rbS" data-i="${i}"><span class="rbKm">${(st.s / 1000).toFixed(1).replace('.', ',')}</span>`
-    + `<span class="rbIc k-${st.kind === 'junction' && st.place ? st.place : st.kind}"></span>`
-    + `<span class="rbT">${esc(st.title)}<small>${esc(st.sub || '')}</small></span>`
+  const steps = d.steps.map((st, i) => `<li class="rbS${i === gen.step ? ' sel' : ''}" data-i="${i}" title="Clic: mostra la tappa sul percorso"><span class="rbKm">${(st.s / 1000).toFixed(1).replace('.', ',')}</span>`
+    + `<span class="rbIc k-${st.kind === 'junction' && st.place ? st.place : st.kind}">${i + 1}</span>`
+    + `<span class="rbT"><i class="rbN">${i + 1}</i>${esc(st.title)}<small>${esc(st.sub || '')}</small></span>`
     + (st.text ? `<span class="rbTx">${st.mark ? wmHtml(st.mark) : ''}${st.text}</span>` : '')
     + (st.sign ? `<span class="rbTx"><span class="rbSign" title="Cartello al bivio">${esc(st.sign)}</span></span>` : '') + '</li>').join('');
-  $('rbBody').innerHTML = `<div class="rbMeta">${fmtKm(r.L)} · +${Math.round(r.up)} m · ${fmtTime(r.minutes)} · <span class="d d${r.diff}">${r.diff}</span></div>`
+  const LEG = [['start', 'partenza'], ['end', 'arrivo'], ['junction', 'bivio'], ['sign', 'bivio con cartello'], ['peak', 'vetta'], ['hut', 'rifugio / bivacco'],
+    ['pass', 'passo / bocchetta'], ['place', 'località'], ['water', 'acqua'], ['church', 'chiesa / cappella'], ['view', 'panorama'], ['high', 'punto più alto']];
+  $('rbBody').innerHTML = `<div class="rbMeta">${fmtKm(r.L)} · +${Math.round(r.up)} m · ${fmtTime(r.minutes)} · <span class="d d${r.diff}">${r.diff}</span>`
+    + `<button class="rbLegBtn" id="rbLegBtn">${gen.legend ? 'nascondi legenda' : 'legenda'}</button></div>`
+    + `<div class="rbLeg"${gen.legend ? '' : ' hidden'}>${LEG.map(([k, t]) => `<span><i class="rbIc k-${k}"></i>${t}</span>`).join('')}`
+    + '<span class="rbLegNote">Clic su una tappa: la mostra sul percorso (di nuovo: tutto il giro)</span></div>'
     + (refs.length ? `<div class="rbRefs">${refs.map((l) => `<span class="rbRef" title="${esc(l.ends || '')}">${wmHtml(l.mark)}${esc(l.ref)}</span>`).join('')}</div>` : '')
     + `<p class="rbSum">${d.summary}</p><ul class="rbSteps">${steps}</ul>`
-    + '<div class="rbFoot"><span>Dati OSM: verifica sempre la segnaletica sul posto.</span><span><button class="gpx" id="rbPdf" title="Scheda stampabile / Salva come PDF">⎙ PDF</button> <button class="gpx" id="rbGpx">⤓ GPX</button></span></div>';
+    + '<div class="rbFoot"><span>Dati OSM: verifica sempre la segnaletica sul posto.</span><span class="rbBtns"><button class="gpx" id="rbPdf" title="Scheda stampabile / Salva come PDF">PDF</button><button class="gpx" id="rbGpx">⤓ GPX</button></span></div>';
+  $('rbLegBtn').onclick = (e) => { e.stopPropagation(); gen.legend = !gen.legend; showRoadbook(); };
   $('rbGpx').onclick = () => downloadGpx(r);
   $('rbPdf').onclick = () => printRoadbook(r);
   $('rbBody').querySelectorAll('.rbS').forEach((li) => {
     const st = d.steps[+li.dataset.i];
     li.onmouseenter = () => { const p = r.pts[Math.min(r.pts.length - 1, r.pts.findIndex((q) => q.s >= st.s - 1))] || r.pts[0]; renderer.setCursor(p.x, p.z); };
-    li.onmouseleave = () => renderer.setCursor(1e9, 1e9);
+    li.onmouseleave = () => { if (gen.step >= 0) { const q = stepPoint(r, d.steps[gen.step]); renderer.setCursor(q.x, q.z); } else renderer.setCursor(1e9, 1e9); };
+    li.onclick = (e) => { e.stopPropagation(); selectStep(+li.dataset.i); };
   });
+  setStepLabels(d.steps, r.pts, gen.step);
+}
+const stepPoint = (r, st) => r.pts[Math.max(0, r.pts.findIndex((q) => q.s >= st.s - 1))];
+// select a road-book step: badge with its name on the route, the camera frames the stretch around
+// it; selecting it again goes back to the whole route
+function selectStep(i) {
+  const r = gen.routes[gen.sel];
+  if (!r || !r.desc) return;
+  if (gen.step === i) {
+    gen.step = -1; renderer.setCursor(1e9, 1e9);
+    showRoadbook(); frameItinerary(r.pts); return;
+  }
+  gen.step = i;
+  const st = r.desc.steps[i], p = stepPoint(r, st);
+  renderer.setCursor(p.x, p.z);
+  showRoadbook();
+  const near = r.pts.filter((q) => Math.abs(q.s - st.s) < 450);
+  frameItinerary(near.length > 3 ? near : r.pts);
+  $('rbBody').querySelector(`.rbS[data-i="${i}"]`)?.scrollIntoView?.({ block: 'nearest' });
 }
 function showGenRoute(k, card) {
   const r = gen.routes[k];
@@ -1011,7 +1063,7 @@ function showGenRoute(k, card) {
   r.pts = pts;
   r.desc = r.desc || describeRoute(graph(), r, pts, routeMarks());
   window.__desc = r.desc;
-  gen.sel = k;
+  gen.sel = k; gen.step = -1;
   showRoadbook();
   const line = new Float32Array(pts.length * 4);
   pts.forEach((p, i) => line.set([p.x, p.h + 2.5, p.z, p.s], i * 4));
@@ -1204,7 +1256,9 @@ function buildCreate() {
   $('cMarked').addEventListener('change', () => { if (gen.start >= 0 && gen.startXZ) setGenStart(gen.startXZ[0], gen.startXZ[1], gen.startName); });
   $('cGo').addEventListener('click', (e) => { e.stopPropagation(); runGenerator(); });
   $('cBack').addEventListener('click', (e) => { e.stopPropagation(); $('cResults').hidden = true; $('cForm').hidden = false; gen.rb = false; clearItinerary(); layoutPanels(); });
-  $('rbClose').addEventListener('click', (e) => { e.stopPropagation(); gen.rb = false; showRoadbook(); });
+  const rbBack = (e) => { e.stopPropagation(); gen.rb = false; showRoadbook(); const r = gen.routes[gen.sel]; if (r?.pts) frameItinerary(r.pts); };
+  $('rbClose').addEventListener('click', rbBack);
+  $('rbBack').addEventListener('click', rbBack);
   document.querySelector('#rail .ri[data-d="create"]').addEventListener('click', () => prepareGenerator());
 }
 
@@ -1446,6 +1500,10 @@ async function main() {
           if (o === 'poi') $('cPoi').checked = true;
         }
         await runGenerator();
+        if (params.has('rb')) {                    // test hook: rb (road book open), rb=N (step N selected)
+          gen.rb = true; gen.legend = params.has('leg'); showRoadbook(); frameItinerary(gen.routes[gen.sel].pts);
+          if (params.get('rb')) selectStep(Number(params.get('rb')) - 1);
+        }
       }
       updateCamera(0);
       const img = await renderer.capture(camera, fixedTime >= 0 ? fixedTime : 10);
