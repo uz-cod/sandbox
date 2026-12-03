@@ -84,6 +84,12 @@ Netlify, run `npm run build` locally and commit dist/index.html).
   by shortest paths that penalise edges already used (no out-and-back), routes outside the
   ranges dropped, a varied selection of the best ones returned (~0.1-0.5 s).
 - Times use the CAI formula (4 km/h, +400 m/h, −800 m/h); GPX export from the proposal cards.
+- "ⓘ Descrizione" opens a road book (`src/route-describe.js`): the graph carries, per edge, the
+  hiking relations it belongs to (ref, from/to, waymark), the way name and kind, so the route is
+  split into legs by trail number; summits, huts, places and cable-car stations within reach of
+  the line become steps; each change of trail is a junction step ("lascia il 929 e a destra sul
+  sentiero 925-1 verso I Grassi", turn side from the line's bearing); a one-paragraph summary
+  lists the main legs. The GPX gets the summary and one waypoint per step.
 
 ## Distant mountains
 

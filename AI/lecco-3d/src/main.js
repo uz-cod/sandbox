@@ -4,6 +4,7 @@ import { loadOsm, osmMeta, reversed } from './osm-data.js';
 import { createRenderer } from './renderer.js';
 import { VIEWPOINTS } from './viewpoints.js';
 import { loadGraph, setPois, startWorker, generateRoutes, routeGeometry, graph, DIFF_OF_SAC, SAC_OF_DIFF } from './route-gen.js';
+import { describeRoute } from './route-describe.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply } from './math.js';
 import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto, pauseAuto, resumeAuto, clearPausedAuto, nav, setOrbit, setCeiling, screenRayHit, flyToPoint, PITCH_MIN, PITCH_MAX } from './camera.js';
 
@@ -748,8 +749,10 @@ const panelState = { trailCount: 0 };
 function saveUi() { store.set(UKEY, JSON.stringify({ drawer: ui.drawer, classics: ui.classics })); }
 function openDrawer(name) { ui.drawer = ui.drawer === name ? '' : name; layoutPanels(); saveUi(); }
 function showExplore() { if (ui.drawer !== 'explore') { ui.drawer = 'explore'; saveUi(); } }
+const gen = { ready: false, preparing: false, picking: false, start: -1, startName: '', type: 'loop', diff: 'EE', routes: [], sel: -1, names: null };
 function layoutPanels() {
   for (const [k, id] of Object.entries(DRAWERS)) $(id).hidden = ui.drawer !== k;
+  $('roadbook').hidden = !(gen.rb && ui.drawer === 'create' && !$('cResults').hidden && gen.routes[gen.sel]);
   document.querySelectorAll('#rail .ri').forEach((b) => b.classList.toggle('on', b.dataset.d === ui.drawer));
   const hasPeak = activePeak >= 0;
   const compact = (hasPeak || activeClassic) && !ui.peaksOpen;
@@ -821,7 +824,6 @@ function selectClassic(c, row) {
 }
 
 // ------------------------------------------------------------------ Crea itinerario (route generator)
-const gen = { ready: false, preparing: false, picking: false, start: -1, startName: '', type: 'loop', diff: 'EE', routes: [], sel: -1, names: null };
 function nameNear(x, z, maxD = 350) {
   if (!gen.names) {
     gen.names = [];
@@ -948,11 +950,53 @@ function showGenResults(res) {
     g.className = 'gpx'; g.textContent = '⤓ GPX';
     g.addEventListener('click', (e) => { e.stopPropagation(); downloadGpx(r); });
     c.appendChild(g);
+    const inf = document.createElement('button');
+    inf.className = 'info'; inf.textContent = 'ⓘ Descrizione'; inf.title = 'Descrizione del percorso: sentieri, bivi, punti di passaggio';
+    inf.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (gen.sel === k && gen.rb) { gen.rb = false; layoutPanels(); return; }
+      gen.rb = true;
+      if (gen.sel !== k) showGenRoute(k, c); else showRoadbook();
+    });
+    c.appendChild(inf);
     c.addEventListener('click', (e) => { e.stopPropagation(); showGenRoute(k, c); });
     r._card = c;
     box.appendChild(c);
   });
   showGenRoute(0, gen.routes[0]._card);
+}
+function routeMarks() {
+  if (gen.marks) return gen.marks;
+  const m = [];
+  for (const [x, z, ele, , name] of osmMeta.peakLabels || []) m.push({ name, x, z, ele, kind: 'peak' });
+  for (const h of osm.huts) if (h.name) m.push({ name: h.name, x: h.x, z: h.z, kind: 'hut' });
+  for (const [name, x, z, kind] of osmMeta.localities || []) m.push({ name, x, z, kind: kind >= 3 ? 'station' : kind === 0 ? 'village' : 'place' });
+  return (gen.marks = m);
+}
+function wmHtml(m) { return m ? `<span class="wm" style="background:linear-gradient(${m[0]} 0 33%, ${m[1]} 33% 67%, ${m[0]} 67%)"></span>` : ''; }
+function showRoadbook() {
+  document.querySelectorAll('#cList .card .info').forEach((b, i) => b.classList.toggle('on', gen.rb && i === gen.sel));
+  layoutPanels();
+  const r = gen.routes[gen.sel];
+  if (!gen.rb || !r || !r.desc) return;
+  const d = r.desc;
+  $('rbTitle').innerHTML = `<span class="aiMark">✦</span>${esc(r.title)}`;
+  const refs = [];
+  for (const l of d.legs) if (l.ref && !refs.some((q) => q.ref === l.ref)) refs.push(l);
+  const steps = d.steps.map((st, i) => `<li class="rbS" data-i="${i}"><span class="rbKm">${(st.s / 1000).toFixed(1).replace('.', ',')}</span>`
+    + `<span class="rbIc k-${st.kind === 'junction' && st.place ? st.place : st.kind}"></span>`
+    + `<span class="rbT">${esc(st.title)}<small>${esc(st.sub || '')}</small></span>`
+    + (st.text ? `<span class="rbTx">${st.mark ? wmHtml(st.mark) : ''}${st.text}</span>` : '') + '</li>').join('');
+  $('rbBody').innerHTML = `<div class="rbMeta">${fmtKm(r.L)} · +${Math.round(r.up)} m · ${fmtTime(r.minutes)} · <span class="d d${r.diff}">${r.diff}</span></div>`
+    + (refs.length ? `<div class="rbRefs">${refs.map((l) => `<span class="rbRef" title="${esc(l.ends || '')}">${wmHtml(l.mark)}${esc(l.ref)}</span>`).join('')}</div>` : '')
+    + `<p class="rbSum">${d.summary}</p><ul class="rbSteps">${steps}</ul>`
+    + '<div class="rbFoot"><span>Dati OSM: verifica sempre la segnaletica sul posto.</span><button class="gpx">⤓ GPX</button></div>';
+  $('rbBody').querySelector('.gpx').onclick = () => downloadGpx(r);
+  $('rbBody').querySelectorAll('.rbS').forEach((li) => {
+    const st = d.steps[+li.dataset.i];
+    li.onmouseenter = () => { const p = r.pts[Math.min(r.pts.length - 1, r.pts.findIndex((q) => q.s >= st.s - 1))] || r.pts[0]; renderer.setCursor(p.x, p.z); };
+    li.onmouseleave = () => renderer.setCursor(1e9, 1e9);
+  });
 }
 function showGenRoute(k, card) {
   const r = gen.routes[k];
@@ -962,6 +1006,10 @@ function showGenRoute(k, card) {
   selRow = card; card.classList.add('sel');
   const pts = routeGeometry(r.segs);
   r.pts = pts;
+  r.desc = r.desc || describeRoute(graph(), r, pts, routeMarks());
+  window.__desc = r.desc;
+  gen.sel = k;
+  showRoadbook();
   const line = new Float32Array(pts.length * 4);
   pts.forEach((p, i) => line.set([p.x, p.h + 2.5, p.z, p.s], i * 4));
   renderer.setRouteLine(line);
@@ -985,14 +1033,23 @@ function showGenRoute(k, card) {
   frameItinerary(pts);
 }
 function downloadGpx(r) {
-  const pts = r.pts || routeGeometry(r.segs);
+  const pts = r.pts || (r.pts = routeGeometry(r.segs));
+  const d = r.desc || (r.desc = describeRoute(graph(), r, pts, routeMarks()));
   const ll = new Float64Array(2);
   const x = (s) => String(s).replace(/[<&"]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '"': '&quot;' }[c]));
+  const plain = (h) => h.replace(/<[^>]+>/g, '');
+  let wpt = '';
+  for (const st of d.steps) {
+    const p = pts[Math.max(0, pts.findIndex((q) => q.s >= st.s - 1))];
+    toLatLon(p.x, p.z, ll);
+    wpt += `<wpt lat="${ll[0].toFixed(6)}" lon="${ll[1].toFixed(6)}"><ele>${p.h.toFixed(1)}</ele><name>${x(st.title)}</name>`
+      + `<desc>${x(`km ${(st.s / 1000).toFixed(1)} · ${st.sub || ''}${st.text ? ` · ${plain(st.text)}` : ''}`)}</desc></wpt>\n`;
+  }
   let trk = '';
   for (const p of pts) { toLatLon(p.x, p.z, ll); trk += `<trkpt lat="${ll[0].toFixed(6)}" lon="${ll[1].toFixed(6)}"><ele>${p.h.toFixed(1)}</ele></trkpt>\n`; }
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Montagne di Lecco" xmlns="http://www.topografix.com/GPX/1/1">\n`
-    + `<metadata><name>${x(r.title)}</name><desc>${(r.L / 1000).toFixed(1)} km, +${Math.round(r.up)} m, ${fmtTime(r.minutes)} (stima), difficoltà ${r.diff}. Dati © OpenStreetMap contributors (ODbL), DTM © Regione Lombardia.</desc></metadata>\n`
-    + `<trk><name>${x(r.title)}</name><trkseg>\n${trk}</trkseg></trk>\n</gpx>\n`;
+    + `<metadata><name>${x(r.title)}</name><desc>${(r.L / 1000).toFixed(1)} km, +${Math.round(r.up)} m, ${fmtTime(r.minutes)} (stima), difficoltà ${r.diff}. ${x(plain(d.summary))} Dati © OpenStreetMap contributors (ODbL), DTM © Regione Lombardia.</desc></metadata>\n`
+    + wpt + `<trk><name>${x(r.title)}</name><trkseg>\n${trk}</trkseg></trk>\n</gpx>\n`;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
   a.download = `${r.title.replace(/[^\w\-àèéìòù ]+/gi, '').replace(/\s+/g, '_').slice(0, 60) || 'itinerario'}.gpx`;
@@ -1030,7 +1087,8 @@ function buildCreate() {
   seg('cType', 'type'); seg('cDiff', 'diff');
   $('cMarked').addEventListener('change', () => { if (gen.start >= 0 && gen.startXZ) setGenStart(gen.startXZ[0], gen.startXZ[1], gen.startName); });
   $('cGo').addEventListener('click', (e) => { e.stopPropagation(); runGenerator(); });
-  $('cBack').addEventListener('click', (e) => { e.stopPropagation(); $('cResults').hidden = true; $('cForm').hidden = false; clearItinerary(); });
+  $('cBack').addEventListener('click', (e) => { e.stopPropagation(); $('cResults').hidden = true; $('cForm').hidden = false; gen.rb = false; clearItinerary(); layoutPanels(); });
+  $('rbClose').addEventListener('click', (e) => { e.stopPropagation(); gen.rb = false; showRoadbook(); });
   document.querySelector('#rail .ri[data-d="create"]').addEventListener('click', () => prepareGenerator());
 }
 

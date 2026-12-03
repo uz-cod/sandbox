@@ -292,9 +292,12 @@ export function bakeOsm({ quiet = false } = {}) {
   for (const e of extra) {
     const t = e.tags || {};
     if (e.type !== 'node' || !t.name) continue;
-    if (/^(town|village|suburb|hamlet|locality)$/.test(t.place) || t.railway === 'station') {
+    if (/^(town|village|suburb|hamlet|locality)$/.test(t.place) || t.railway === 'station' || t.aerialway === 'station') {
       const [x, z] = toXZ(e.lat, e.lon);
-      placeNames.push({ name: t.railway === 'station' ? `Stazione di ${t.name.replace(/^Stazione( di)? /i, '')}` : t.name, x, z, rank: t.place === 'town' || t.place === 'village' ? 0 : 1 });
+      // kind: 0 town / village, 1 suburb / hamlet, 2 locality, 3 railway station, 4 cable-car station
+      const kind = t.railway === 'station' ? 3 : t.aerialway === 'station' ? 4 : t.place === 'town' || t.place === 'village' ? 0 : t.place === 'locality' ? 2 : 1;
+      const name = kind === 3 ? `Stazione di ${t.name.replace(/^Stazione( di)? /i, '')}` : kind === 4 && !/funivia|stazione|cabinovia/i.test(t.name) ? `Funivia ${t.name}` : t.name;
+      placeNames.push({ name, x, z, rank: kind === 0 ? 0 : 1, kind });
     }
   }
   const named = [...huts.map((h) => ({ name: h.name, x: h.x, z: h.z })), ...ex.peaks.map((p) => { const [x, z] = toXZ(p.lat / 1e6, p.lon / 1e6); return { name: p.name, x, z }; }), ...placeNames].filter((n) => n.name);
@@ -574,7 +577,7 @@ export function bakeOsm({ quiet = false } = {}) {
   const meta = {
     quant: { origin: Q0, scale: QS }, ways: nW, trailPoints: nT, routePoints: nR, classes: CLASSES,
     routes, huts, crosses, itineraries, trailheads, placeItineraries, classics, bridges, aerial, timestamp: ex.timestamp,
-    localities: placeNames.filter((pn) => inCrop(pn.x, pn.z, 1500)).map((pn) => [pn.name, +pn.x.toFixed(0), +pn.z.toFixed(0)]),
+    localities: placeNames.filter((pn) => inCrop(pn.x, pn.z, 1500)).map((pn) => [pn.name, +pn.x.toFixed(0), +pn.z.toFixed(0), pn.kind]),
     // named summits for the panorama labels: [x, z, ele, priority, name]; priority favours the start
     // summits, then summits with a cross / wiki article / marked routes, then height
     peakLabels: (() => {
