@@ -5,7 +5,7 @@ import { createRenderer } from './renderer.js';
 import { VIEWPOINTS } from './viewpoints.js';
 import { loadGraph, setPois, startWorker, generateRoutes, routeGeometry, graph, DIFF_OF_SAC, SAC_OF_DIFF } from './route-gen.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply } from './math.js';
-import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto, nav, setOrbit, setCeiling, screenRayHit, flyToPoint, PITCH_MIN, PITCH_MAX } from './camera.js';
+import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto, pauseAuto, resumeAuto, clearPausedAuto, nav, setOrbit, setCeiling, screenRayHit, flyToPoint, PITCH_MIN, PITCH_MAX } from './camera.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -446,10 +446,40 @@ function overview(i) {
 }
 
 let hinted = false;
+// automatic 360° panorama: started on selection only while autoplay is on (play / pause button, K)
+const AKEY = 'lecco3d.autoplay';
+let autoplay = store.get(AKEY) !== '0';
 function panoramaHint(start) {
+  clearPausedAuto();
+  if (!autoplay) { pendingStart = start; updatePlayBtn(); return; }
   start();
-  if (!hinted) { toast('Panorama a 360° · muovi il mouse o premi un tasto per fermarlo (P per ripartire)'); hinted = true; }
+  if (!hinted) { toast('Panorama a 360° · ⏸ (o K) per fermarlo, un tasto o il mouse per riprendere il controllo'); hinted = true; }
+  updatePlayBtn();
 }
+let pendingStart = null;
+function togglePlay() {
+  if (auto.mode) { pauseAuto(); autoplay = false; toast('Panorama in pausa'); }
+  else {
+    autoplay = true;
+    if (pendingStart) { pendingStart(); pendingStart = null; } else resumeAuto();
+    toast('Panorama in rotazione');
+  }
+  store.set(AKEY, autoplay ? '1' : '0');
+  updatePlayBtn();
+  needRender = true;
+}
+function updatePlayBtn() {
+  const b = $('playBtn');
+  if (!b) return;
+  const on = auto.mode !== 0;
+  b.innerHTML = on ? '<svg><use href="#i-pause"/></svg>' : '<svg><use href="#i-play"/></svg>';
+  b.classList.toggle('on', on);
+  b.querySelector('.tip')?.remove();
+  const tip = document.createElement('span');
+  tip.className = 'tip'; tip.textContent = on ? 'Ferma il panorama ( K )' : 'Avvia il panorama a 360° ( K )';
+  b.appendChild(tip);
+}
+let needRender = true;
 
 // Floating labels over the pins (updated a few times per second, outside the render loop)
 let labels = [];
@@ -747,7 +777,9 @@ function updateLightPill() {
 }
 function buildPanels() {
   const on = (id, fn) => $(id).addEventListener('click', (e) => { e.stopPropagation(); fn(); e.currentTarget.blur(); layoutPanels(); saveUi(); });
-  document.querySelectorAll('#rail .ri').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openDrawer(b.dataset.d); b.blur(); }));
+  document.querySelectorAll('#rail .ri[data-d]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openDrawer(b.dataset.d); b.blur(); }));
+  $('playBtn').addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); e.currentTarget.blur(); });
+  updatePlayBtn();
   document.querySelectorAll('.drawer .dClose').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); ui.drawer = ''; layoutPanels(); saveUi(); }));
   on('peakExpand', () => { ui.peaksOpen = true; ui.trailsOpen = false; });
   on('trailsToggle', () => { ui.trailsOpen = !ui.trailsOpen; if (ui.trailsOpen && activePeak >= 0) ui.peaksOpen = false; });
@@ -1032,7 +1064,7 @@ function buildUI() {
     if (e.code === 'Space' && !follow.active && nav.mode === 'fly') { e.preventDefault(); orbitSelectedSummit(); }
     if (!follow.active && (e.key === '+' || e.code === 'NumpadAdd')) { camera.speedMul = Math.min(20, camera.speedMul * 1.25); toast(`Velocità di volo ×${camera.speedMul.toFixed(2)}`); }
     if (!follow.active && (e.key === '-' || e.code === 'NumpadSubtract')) { camera.speedMul = Math.max(0.05, camera.speedMul / 1.25); toast(`Velocità di volo ×${camera.speedMul.toFixed(2)}`); }
-    if (e.code === 'KeyP' && !follow.active) { if (auto.mode) stopAuto(); else startPanorama(); }
+    if ((e.code === 'KeyP' || e.code === 'KeyK') && !follow.active) togglePlay();
     if (e.code === 'KeyN') {
       const steps = [0, 0.2, 0.35, 0.5, 0.65];
       const i = steps.findIndex((v) => v >= opts.clouds - 0.01);
@@ -1124,6 +1156,10 @@ async function main() {
     if (!params.has('scale')) opts.renderScale = Math.min(quality.scale, (window.devicePixelRatio || 1) * quality.scale);
     if (!quality.clouds && !params.has('clouds')) opts.clouds = 0;
     renderer = await createRenderer(canvas, data, osm, opts);
+    for (const k of ['setRouteLine', 'setQuality', 'setSelection', 'setRoutePins', 'setSun', 'setSeason', 'setTrees', 'setClouds', 'setItinerary', 'setCursor', 'resize']) {
+      const f = renderer[k];
+      renderer[k] = (...a) => { needRender = true; return f(...a); };
+    }
     console.info(`precompute ${renderer.precomputeMs.toFixed(0)} ms`, renderer.adapterInfo);
 
     const fit = () => {
@@ -1188,12 +1224,22 @@ async function main() {
     let frames = 0, hudT = 0, last = performance.now();
     const fixedTime = params.has('t') ? Number(params.get('t')) : -1;
 
+    const lastCam = new Float64Array(6);
+    let lastAuto = -1;
     const tick = (now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       updateCamera(dt);
-      renderer.render(camera, fixedTime >= 0 ? fixedTime : now / 1000);
-      frames++;
+      // water and clouds are static: with nothing moving no frame is drawn (GPU free, input responsive)
+      const moved = camera.x !== lastCam[0] || camera.y !== lastCam[1] || camera.z !== lastCam[2] || camera.yaw !== lastCam[3] || camera.pitch !== lastCam[4] || camera.fov !== lastCam[5];
+      // only the panorama, camera moves, UI changes and the dashes of a selected itinerary need frames
+      if (auto.mode || moved || needRender || follow.active || profile) {
+        renderer.render(camera, fixedTime >= 0 ? fixedTime : now / 1000);
+        frames++;
+        lastCam[0] = camera.x; lastCam[1] = camera.y; lastCam[2] = camera.z; lastCam[3] = camera.yaw; lastCam[4] = camera.pitch; lastCam[5] = camera.fov;
+        needRender = false;
+      }
+      if (auto.mode !== lastAuto) { lastAuto = auto.mode; updatePlayBtn(); }
       if (now - hudT > 400) {
         const sec = (now - hudT) / 1000;
         const fpsNow = frames / sec;

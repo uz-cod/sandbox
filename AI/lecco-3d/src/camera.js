@@ -163,6 +163,21 @@ export function startOrbit(cx, cz) {
   auto.ang = Math.atan2(camera.x - cx, -(camera.z - cz));
 }
 export function stopAuto() { if (auto.mode) { auto.mode = 0; syncAfterAuto(); } }
+// pause keeps what is left of the turn, resume continues from there
+const saved = { mode: 0, cx: 0, cz: 0, r: 0, ang: 0, left: 0 };
+export function pauseAuto() { if (!auto.mode) return false; Object.assign(saved, auto); stopAuto(); return true; }
+export function resumeAuto() {
+  if (saved.mode && saved.left > 0.05) {
+    Object.assign(auto, saved);
+    if (auto.mode === 2) { auto.r = Math.hypot(camera.x - auto.cx, camera.z - auto.cz) || auto.r; auto.ang = Math.atan2(camera.x - auto.cx, -(camera.z - auto.cz)); }
+    saved.mode = 0;
+    return true;
+  }
+  saved.mode = 0;
+  if (nav.r > 1) startOrbit(nav.tx, nav.tz); else startPanorama();
+  return true;
+}
+export function clearPausedAuto() { saved.mode = 0; }
 function syncAfterAuto() { if (nav.r > 1) orbitFromView(); else setOrbit(camera.x, camera.y, camera.z, 0, true); }
 function updateAuto(dt) {
   const done = TURN - auto.left;

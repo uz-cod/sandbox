@@ -305,7 +305,7 @@ fn industryWeight(ind: f32, nby: f32) -> f32 { return smoothstep(0.35, 0.6, ind)
 const CLOUD_H: f32 = 3200.0;
 fn cloudDensity(xz: vec2f) -> f32 {
   if (F.clouds.z <= 0.0) { return 0.0; }
-  var p = (xz + F.clouds.xy + vec2f(7.0, 2.5) * F.camPos.w) / 1300.0;
+  var p = (xz + F.clouds.xy) / 1300.0;                     // static clouds: no drift
   var v = 0.0;
   var a = 0.5;
   for (var o = 0; o < 5; o++) {

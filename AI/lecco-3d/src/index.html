@@ -252,6 +252,8 @@
   <symbol id="i-lens" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.01"/></symbol>
 </svg>
 <nav id="rail" class="panel">
@@ -260,6 +262,8 @@
   <div class="rsep"></div>
   <button class="ri" data-d="light" title="Luce e qualità"><svg><use href="#i-sun"/></svg><span class="tip">Luce e qualità</span></button>
   <button class="ri" data-d="help" title="Comandi"><svg><use href="#i-help"/></svg><span class="tip">Comandi</span></button>
+  <div class="rsep"></div>
+  <button class="ri" id="playBtn" title="Panorama a 360° ( K )"><svg><use href="#i-play"/></svg></button>
 </nav>
 <div id="create" class="panel drawer" hidden>
   <div class="dHead"><span class="aiT">✦ Crea itinerario</span><button class="dClose" title="Chiudi (Esc)">‹</button></div>
@@ -343,7 +347,7 @@
     <dt><kbd>W A S D</kbd> <kbd>E</kbd>/<kbd>Q</kbd></dt><dd>volo libero (<kbd>+</kbd>/<kbd>−</kbd> velocità)</dd>
     <dt><kbd>Spazio</kbd></dt><dd>torna alla vetta</dd>
     <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>vette</dd>
-    <dt><kbd>V</kbd> / <kbd>P</kbd></dt><dd>vista d'insieme / panorama</dd>
+    <dt><kbd>V</kbd> / <kbd>K</kbd></dt><dd>vista d'insieme / avvia-ferma il panorama</dd>
     <dt><kbd>/</kbd> / <kbd>I</kbd></dt><dd>esplora / crea itinerario</dd>
     <dt><kbd>B</kbd> <kbd>N</kbd> <kbd>L</kbd> <kbd>O</kbd></dt><dd>boschi, nuvole, nomi cime, qualità</dd>
     <dt><kbd>H</kbd></dt><dd>nascondi interfaccia</dd>

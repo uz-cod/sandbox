@@ -421,7 +421,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
       albedo = mix(albedo, gravel, bank * 0.55 * (1.0 - surf.snow * 0.6));
       n = normalize(mix(n, nBase, bank * 0.5));
       let steep = 1.0 - smoothstep(0.80, 0.95, nBase.y);
-      foam = wet * steep * select(0.6, 0.25, ft.rClass >= 3u) * (1.0 - smoothstep(60.0, 300.0, dist)) * (0.6 + 0.4 * noise(p.xz / 0.8 + vec2f(0.0, F.camPos.w * 1.5)));
+      foam = wet * steep * select(0.6, 0.25, ft.rClass >= 3u) * (1.0 - smoothstep(60.0, 300.0, dist)) * (0.6 + 0.4 * noise(p.xz / 0.8));
       water = max(water, wet * 0.85 * (1.0 - surf.snow * 0.8));
     }
     }
@@ -439,7 +439,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   col += F.sunColor.rgb * surf.snow * 0.05 * pow(max(dot(n, Hh), 0.0), 24.0) * sunVis;
 
   if (water > 0.0) {
-    let t = F.camPos.w;
+    let t = 0.0;                                     // still water (no animation)
     let wn = waterNormal(p.xz, t, dist);
     let R = reflect(-V, wn);
     let cosV = max(dot(wn, V), 0.0);
