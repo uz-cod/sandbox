@@ -70,7 +70,10 @@ names to name itinerary destinations.
 
 ## Deploy
 
-Netlify is linked to github.com/uz-cod/sandbox (branch main): every push that touches
+GitHub Pages (https://uz-cod.github.io/sandbox/): `.github/workflows/pages.yml` in the repository
+root publishes the committed `AI/lecco-3d/dist` on every push to main that changes it.
+
+Netlify is also linked to github.com/uz-cod/sandbox (branch main): every push that touches
 AI/lecco-3d publishes the committed dist/ (netlify.toml in the repository root; no build step on
 Netlify, run `npm run build` locally and commit dist/index.html).
 

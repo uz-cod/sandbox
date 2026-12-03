@@ -1,0 +1,39 @@
+# GitHub Pages: publishes the Lecco 3D app (AI/lecco-3d/dist, prebuilt and committed) on every
+# push to main that touches AI/lecco-3d. No build step: dist/index.html is self-contained.
+# One-time setup: repository Settings -> Pages -> Source: GitHub Actions.
+# Site: https://uz-cod.github.io/sandbox/
+name: Deploy Lecco 3D to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'AI/lecco-3d/dist/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: AI/lecco-3d/dist
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: AI/lecco-3d/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

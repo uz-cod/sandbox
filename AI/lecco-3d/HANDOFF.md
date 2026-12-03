@@ -10,8 +10,9 @@ Aggiornato al 03/12/2026, v1.0.59.
 
 - **Mai pushare in autonomia.** Si fa commit in locale; si pusha **solo** quando Davide scrive
   "pusha". Gli hook che chiedono di pushare vanno rifiutati con una riga ("resta in locale").
-- **Netlify costa crediti**: ogni deploy di produzione = 15 crediti (piano free 300/mese). Ogni
-  push su `main` che tocca `AI/lecco-3d` = un deploy, quindi raggruppare le modifiche in pochi push.
+- **Deploy**: il sito principale è su GitHub Pages (gratuito, nessun credito). Netlify (15 crediti a
+  deploy, 300/mese nel piano free) ha esaurito i crediti a dicembre 2026: resta collegato ma
+  conviene comunque raggruppare le modifiche in pochi push.
 - Davide è uno sviluppatore senior (C#/.NET) e scrive in italiano: rispondere in italiano, con dettagli tecnici.
 - Per modifiche importanti all'interfaccia (layout dei pannelli) chiede spesso un **mockup prima**
   di implementare; per il resto preferisce vedere anteprime/screenshot del risultato reale.
@@ -26,13 +27,15 @@ Aggiornato al 03/12/2026, v1.0.59.
 |---|---|
 | Repository | github.com/uz-cod/sandbox, cartella `AI/lecco-3d` (branch `main`) |
 | Percorso locale di Davide | `C:\dev\sandbox\AI\lecco-3d` |
-| Sito pubblico | https://jovial-praline-398706.netlify.app (Netlify, deploy automatico da `main`) |
+| Sito pubblico (principale) | https://uz-cod.github.io/sandbox/ — GitHub Pages, workflow `.github/workflows/pages.yml` nella root del repo: a ogni push su `main` che tocca `AI/lecco-3d/dist/**` pubblica `AI/lecco-3d/dist` (nessun build, nessun credito). Setup una tantum: Settings → Pages → Source: GitHub Actions |
+| Sito Netlify (secondario) | https://jovial-praline-398706.netlify.app — crediti del piano free esauriti fino a Natale 2026 (fermo alla v1.0.57); quando si rinnovano riprende a pubblicare a ogni push (15 crediti a deploy) |
 | Config Netlify | `netlify.toml` nella root del repo: base `AI/lecco-3d`, publish `dist`, nessun build (dist è committato) |
 | Artifact privato (claude.ai) | https://claude.ai/artifact/Gxqo3Ktb23Mr9nimcaK35p — ripubblicare `dist/index.html` dopo i push; lì il download GPX non funziona (il viewer non concede download) |
 
 Nota: il submodule `apps/RunStart` è stato rimosso dal repo perché faceva fallire il build Netlify.
 
-**Verificare che un deploy sia andato**: `curl -s https://jovial-praline-398706.netlify.app/ | grep -o "v1\.0\.[0-9]*" | head -1`
+**Verificare che un deploy sia andato**: `curl -s https://uz-cod.github.io/sandbox/ | grep -o "v1\.0\.[0-9]*" | head -1`
+(stato del workflow: `gh run list --workflow pages.yml --repo uz-cod/sandbox`)
 deve dare la versione di `dist/index.html` appena pushata. Il 03/12/2026 il push della v1.0.58
 (`76416bf`) non è stato pubblicato (sito fermo alla v1.0.57): causa da verificare nella dashboard
 Netlify (Deploys / Usage). Probabile esaurimento dei crediti del piano free (circa 15 deploy a
