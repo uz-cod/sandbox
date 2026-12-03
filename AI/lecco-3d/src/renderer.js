@@ -24,7 +24,7 @@ const MARGIN = 6000;             // precomputed region extends this far beyond t
 
 const FOV_Y = (60 * Math.PI) / 180;
 const NEAR = 0.5;
-const TREE_NEAR_MAX = 30000, TREE_FAR_MAX = 200000, HOUSE_MAX = 120000, TREE_STRIDE = 32;   // must match trees-scatter.wgsl
+const TREE_NEAR_MAX = 30000, TREE_FAR_MAX = 200000, HOUSE_MAX = 40000, TREE_STRIDE = 32;   // must match trees-scatter.wgsl
 
 // Frame uniform layout (floats), see struct Frame in common.wgsl
 const U_VIEWPROJ = 0, U_INVVP = 16, U_CAM = 32, U_SUN = 36, U_SUNCOL = 40, U_TERR = 44, U_EXT = 48, U_SCREEN = 52, U_FOG = 56, U_MISC = 60, U_GRID = 64, U_CLOUDS = 68, U_SEL = 72, U_SEASON = 76, U_QUAL = 80;
@@ -487,7 +487,7 @@ export async function createRenderer(canvas, { heights, water, land, crest, far 
       cp.setBindGroup(0, scatterBG);
       cp.setPipeline(csNear); cp.dispatchWorkgroups(19, 19);   // 150 / 8
       cp.setPipeline(csFar); cp.dispatchWorkgroups(57, 57);    // 450 / 8
-      cp.setPipeline(csHouses); cp.dispatchWorkgroups(72, 72); // 572 / 8
+      if (housesOn) { cp.setPipeline(csHouses); cp.dispatchWorkgroups(29, 29); } // 229 / 8
       cp.setPipeline(csClamp); cp.dispatchWorkgroups(1);
       cp.end();
     }
@@ -572,10 +572,12 @@ export async function createRenderer(canvas, { heights, water, land, crest, far 
       pass.setPipeline(treeBBPipe);
       pass.setVertexBuffer(0, treesBuf, 2 * TREE_NEAR_MAX * TREE_STRIDE);
       pass.drawIndirect(argsBuf, 32);
-      pass.setPipeline(housePipe);
-      pass.setVertexBuffer(0, houseBuf);
-      pass.setVertexBuffer(1, treesBuf, (2 * TREE_NEAR_MAX + TREE_FAR_MAX) * TREE_STRIDE);
-      pass.drawIndirect(argsBuf, 48);
+      if (housesOn) {
+        pass.setPipeline(housePipe);
+        pass.setVertexBuffer(0, houseBuf);
+        pass.setVertexBuffer(1, treesBuf, (2 * TREE_NEAR_MAX + TREE_FAR_MAX) * TREE_STRIDE);
+        pass.drawIndirect(argsBuf, 48);
+      }
     }
     if (lineCount > 0) {
       pass.setPipeline(linePipe);
@@ -668,7 +670,8 @@ export async function createRenderer(canvas, { heights, water, land, crest, far 
   function setClouds(cov) { frame[U_CLOUDS + 2] = cov; }
   // quality: hero mesh range (m, 0 = off), relief octaves, per-pixel crest shadows, vertex feature range
   let heroTau = 1;
-  function setQuality(q) { frame.set([q.heroRange, q.relief, q.fineShadows ? 1 : 0, q.vertexFeatures], U_QUAL); heroTau = q.heroTau ?? 1; }
+  let housesOn = true;
+  function setQuality(q) { housesOn = q.houses !== false; frame.set([q.heroRange, q.relief, (q.fineShadows ? 1 : 0) + (housesOn ? 2 : 0), q.vertexFeatures], U_QUAL); heroTau = q.heroTau ?? 1; }
   setQuality(opts.quality);
   // generated itinerary: Float32Array (x, y, z, s) * n, or null to hide
   function setRouteLine(data) {

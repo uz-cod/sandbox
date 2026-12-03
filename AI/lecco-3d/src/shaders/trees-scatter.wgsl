@@ -26,9 +26,9 @@ const NEAR_MAX: u32 = 30000u;         // per type
 const FAR_MAX: u32 = 200000u;
 const SINK: f32 = 0.45;
 const HOUSE_CELL: f32 = 14.0;
-const HOUSE_R: f32 = 4000.0;
-const HOUSE_SIDE: u32 = 572u;         // 2 * HOUSE_R / HOUSE_CELL
-const HOUSE_MAX: u32 = 120000u;               // the DSM already contains the canopy: plant trees partly "in" it
+const HOUSE_R: f32 = 1600.0;            // farther away towns are a roofscape painted on the terrain
+const HOUSE_SIDE: u32 = 229u;         // 2 * HOUSE_R / HOUSE_CELL
+const HOUSE_MAX: u32 = 40000u;               // the DSM already contains the canopy: plant trees partly "in" it
 
 fn h2(c: vec2f, k: f32) -> f32 { return hash2(c * 1.37 + vec2f(k * 17.3, k * 5.1)) * 0.5 + 0.5; }
 fn landT(xz: vec2f) -> vec2f {
@@ -148,7 +148,7 @@ fn csHouses(@builtin(global_invocation_id) id: vec3u) {
       var sh: Tree;
       sh.pos = vec4f(cxz.x, hb - 3.0, cxz.y, Hs + 3.0);
       // negative w marks a shed (flat roof, panel walls)
-      sh.info = vec4f(Ls, Ws, noise(cxz / 650.0) * 3.1416, -(h2(cellXZ, 24.0) + (1.0 - smoothstep(HOUSE_R - 600.0, HOUSE_R, d)) * 2.0 + 0.001));
+      sh.info = vec4f(Ls, Ws, noise(cxz / 650.0) * 3.1416, -(h2(cellXZ, 24.0) + (1.0 - smoothstep(HOUSE_R - 450.0, HOUSE_R, d)) * 2.0 + 0.001));
       trees[2u * NEAR_MAX + FAR_MAX + k] = sh;
     }
     return;
@@ -176,7 +176,7 @@ fn csHouses(@builtin(global_invocation_id) id: vec3u) {
   if (i < HOUSE_MAX) {
     var t: Tree;
     t.pos = vec4f(xz.x, h - 3.0, xz.y, H + 3.0);      // the DSM already holds the roofs: start below it
-    t.info = vec4f(L, W, ang, h2(cellXZ, 19.0) + (1.0 - smoothstep(HOUSE_R - 600.0, HOUSE_R, d)) * 2.0);
+    t.info = vec4f(L, W, ang, h2(cellXZ, 19.0) + (1.0 - smoothstep(HOUSE_R - 450.0, HOUSE_R, d)) * 2.0);
     trees[2u * NEAR_MAX + FAR_MAX + i] = t;
   }
 }

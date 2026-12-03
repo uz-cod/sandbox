@@ -115,7 +115,7 @@ fn withCrest(nxz: vec2f, xz: vec2f) -> vec3f {
 
 // Towers shadowing each other at full patch resolution (short march, crest region only).
 fn crestSunVis(p: vec3f) -> f32 {
-  if (F.quality.z < 0.5 || !inCrest(p.xz)) { return 1.0; }
+  if ((u32(F.quality.z) & 1u) == 0u || !inCrest(p.xz)) { return 1.0; }
   let L = F.sunDir.xyz;
   let lxz = max(length(L.xz), 1e-4);
   let sdir = L.xz / lxz;
@@ -241,8 +241,40 @@ fn material(p: vec3f, nb: vec3f, n: vec3f, curv: f32, relief: f32, dist: f32) ->
   c = mix(c, vec3f(0.24, 0.24, 0.23) * (0.9 + 0.2 * noise(p.xz / 11.0)), industryWeight(land.r, nb.y) * 0.8);
   c = mix(c, vec3f(0.10, 0.16, 0.05) * (0.9 + 0.2 * noise(p.xz / 6.0)), park * smoothstep(0.05, 0.3, waterUrbanAt(p.xz).b + land.g) * 0.7);
   let blocks = noise(p.xz / 23.0) * 0.5 + noise(p.xz / 7.0) * 0.3 * mid;
-  let townCol = mix(mix(vec3f(0.17, 0.17, 0.16), vec3f(0.11, 0.14, 0.07), smoothstep(-0.3, 0.4, blocks)), mix(vec3f(0.30, 0.17, 0.12), vec3f(0.40, 0.37, 0.32), smoothstep(-0.2, 0.3, blocks)), smoothstep(1500.0, 4500.0, dist) * 0.8);
-  c = mix(c, mix(townCol, c, 0.35 * (noise(p.xz / 140.0 + 3.0) * 0.5 + 0.5)), urb * 0.6);
+  // near the eye the 3D houses stand on streets and yards (trees-scatter, HOUSE_R = 1600 m)
+  let nearTown = mix(vec3f(0.17, 0.17, 0.16), vec3f(0.11, 0.14, 0.07), smoothstep(-0.3, 0.4, blocks));
+  // farther away, a static roofscape painted on the terrain: terracotta and grey roofs in ~16 m
+  // blocks, darker streets between them, a few gardens; averaged once blocks get sub-pixel
+  let farTown = select(1.0, smoothstep(1100.0, 1600.0, dist), (u32(F.quality.z) & 2u) != 0u); // no 3D houses: roofscape everywhere
+  let pxm = dist * F.fog.w * F.screen.w;
+  // blocks rotated differently in each district (~300 m), roofs smaller than their lots
+  let ang = noise(p.xz / 320.0) * 1.6;
+  let rp = mat2x2f(cos(ang), -sin(ang), sin(ang), cos(ang)) * p.xz;
+  let cellP = rp / 14.0 + vec2f(noise(p.xz / 70.0), noise(p.xz / 70.0 + 5.0)) * 0.8;
+  let bid = floor(cellP);
+  let r1 = hash2(bid) * 0.5 + 0.5;
+  let r2 = hash2(bid + vec2f(17.0, 3.0)) * 0.5 + 0.5;
+  let fr = fract(cellP);
+  let edge = min(min(fr.x, 1.0 - fr.x), min(fr.y, 1.0 - fr.y));
+  let inRoof = smoothstep(0.10, 0.18, edge) * step(0.22, r1);                   // some lots stay gardens
+  let roof = select(vec3f(0.36, 0.18, 0.11) * (0.8 + 0.45 * r2), vec3f(0.38, 0.37, 0.35) * (0.8 + 0.35 * r2), r1 > 0.68);
+  let lot = mix(vec3f(0.13, 0.13, 0.12), vec3f(0.10, 0.13, 0.065), smoothstep(-0.2, 0.4, noise(p.xz / 9.0)));   // streets, yards, gardens
+  // seen from afar: speckle of red and grey roofs, gardens and darker blocks that survives distance
+  let k1 = 1.0 - smoothstep(8.0, 16.0, pxm);                                    // 40 m speckle while > ~3 px
+  let sp1 = noise(p.xz / 38.0) * k1;
+  let sp2 = noise(p.xz / 110.0 + 9.0);
+  var avg = mix(vec3f(0.33, 0.175, 0.115), vec3f(0.34, 0.33, 0.31), smoothstep(-0.25, 0.35, sp1 + sp2 * 0.4));
+  avg = mix(avg, vec3f(0.11, 0.15, 0.07), smoothstep(0.25, 0.6, sp2) * 0.45);    // gardens / green
+  avg *= 0.8 + 0.3 * (noise(p.xz / 22.0) * 0.5 + 0.5) * k1;                       // blocks and streets
+  let detail = smoothstep(2.5, 6.0, 14.0 / max(pxm, 1e-3));                     // blocks under ~3-6 px: average
+  let roofscape = mix(avg, mix(lot, roof, inRoof), detail);
+  let townCol = mix(nearTown, roofscape, farTown);
+  c = mix(c, mix(townCol, c, 0.25 * (noise(p.xz / 140.0 + 3.0) * 0.5 + 0.5)), urb * mix(0.6, 0.92, farTown));
+  // industrial estates far away: large light sheds (~45 m) with yards between them
+  let shedP = p.xz / 45.0;
+  let sfr = fract(shedP);
+  let shed = mix(vec3f(0.20, 0.20, 0.19), vec3f(0.40, 0.40, 0.385) * (0.85 + 0.25 * (hash2(floor(shedP)) * 0.5 + 0.5)), smoothstep(0.05, 0.12, min(min(sfr.x, 1.0 - sfr.x), min(sfr.y, 1.0 - sfr.y))));
+  c = mix(c, mix(vec3f(0.31, 0.31, 0.295), shed, smoothstep(2.5, 6.0, 45.0 / max(pxm, 1e-3))), industryWeight(land.r, nb.y) * farTown * 0.75);
 
   var s: Surf;
   s.albedo = c;
