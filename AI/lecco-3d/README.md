@@ -75,9 +75,7 @@ repository root publishes the committed `AI/lecco-3d/dist` under `/sandbox/lecco
 main that changes it. The Pages site is shared with AI/CalcioPixel (`/sandbox/calcio-pixel/`); the
 site root `/sandbox/` is a redirect page to `/sandbox/lecco-3d/` that keeps `?query` and `#hash`.
 
-Netlify is also linked to github.com/uz-cod/sandbox (branch main): every push that touches
-AI/lecco-3d publishes the committed dist/ (netlify.toml in the repository root; no build step on
-Netlify, run `npm run build` locally and commit dist/index.html).
+No build step on the server: run `npm run build` locally and commit dist/index.html.
 
 ## Crea itinerario (route generator)
 
