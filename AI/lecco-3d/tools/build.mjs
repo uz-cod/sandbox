@@ -19,7 +19,7 @@ const osmGen = join(ROOT, 'src/generated/osm.bin');
 const osmInputs = ['tools/bake-osm.mjs', 'tools/geo.mjs', 'data/osm/extract.json', 'data/osm/extra.json', 'data/hydro/riru.json', 'data/osm/network.json', 'src/peaks.js'].map((p) => join(ROOT, p));
 if (!existsSync(osmGen) || osmInputs.some((p) => statSync(p).mtimeMs > statSync(osmGen).mtimeMs)) { console.log('baking OSM…'); bakeOsm(); }
 const graphGen = join(ROOT, 'src/generated/graph.bin');
-const graphInputs = ['tools/bake-graph.mjs', 'tools/geo.mjs', 'data/osm/network.json'].map((p) => join(ROOT, p));
+const graphInputs = ['tools/bake-graph.mjs', 'tools/geo.mjs', 'data/osm/network.json', 'data/osm/guideposts.json'].map((p) => join(ROOT, p));
 if (!existsSync(graphGen) || graphInputs.some((p) => existsSync(p) && statSync(p).mtimeMs > statSync(graphGen).mtimeMs)) { console.log('baking graph…'); bakeGraph(); }
 
 // version 1.0.<revision>: revision = commits touching this folder (+1 if the tree has changes,

@@ -21,6 +21,7 @@ import { CROP } from '../src/peaks.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NETWORK = join(ROOT, 'data/osm/network.json');
+const GUIDEPOSTS = join(ROOT, 'data/osm/guideposts.json');   // optional (tools/fetch-guideposts.mjs)
 const DEM_FILE = join(ROOT, 'data/raw/Copernicus_DSM_COG_10_N45_00_E009_00_DEM.tif');
 const TRAIL = /^(path|footway|track|steps|bridleway|via_ferrata|cycleway|pedestrian)$/;
 const SAC = { hiking: 1, mountain_hiking: 2, demanding_mountain_hiking: 3, alpine_hiking: 4, demanding_alpine_hiking: 5, difficult_alpine_hiking: 6 };
@@ -46,6 +47,91 @@ function simplify(pts, tol) {
   const o = [];
   for (let k = 0; k < n; k++) if (keep[k]) o.push(pts[2 * k], pts[2 * k + 1]);
   return o;
+}
+
+// Landmarks [name, x, z, ele, kind] (kind 0 guidepost, 1 pass / saddle, 2 water, 3 church / chapel,
+// 4 shrine, 5 viewpoint) and destination signs [node, edge, leavesFromA, text]: the sign's "to" way
+// is matched to the graph edge leaving the junction node in the same direction.
+function bakeSigns(nodeXZ, edges, log) {
+  if (!existsSync(GUIDEPOSTS)) { log('graph: data/osm/guideposts.json missing, no signposts'); return { marks: [], signs: [] }; }
+  const els = JSON.parse(readFileSync(GUIDEPOSTS, 'utf8')).elements || [];
+  const inBox = (x, z) => Math.abs(x) <= HALF + MARGIN && Math.abs(z) <= HALF + MARGIN;
+  const marks = [];
+  const eleOf = (t) => { const v = parseFloat(String(t.ele || '').replace(',', '.')); return Number.isFinite(v) ? Math.round(v) : 0; };
+  for (const e of els) {
+    const t = e.tags || {};
+    let lat = e.lat, lon = e.lon;
+    if (e.type === 'way' && e.geometry?.length) { lat = e.geometry.reduce((a, g) => a + g.lat, 0) / e.geometry.length; lon = e.geometry.reduce((a, g) => a + g.lon, 0) / e.geometry.length; }
+    else if (e.type === 'way' && e.center) { lat = e.center.lat; lon = e.center.lon; }
+    if (lat == null || e.type === 'relation') continue;
+    const kind = t.information === 'guidepost' ? 0 : t.natural === 'saddle' || t.mountain_pass === 'yes' ? 1
+      : t.natural === 'spring' || t.amenity === 'drinking_water' ? 2 : t.amenity === 'place_of_worship' ? 3
+        : t.historic === 'wayside_shrine' ? 4 : t.tourism === 'viewpoint' ? 5 : -1;
+    if (kind < 0) continue;
+    const [x, z] = toXZ(lat, lon);
+    if (!inBox(x, z)) continue;
+    const name = (t.name || '').trim() || (kind === 2 ? (t.natural === 'spring' ? 'Sorgente' : 'Fontana') : '');
+    if (!name && kind !== 0) continue;
+    marks.push([name, Math.round(x), Math.round(z), eleOf(t), kind]);
+  }
+  // node -> incident edges
+  const N = nodeXZ.length / 2, inc = Array.from({ length: N }, () => []);
+  edges.forEach((e, k) => { inc[e.a].push(k); inc[e.b].push(k); });
+  const nearestNode = (x, z, maxD) => { let b = -1, bd = maxD; for (let k = 0; k < N; k++) { const d = Math.hypot(nodeXZ[2 * k] - x, nodeXZ[2 * k + 1] - z); if (d < bd) { bd = d; b = k; } } return b; };
+  const distToLine = (x, z, L) => {
+    let best = Infinity;
+    for (let i = 0; i + 3 < L.length; i += 2) {
+      const ax = L[i], az = L[i + 1], dx = L[i + 2] - ax, dz = L[i + 3] - az, l2 = dx * dx + dz * dz || 1e-9;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      best = Math.min(best, Math.hypot(x - ax - u * dx, z - az - u * dz));
+    }
+    return best;
+  };
+  const pointAlong = (pts, fromA, d) => {           // point d metres along the edge from its a (or b) end
+    const P = fromA ? pts : [];
+    if (!fromA) for (let i = pts.length - 2; i >= 0; i -= 2) P.push(pts[i], pts[i + 1]);
+    let s = 0;
+    for (let i = 0; i + 3 < P.length; i += 2) {
+      const seg = Math.hypot(P[i + 2] - P[i], P[i + 3] - P[i + 1]);
+      if (s + seg >= d) { const u = (d - s) / seg; return [P[i] + (P[i + 2] - P[i]) * u, P[i + 1] + (P[i + 3] - P[i + 1]) * u]; }
+      s += seg;
+    }
+    return [P[P.length - 2], P[P.length - 1]];
+  };
+  const signs = [];
+  let tried = 0;
+  for (const r of els) {
+    if (r.type !== 'relation' || r.tags?.type !== 'destination_sign') continue;
+    const t = r.tags, mem = r.members || [];
+    const nodeOfRole = (re) => mem.find((m) => m.type === 'node' && re.test(m.role || '') && m.lat != null);
+    const at = nodeOfRole(/^intersection$/) || nodeOfRole(/^(sign|guidepost)$/);
+    const to = mem.find((m) => m.type === 'way' && m.role === 'to' && m.geometry?.length);
+    const dest = (t.destination || t.name || '').split(';').map((v) => v.trim()).filter(Boolean);
+    if (!at || !to || !dest.length) continue;
+    tried++;
+    const [ix, iz] = toXZ(at.lat, at.lon);
+    if (!inBox(ix, iz)) continue;
+    const k = nearestNode(ix, iz, 45);
+    if (k < 0) continue;
+    const W = [];
+    for (const g of to.geometry) { const [x, z] = toXZ(g.lat, g.lon); W.push(x, z); }
+    let best = -1, bd = 14, bdir = 0;
+    for (const e of inc[k]) {
+      const fromA = edges[e].a === k;
+      for (const d of [15, 35]) {
+        const [px, pz] = pointAlong(edges[e].pts, fromA, d);
+        const dd = distToLine(px, pz, W);
+        if (dd < bd) { bd = dd; best = e; bdir = fromA ? 1 : 0; }
+      }
+    }
+    if (best < 0) continue;
+    const times = String(t.time || t['destination:time'] || '').split(';').map((v) => v.trim().replace(/^(\d+)[:.](\d\d)$/, (_, h, m) => (h === '0' ? `${+m} min` : `${h}h${m === '00' ? '' : m}`)));
+    const dists = String(t.distance || '').split(';').map((v) => v.trim());
+    const text = dest.map((d, i) => [d, times[i] || '', dists[i] || ''].filter(Boolean).join(' ')).join(' · ');
+    signs.push([k, best, bdir, text]);
+  }
+  log(`graph: ${marks.length} landmarks (${marks.filter((m) => m[4] === 0).length} guideposts), ${signs.length}/${tried} destination signs matched to edges`);
+  return { marks, signs };
 }
 
 export function bakeGraph({ quiet = false } = {}) {
@@ -124,6 +210,8 @@ export function bakeGraph({ quiet = false } = {}) {
       start = i;
     }
   }
+  // --- signposts and landmarks (optional data/osm/guideposts.json)
+  const { marks, signs } = bakeSigns(nodeXZ, edges, log);
   // --- pack
   const N = nodeXZ.length / 2, E = edges.length;
   let P = 0;
@@ -164,7 +252,7 @@ export function bakeGraph({ quiet = false } = {}) {
   const bin = deflateRawSync(out, { level: 9 });
   writeFileSync(join(OUT, 'graph.bin'), bin);
   writeFileSync(join(OUT, 'graph.json'), JSON.stringify({ nodes: N, edges: E, points: P, quant: { origin: Q0, scale: QS },
-    routes: outRoutes, sets: outSets, names }));
+    routes: outRoutes, sets: outSets, names, marks, signs }));
   const marked = edges.filter((e) => e.flags & 8).length, roads = edges.filter((e) => e.flags & 16).length;
   log(`graph: ${ways.length} ways -> ${N} nodes, ${E} edges (${marked} marked, ${roads} road), ${P} points, ${outRoutes.length} routes, ${sets.length} route sets, ${names.length} names, ${(bin.length / 1024).toFixed(0)} KB`);
   return { N, E, P };

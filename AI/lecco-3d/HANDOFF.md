@@ -75,6 +75,7 @@ DecompressionStream). La pagina funziona offline e da file://.
 | OSM sentieri, relazioni, rifugi, croci, vette | `data/osm/extract.json` | `node tools/fetch-osm.mjs` (Overpass; dal cloud Overpass è spesso bloccato) | sì |
 | OSM extra (ponti, landuse, funivie, stazioni, nomi luoghi) | `data/osm/extra.json` | export da overpass-turbo.eu con `tools/overpass-extra.overpassql` (fatto da Davide a mano) | sì |
 | OSM rete completa per itinerari e grafo | `data/osm/network.json` (48 MB) | export manuale Overpass (vie dei sentieri + strade membri di relazioni hiking) | sì |
+| OSM cartelli ai bivi (`information=guidepost`, relazioni `destination_sign`), selle/passi, sorgenti e fontane, chiese/cappelle, edicole, punti panoramici | `data/osm/guideposts.json` (opzionale) | `NODE_USE_ENV_PROXY=1 node tools/fetch-guideposts.mjs`, oppure export da overpass-turbo.eu con `tools/overpass-guideposts.overpassql` | sì (quando c'è) |
 | Reticolo idrico RIRU (fiumi) | `data/hydro/riru.json` | `python3 tools/fetch_riru.py` | sì |
 | Foto di riferimento | `data/reference/` | solo test di silhouette, mai incluse nel bundle | sì |
 
@@ -96,6 +97,9 @@ Sistema di riferimento: metri locali centrati su 45.885 N 9.40 E (`src/peaks.js`
   di strada membri di relazioni hiking (18 438 nodi, 20 444 archi, ~760 KB). Flag per arco:
   bit 0–2 SAC, bit 3 segnato, bit 4 strada, bit 5–6 tipo (sentiero, sterrata, viottolo, strada).
   Per arco anche l'insieme di relazioni (ref, from, to, nome, osmc) e il nome della via (tabelle in graph.json).
+  Da `guideposts.json` (se presente): `marks` [nome, x, z, quota, tipo 0 cartello, 1 passo, 2 acqua,
+  3 chiesa, 4 edicola, 5 panorama] e `signs` [nodo, arco, dir, testo]: la way "to" di ogni
+  destination_sign è agganciata all'arco che lascia il bivio nella stessa direzione.
 - `bake-far.mjs`: GLO-90 → griglia 250 m (1242×889, ~1.4 MB) = 0.6·max + 0.4·media per cella.
 
 ### Runtime (src/)
@@ -141,8 +145,8 @@ Sistema di riferimento: metri locali centrati su 45.885 N 9.40 E (`src/peaks.js`
 
 ## 7. Backlog / idee aperte (solo su richiesta di Davide)
 
-- Nomi dei bivi nella Descrizione: export Overpass di `information=guidepost`, `natural=saddle`,
-  `natural=spring`, chiesette (`amenity=place_of_worship`) → aggiungere come landmark.
+- Cartelli ai bivi: codice pronto (bake + Descrizione + GPX), manca il file `data/osm/guideposts.json`
+  (Overpass non raggiungibile dal cloud il 03/12/2026: da esportare a mano).
 - Cervino più nitido (patch GLO-30 dedicata), nomi delle vette alpine lontane.
 - Laghi fuori dal crop disegnati come acqua.
 - Fase 2 idea dell'amico: caricare GPX delle uscite fatte.

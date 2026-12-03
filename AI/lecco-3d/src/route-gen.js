@@ -95,7 +95,8 @@ export async function loadGraph() {
   for (let k = 0; k < N; k++) inMain[k] = find(k) === mainRoot ? 1 : 0;
   for (let e = 0; e < E; e++) if (flags[e] & 8) { onMarked[ea[e]] = 1; onMarked[eb[e]] = 1; }
   G = { N, E, nx, nz, ea, eb, flags, len, up, dn, adjS, adjE, off, px, pz, nearest, inMain, onMarked, poi: new Uint8Array(N), poiName: new Map(), poiEle: new Map(),
-    rset, wname, routes: graphMeta.routes, sets: graphMeta.sets, names: graphMeta.names };
+    rset, wname, routes: graphMeta.routes, sets: graphMeta.sets, names: graphMeta.names,
+    marks: graphMeta.marks || [], signs: new Map((graphMeta.signs || []).map(([k, e, , text]) => [`${k}:${e}`, text])) };
   return G;
 }
 

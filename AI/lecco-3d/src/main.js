@@ -4,7 +4,7 @@ import { loadOsm, osmMeta, reversed } from './osm-data.js';
 import { createRenderer } from './renderer.js';
 import { VIEWPOINTS } from './viewpoints.js';
 import { loadGraph, setPois, startWorker, generateRoutes, routeGeometry, graph, DIFF_OF_SAC, SAC_OF_DIFF } from './route-gen.js';
-import { describeRoute } from './route-describe.js';
+import { describeRoute, MARK_KINDS } from './route-describe.js';
 import { perspectiveReverseZ, viewFromYawPitch, multiply } from './math.js';
 import { camera, attachInput, placeCamera, updateCamera, follow, startFollow, stopFollow, auto, startPanorama, startOrbit, stopAuto, pauseAuto, resumeAuto, clearPausedAuto, nav, setOrbit, setCeiling, screenRayHit, flyToPoint, PITCH_MIN, PITCH_MAX } from './camera.js';
 
@@ -971,6 +971,7 @@ function routeMarks() {
   for (const [x, z, ele, , name] of osmMeta.peakLabels || []) m.push({ name, x, z, ele, kind: 'peak' });
   for (const h of osm.huts) if (h.name) m.push({ name: h.name, x: h.x, z: h.z, kind: 'hut' });
   for (const [name, x, z, kind] of osmMeta.localities || []) m.push({ name, x, z, kind: kind >= 3 ? 'station' : kind === 0 ? 'village' : 'place' });
+  for (const [name, x, z, ele, kind] of graph().marks) m.push({ name, x, z, ele: ele || undefined, kind: MARK_KINDS[kind] });
   return (gen.marks = m);
 }
 function wmHtml(m) { return m ? `<span class="wm" style="background:linear-gradient(${m[0]} 0 33%, ${m[1]} 33% 67%, ${m[0]} 67%)"></span>` : ''; }
@@ -986,7 +987,8 @@ function showRoadbook() {
   const steps = d.steps.map((st, i) => `<li class="rbS" data-i="${i}"><span class="rbKm">${(st.s / 1000).toFixed(1).replace('.', ',')}</span>`
     + `<span class="rbIc k-${st.kind === 'junction' && st.place ? st.place : st.kind}"></span>`
     + `<span class="rbT">${esc(st.title)}<small>${esc(st.sub || '')}</small></span>`
-    + (st.text ? `<span class="rbTx">${st.mark ? wmHtml(st.mark) : ''}${st.text}</span>` : '') + '</li>').join('');
+    + (st.text ? `<span class="rbTx">${st.mark ? wmHtml(st.mark) : ''}${st.text}</span>` : '')
+    + (st.sign ? `<span class="rbTx"><span class="rbSign" title="Cartello al bivio">${esc(st.sign)}</span></span>` : '') + '</li>').join('');
   $('rbBody').innerHTML = `<div class="rbMeta">${fmtKm(r.L)} · +${Math.round(r.up)} m · ${fmtTime(r.minutes)} · <span class="d d${r.diff}">${r.diff}</span></div>`
     + (refs.length ? `<div class="rbRefs">${refs.map((l) => `<span class="rbRef" title="${esc(l.ends || '')}">${wmHtml(l.mark)}${esc(l.ref)}</span>`).join('')}</div>` : '')
     + `<p class="rbSum">${d.summary}</p><ul class="rbSteps">${steps}</ul>`
@@ -1043,7 +1045,7 @@ function downloadGpx(r) {
     const p = pts[Math.max(0, pts.findIndex((q) => q.s >= st.s - 1))];
     toLatLon(p.x, p.z, ll);
     wpt += `<wpt lat="${ll[0].toFixed(6)}" lon="${ll[1].toFixed(6)}"><ele>${p.h.toFixed(1)}</ele><name>${x(st.title)}</name>`
-      + `<desc>${x(`km ${(st.s / 1000).toFixed(1)} · ${st.sub || ''}${st.text ? ` · ${plain(st.text)}` : ''}`)}</desc></wpt>\n`;
+      + `<desc>${x(`km ${(st.s / 1000).toFixed(1)} · ${st.sub || ''}${st.text ? ` · ${plain(st.text)}` : ''}${st.sign ? ` · Cartello: ${st.sign}` : ''}`)}</desc></wpt>\n`;
   }
   let trk = '';
   for (const p of pts) { toLatLon(p.x, p.z, ll); trk += `<trkpt lat="${ll[0].toFixed(6)}" lon="${ll[1].toFixed(6)}"><ele>${p.h.toFixed(1)}</ele></trkpt>\n`; }
