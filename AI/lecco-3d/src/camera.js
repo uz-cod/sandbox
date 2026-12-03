@@ -25,7 +25,7 @@ export const ORBIT_PITCH_MAX = -0.06;   // orbiting at a distance: slightly look
 export const nav = {
   mode: 'orbit', tx: 0, ty: 0, tz: 0, r: 0,
   gyaw: 0, gpitch: 0, gr: 0, gtx: 0, gty: 0, gtz: 0,
-  ceil: 2900, high: false,          // high: an automatic view above the ceiling, not yet touched
+  ceil: 3500, high: false,          // high: an automatic view above the ceiling, not yet touched
   ivp: null,                        // camera-relative inverse view-projection (renderer), for mouse rays
 };
 
@@ -103,7 +103,9 @@ export function setOrbit(tx, ty, tz, r, snap = true) {
   nav.gyaw = camera.yaw; nav.gpitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camera.pitch));
   if (snap) { nav.tx = tx; nav.ty = ty; nav.tz = tz; nav.r = r; }
 }
-export function setCeiling(h) { nav.ceil = h; }
+// ceiling for user movement: the highest point of interest + 1500 m (min 2500 m), so a trail can
+// also be looked at from above; at the ceiling the wheel simply stops
+export function setCeiling(top) { nav.ceil = Math.max(2500, top + 1500); }
 // farthest orbit distance at a pitch that keeps the eye below the ceiling
 function ceilingRange(pitch) {
   const sp = Math.sin(-pitch);
@@ -298,11 +300,6 @@ export function updateCamera(dt) {
       if (nav.gr < 1 && f > 1) { nav.gr = 150; if (nav.gpitch > ORBIT_PITCH_MAX) nav.gpitch = -0.25; }   // start orbiting: tilt down a little
       else nav.gr = Math.min(R_MAX, nav.gr * f);
       if (nav.gr < 60 && f < 1) nav.gr = 0;
-      // pulling back against the ceiling: keep going farther by flattening the view instead of rising
-      if (f > 1 && !nav.high) {
-        const cap = ceilingRange(nav.gpitch);
-        if (nav.gr > cap) nav.gpitch = Math.min(ORBIT_PITCH_MAX, nav.gpitch + Math.log(f) * 0.6);
-      }
     }
     if (input.pdx || input.pdy) {
       // pan the target on the ground, in screen axes, scaled with the distance

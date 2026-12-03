@@ -621,7 +621,7 @@ function selectPeakPanel(i) {
   ui.peaksOpen = false; ui.trailsOpen = true; saveUi();
   clearItinerary();
   renderer?.setSelection(osm ? osm.peakBit(p.id) : 0);
-  setCeiling(Math.max(1500, p.h + 400));
+  setCeiling(p.h);
   hidePickChooser();
   showTrails(i);
 }
@@ -781,7 +781,7 @@ function selectClassic(c, row) {
   clearItinerary();
   activeClassic = c; ui.peaksOpen = false; ui.classics = true;
   renderer.setSelection(c.owner);
-  setCeiling(Math.max(1500, c.hMax + 400));
+  setCeiling(c.hMax);
   buildLabels([]);
   layoutPanels();
   selectItinerary(c, row, c.fromName, c.toName);
@@ -948,7 +948,7 @@ function showGenRoute(k, card) {
   const p0 = pts[0], p1 = pts[pts.length - 1];
   if (r.loop) setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza e arrivo · ${r.startName}`, h: p0.h }, null);
   else setRouteLabels({ x: p0.x, y: p0.h, z: p0.z, text: `Partenza · ${r.startName}`, h: p0.h }, { x: p1.x, y: p1.h, z: p1.z, text: `Arrivo · ${r.endName}`, h: p1.h });
-  setCeiling(Math.max(1500, Math.max(...pts.map((p) => p.h)) + 400));
+  setCeiling(Math.max(...pts.map((p) => p.h)));
   drawProfile();
   frameItinerary(pts);
 }
