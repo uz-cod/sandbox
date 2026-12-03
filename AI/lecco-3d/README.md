@@ -74,6 +74,31 @@ Netlify is linked to github.com/uz-cod/sandbox (branch main): every push that to
 AI/lecco-3d publishes the committed dist/ (netlify.toml in the repository root; no build step on
 Netlify, run `npm run build` locally and commit dist/index.html).
 
+## Crea itinerario (route generator)
+
+- `tools/bake-graph.mjs` builds the walking network from `data/osm/network.json`: trails plus
+  only the road pieces that belong to a hiking relation (18k nodes, 20k edges, ~740 KB), with
+  per-edge difficulty (SAC), "marked" and "road" flags and simplified geometry.
+- `src/route-gen.js` measures every edge on the terrain (length, ascent, descent) and runs the
+  generator in a Web Worker: random waypoints at distances matched to the target length, joined
+  by shortest paths that penalise edges already used (no out-and-back), routes outside the
+  ranges dropped, a varied selection of the best ones returned (~0.1-0.5 s).
+- Times use the CAI formula (4 km/h, +400 m/h, −800 m/h); GPX export from the proposal cards.
+- "ⓘ Descrizione" opens a road book (`src/route-describe.js`): the graph carries, per edge, the
+  hiking relations it belongs to (ref, from/to, waymark), the way name and kind, so the route is
+  split into legs by trail number; summits, huts, places and cable-car stations within reach of
+  the line become steps; each change of trail is a junction step ("lascia il 929 e a destra sul
+  sentiero 925-1 verso I Grassi", turn side from the line's bearing); a one-paragraph summary
+  lists the main legs. The GPX gets the summary and one waypoint per step.
+
+## Distant mountains
+
+`tools/bake-far.mjs` resamples 8 Copernicus GLO-90 tiles (45-47 N, 7-11 E, in data/raw/glo90/,
+not committed) on a 250 m grid -> committed data/far/far.bin (~1.4 MB): Monte Rosa, the Pennine
+and Lepontine Alps, Bernina, Disgrazia, the Orobie and Adamello around the 25 km scene. Drawn as
+250 m tiles (same LOD / culling system as the hero regions) beyond the crop, with the earth
+curvature (R_eff = 7/6 R), smooth normals from the grid and perennial snow above ~3000 m.
+
 ## How it works
 
 - **Bake** (`tools/bake-dem.mjs`, own GeoTIFF reader in `tools/tiff.mjs`): 25 × 25 km around

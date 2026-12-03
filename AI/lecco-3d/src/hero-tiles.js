@@ -34,18 +34,22 @@ export function buildTileIndices() {
   return { idx, ranges, verts: STEPS.map((s) => (TILE / s + 1) ** 2) };
 }
 
-// Per-tile data: origin, region limits, height range and error per step. Built lazily (only when
-// a quality preset draws hero regions), ~0.5 s of CPU height queries.
-export function createHeroTiles() {
+// Per-tile data: origin, region limits, height range and error per step. Built lazily.
+// opts: regions [{min, max}], cell (m), height(x, z), kind (1 hero, 2 far), skip(x0, z0, x1, z1),
+// fine (distance below which the finest step is forced), drop (extra depth for the frustum test:
+// the earth curvature lowers distant tiles).
+export function createHeroTiles(opts = {}) {
+  const regions = opts.regions || HERO_REGIONS, CELL = opts.cell || 4, KIND = opts.kind || 1;
+  const height = opts.height || groundHeightCubic, FINE = opts.fine ?? 500, DROP = opts.drop || 0;
   const tiles = [];
   let ready = false;
   function init() {
     if (ready) return;
     ready = true;
-    for (const r of HERO_REGIONS) {
-      const W = (r.max[0] - r.min[0]) / CELL + 1, H = (r.max[1] - r.min[1]) / CELL + 1;
+    for (const r of regions) {
+      const W = Math.round((r.max[0] - r.min[0]) / CELL) + 1, H = Math.round((r.max[1] - r.min[1]) / CELL) + 1;
       const h = new Float32Array(W * H);
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) h[j * W + i] = groundHeightCubic(r.min[0] + i * CELL, r.min[1] + j * CELL);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) h[j * W + i] = height(r.min[0] + i * CELL, r.min[1] + j * CELL);
       const tx = Math.ceil((W - 1) / TILE), tz = Math.ceil((H - 1) / TILE);
       const first = tiles.length;
       for (let b = 0; b < tz; b++) for (let a = 0; a < tx; a++) {
@@ -66,7 +70,9 @@ export function createHeroTiles() {
           }
           err[k] = Math.max(e, err[k - 1]);
         }
-        tiles.push({ x: r.min[0] + i0 * CELL, z: r.min[1] + j0 * CELL, maxX: r.max[0], maxZ: r.max[1], lo, hi, err, a, b, tx, tz, first });
+        const x = r.min[0] + i0 * CELL, z = r.min[1] + j0 * CELL;
+        const skip = opts.skip ? opts.skip(x, z, Math.min(x + TILE * CELL, r.max[0]), Math.min(z + TILE * CELL, r.max[1])) : false;
+        tiles.push({ x, z, maxX: r.max[0], maxZ: r.max[1], lo, hi, err, a, b, tx, tz, first, skip });
       }
     }
     lod = new Uint8Array(tiles.length);
@@ -97,11 +103,11 @@ export function createHeroTiles() {
       const T = tiles[t];
       const x1 = Math.min(T.x + TILE * CELL, T.maxX), z1 = Math.min(T.z + TILE * CELL, T.maxZ);
       const dx = Math.max(T.x - cam.x, 0, cam.x - x1), dz = Math.max(T.z - cam.z, 0, cam.z - z1);
-      if (dx * dx + dz * dz > range * range) { lod[t] = 255; continue; }
+      if (T.skip || dx * dx + dz * dz > range * range) { lod[t] = 255; continue; }
       const dy = Math.max(T.lo - cam.y, 0, cam.y - T.hi);
       const d = Math.max(1, Math.hypot(dx, dz, dy));
       let k = STEPS.length - 1;
-      if (d < 500) k = 0;
+      if (d < FINE) k = 0;
       else while (k > 0 && T.err[k] * pxPerM / d > tau) k--;
       lod[t] = k;
     }
@@ -111,7 +117,7 @@ export function createHeroTiles() {
       if (lod[t] === 255) continue;
       const T = tiles[t];
       const x0 = T.x - cam.x, z0 = T.z - cam.z, x1 = Math.min(T.x + TILE * CELL, T.maxX) - cam.x, z1 = Math.min(T.z + TILE * CELL, T.maxZ) - cam.z;
-      const y0 = T.lo - cam.y - 10, y1 = T.hi - cam.y + 10;
+      const y0 = T.lo - cam.y - 10 - DROP, y1 = T.hi - cam.y + 10;
       let inside = true;
       for (let p = 0; p < 4 && inside; p++) {
         const a = planes[p * 4], b = planes[p * 4 + 1], c = planes[p * 4 + 2], d = planes[p * 4 + 3];
@@ -134,7 +140,7 @@ export function createHeroTiles() {
       const so = T.b < T.tz - 1 ? stepOf(t + T.tx) : 0;
       const q = cursor[k]++ * 8;
       inst[q] = T.x; inst[q + 1] = T.z; inst[q + 2] = STEPS[k]; inst[q + 3] = w | (e << 4) | (n << 8) | (so << 12);
-      inst[q + 4] = T.maxX; inst[q + 5] = T.maxZ; inst[q + 6] = 0; inst[q + 7] = 0;
+      inst[q + 4] = T.maxX; inst[q + 5] = T.maxZ; inst[q + 6] = CELL; inst[q + 7] = KIND;
       verts += vertsPerLod[k];
     }
     stats.tiles = vis; stats.verts = verts;

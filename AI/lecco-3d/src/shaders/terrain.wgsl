@@ -30,7 +30,8 @@ struct VSOut {
 // where the clipmap rings would be coarser and would erase the teeth (100 m cells at 6 km).
 // HERO_N, HERO_RECT (min x, z, max x, z) and HERO_COLS are prepended by renderer.js (src/peaks.js).
 const HERO_SP: f32 = 4.0;          // = CREST_SP: vertices sit on the crest patch samples
-const HERO_R0: f32 = 260.0;        // clipmap level spacing exceeds 4-6 m beyond ~250 m
+const HERO_R0: f32 = 260.0;
+const FAR_IN: f32 = 900.0;         // far tiles draw from this far beyond the crop edge        // clipmap level spacing exceeds 4-6 m beyond ~250 m
 fn inHero(xz: vec2f) -> bool {
   var r = false;
   for (var k = 0; k < HERO_N; k++) {
@@ -98,9 +99,9 @@ fn vsHero(@builtin(vertex_index) vid: u32, @location(0) tile: vec4f, @location(1
   if (i == n && sE > step) { cj = (cj + sE / 2u) / sE * sE; }
   if (j == 0u && sN > step) { ci = (ci + sN / 2u) / sN * sN; }
   if (j == n && sS > step) { ci = (ci + sS / 2u) / sS * sS; }
-  let xz = min(tile.xy + vec2f(f32(ci), f32(cj)) * HERO_SP, lim.xy);   // partial tiles at the region edge
+  let xz = min(tile.xy + vec2f(f32(ci), f32(cj)) * lim.z, lim.xy);   // partial tiles at the region edge; lim.z = cell (m)
   var o = terrainVertex(xz, false);
-  o.hero = 1.0;
+  o.hero = lim.w;                                                      // 1 hero region, 2 distant mountains
   return o;
 }
 
@@ -114,7 +115,7 @@ fn withCrest(nxz: vec2f, xz: vec2f) -> vec3f {
 
 // Towers shadowing each other at full patch resolution (short march, crest region only).
 fn crestSunVis(p: vec3f) -> f32 {
-  if (F.quality.z < 0.5 || !inCrest(p.xz)) { return 1.0; }
+  if ((u32(F.quality.z) & 1u) == 0u || !inCrest(p.xz)) { return 1.0; }
   let L = F.sunDir.xyz;
   let lxz = max(length(L.xz), 1e-4);
   let sdir = L.xz / lxz;
@@ -148,10 +149,13 @@ fn terrainVertex(xz: vec2f, fineFeatures: bool) -> VSOut {
       // watercourses: smooth bed sunk below the banks (deeper for wider ones)
       let bedW = 1.0 - smoothstep(-ft.rHalf * 0.4, 1.5, ft.rEdge);
       disp *= 1.0 - max(max(ft.padW, trailW), bedW);
-      h -= 0.15 * trailW + clamp(ft.rHalf * 0.35, 0.35, 1.8) * bedW;
+      h -= 0.15 * trailW + clamp(ft.rHalf * 0.3, 0.2, 1.5) * bedW;
     }
   }
-  let world = vec3f(xz.x, h + disp, xz.y);
+  // earth curvature (with standard refraction, R_eff = 7/6 R): the distant Alps sink below the
+  // straight horizon line by d^2 / 2R_eff (~1.5 km at 150 km)
+  let dc = distance(xz, F.camPos.xz);
+  let world = vec3f(xz.x, h + disp - dc * dc / (2.0 * 7.43e6), xz.y);
   var o: VSOut;
   o.pos = F.viewProj * vec4f(world - F.camPos.xyz, 1.0);
   o.world = world;
@@ -237,8 +241,40 @@ fn material(p: vec3f, nb: vec3f, n: vec3f, curv: f32, relief: f32, dist: f32) ->
   c = mix(c, vec3f(0.24, 0.24, 0.23) * (0.9 + 0.2 * noise(p.xz / 11.0)), industryWeight(land.r, nb.y) * 0.8);
   c = mix(c, vec3f(0.10, 0.16, 0.05) * (0.9 + 0.2 * noise(p.xz / 6.0)), park * smoothstep(0.05, 0.3, waterUrbanAt(p.xz).b + land.g) * 0.7);
   let blocks = noise(p.xz / 23.0) * 0.5 + noise(p.xz / 7.0) * 0.3 * mid;
-  let townCol = mix(mix(vec3f(0.17, 0.17, 0.16), vec3f(0.11, 0.14, 0.07), smoothstep(-0.3, 0.4, blocks)), mix(vec3f(0.30, 0.17, 0.12), vec3f(0.40, 0.37, 0.32), smoothstep(-0.2, 0.3, blocks)), smoothstep(1500.0, 4500.0, dist) * 0.8);
-  c = mix(c, mix(townCol, c, 0.35 * (noise(p.xz / 140.0 + 3.0) * 0.5 + 0.5)), urb * 0.6);
+  // near the eye the 3D houses stand on streets and yards (trees-scatter, HOUSE_R = 1600 m)
+  let nearTown = mix(vec3f(0.17, 0.17, 0.16), vec3f(0.11, 0.14, 0.07), smoothstep(-0.3, 0.4, blocks));
+  // farther away, a static roofscape painted on the terrain: terracotta and grey roofs in ~16 m
+  // blocks, darker streets between them, a few gardens; averaged once blocks get sub-pixel
+  let farTown = select(1.0, smoothstep(1100.0, 1600.0, dist), (u32(F.quality.z) & 2u) != 0u); // no 3D houses: roofscape everywhere
+  let pxm = dist * F.fog.w * F.screen.w;
+  // blocks rotated differently in each district (~300 m), roofs smaller than their lots
+  let ang = noise(p.xz / 320.0) * 1.6;
+  let rp = mat2x2f(cos(ang), -sin(ang), sin(ang), cos(ang)) * p.xz;
+  let cellP = rp / 14.0 + vec2f(noise(p.xz / 70.0), noise(p.xz / 70.0 + 5.0)) * 0.8;
+  let bid = floor(cellP);
+  let r1 = hash2(bid) * 0.5 + 0.5;
+  let r2 = hash2(bid + vec2f(17.0, 3.0)) * 0.5 + 0.5;
+  let fr = fract(cellP);
+  let edge = min(min(fr.x, 1.0 - fr.x), min(fr.y, 1.0 - fr.y));
+  let inRoof = smoothstep(0.10, 0.18, edge) * step(0.22, r1);                   // some lots stay gardens
+  let roof = select(vec3f(0.36, 0.18, 0.11) * (0.8 + 0.45 * r2), vec3f(0.38, 0.37, 0.35) * (0.8 + 0.35 * r2), r1 > 0.68);
+  let lot = mix(vec3f(0.13, 0.13, 0.12), vec3f(0.10, 0.13, 0.065), smoothstep(-0.2, 0.4, noise(p.xz / 9.0)));   // streets, yards, gardens
+  // seen from afar: speckle of red and grey roofs, gardens and darker blocks that survives distance
+  let k1 = 1.0 - smoothstep(8.0, 16.0, pxm);                                    // 40 m speckle while > ~3 px
+  let sp1 = noise(p.xz / 38.0) * k1;
+  let sp2 = noise(p.xz / 110.0 + 9.0);
+  var avg = mix(vec3f(0.33, 0.175, 0.115), vec3f(0.34, 0.33, 0.31), smoothstep(-0.25, 0.35, sp1 + sp2 * 0.4));
+  avg = mix(avg, vec3f(0.11, 0.15, 0.07), smoothstep(0.25, 0.6, sp2) * 0.45);    // gardens / green
+  avg *= 0.8 + 0.3 * (noise(p.xz / 22.0) * 0.5 + 0.5) * k1;                       // blocks and streets
+  let detail = smoothstep(2.5, 6.0, 14.0 / max(pxm, 1e-3));                     // blocks under ~3-6 px: average
+  let roofscape = mix(avg, mix(lot, roof, inRoof), detail);
+  let townCol = mix(nearTown, roofscape, farTown);
+  c = mix(c, mix(townCol, c, 0.25 * (noise(p.xz / 140.0 + 3.0) * 0.5 + 0.5)), urb * mix(0.6, 0.92, farTown));
+  // industrial estates far away: large light sheds (~45 m) with yards between them
+  let shedP = p.xz / 45.0;
+  let sfr = fract(shedP);
+  let shed = mix(vec3f(0.20, 0.20, 0.19), vec3f(0.40, 0.40, 0.385) * (0.85 + 0.25 * (hash2(floor(shedP)) * 0.5 + 0.5)), smoothstep(0.05, 0.12, min(min(sfr.x, 1.0 - sfr.x), min(sfr.y, 1.0 - sfr.y))));
+  c = mix(c, mix(vec3f(0.31, 0.31, 0.295), shed, smoothstep(2.5, 6.0, 45.0 / max(pxm, 1e-3))), industryWeight(land.r, nb.y) * farTown * 0.75);
 
   var s: Surf;
   s.albedo = c;
@@ -266,7 +302,11 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   // hero region hand-over: the fine Resegone mesh beyond HERO_R0, the clipmap elsewhere
   let cheb = max(abs(p.x - F.camPos.x), abs(p.z - F.camPos.z));
   let heroHere = inHero(p.xz) && cheb > HERO_R0;
-  if ((in.hero > 0.5) != heroHere) { discard; }
+  // distant mountains (far tiles) take over FAR_IN beyond the crop edge, with a small overlap
+  let od = max(abs(p.x - F.terr.x - 0.5 * (F.terr.w - 1.0) * F.terr.z), abs(p.z - F.terr.y - 0.5 * (F.terr.w - 1.0) * F.terr.z)) - 0.5 * (F.terr.w - 1.0) * F.terr.z;
+  if (in.hero > 1.5) { if (od < FAR_IN - 200.0) { discard; } }
+  else if (in.hero > 0.5) { if (!heroHere) { discard; } }
+  else if (heroHere || (FAR_W > 0 && od > FAR_IN)) { discard; }
 
   let toCam = F.camPos.xyz - p;
   let dist = length(toCam);
@@ -285,6 +325,13 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
     curv = ns.z;
     let sh = textureSampleLevel(shadeTex, linSamp, uv, 0.0);
     sunVis = sh.r; ao = sh.g; skyView = sh.b;
+  }
+  // distant mountains: smooth normals from the 250 m grid (no precomputed textures out there)
+  if (in.hero > 1.5 && !insideUnit(uv)) {
+    let e = FAR_SP * 0.6;
+    let hx = fallbackHeight(p.xz + vec2f(e, 0.0)) - fallbackHeight(p.xz - vec2f(e, 0.0));
+    let hz = fallbackHeight(p.xz + vec2f(0.0, e)) - fallbackHeight(p.xz - vec2f(0.0, e));
+    nBase = normalize(vec3f(-hx, 2.0 * e, -hz));
   }
   let w = waterAt(p.xz);
   var water = smoothstep(0.35, 0.65, w.r);
@@ -325,8 +372,8 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
     let ft = features(p.xz, true);
     if (ft.hlD < 1e8) {
       // selected summit's itineraries: ~3 px wide line with a dark outline, coloured by difficulty
-      let core = clamp(pfx * 1.4, 0.7, 30.0);
-      let outl = core + clamp(pfx * 1.0, 0.25, 12.0);
+      let core = clamp(pfx * 0.9, 0.5, 20.0);
+      let outl = core + clamp(pfx * 0.7, 0.2, 8.0);
       let aa = pfx * 0.6;
       let d = (ft.hlAttr >> 9u) & 7u;
       var c = vec3f(0.75);
@@ -341,15 +388,15 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
       hlA = inOut * select(0.92, 0.45, anySel) * smoothstep(30.0, 140.0, dist);   // near the eye the real trail shows
       if (ft.selD < 1e8) {
         // the selected itinerary: wider, with a white casing, on top of the others
-        let sc = clamp(pfx * 3.6, 1.6, 75.0);
-        let so = sc + clamp(pfx * 1.3, 0.4, 16.0);
+        let sc = clamp(pfx * 1.9, 0.9, 40.0);
+        let so = sc + clamp(pfx * 0.8, 0.3, 10.0);
         let sCore = 1.0 - smoothstep(sc - aa, sc + aa, ft.selD);
         let sOut = 1.0 - smoothstep(so - aa, so + aa, ft.selD);
         if (sOut > 0.0) {
           // animated dashes running uphill (F.clouds.w = +1 / -1: direction of increasing height
           // along the itinerary). Period: a power of two (so it divides the 1024 m wrap of selS)
           // of about 22 px on screen, dashes move ~1.5 periods per second.
-          let period = exp2(clamp(round(log2(pfx * 30.0)), 3.0, 10.0));
+          let period = exp2(clamp(round(log2(pfx * 24.0)), 3.0, 10.0));
           let ph = fract((ft.selS * F.clouds.w - F.camPos.w * period * 1.5) / period);
           let daa = clamp(pfx / period * 1.5, 0.02, 0.25);
           let dash = smoothstep(0.0, daa, ph) * (1.0 - smoothstep(0.45 - daa, 0.45, ph));
@@ -393,21 +440,21 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
       n = normalize(mix(n, nBase, m * 0.8));
     }
     // watercourses (Regione Lombardia RIRU): water surface, gravel banks, white water on steep reaches
-    if (ft.rEdge < 3.0 + pf) {
+    // real widths, no minimum on screen: streams vanish with distance like in reality (the Adda stays)
+    let riverFade = select(1.0 - smoothstep(150.0, 550.0, dist), 1.0, ft.rClass >= 3u);
+    if (ft.rEdge < 2.0 + pf && riverFade > 0.0) {
       let hw = ft.rHalf;
-      let hwe = max(hw, pf * 0.6);                     // keep thin streams visible from afar
-      let cov = hw / hwe * mix(1.0, 0.7, smoothstep(300.0, 4000.0, dist));
       let aa = pf * 0.5 + 0.08;
-      let wob = (noise(p.xz / 2.3) * 0.35 + noise(p.xz / 0.7) * 0.12) * min(hw, 2.0) * (1.0 - smoothstep(30.0, 300.0, dist));
+      let wob = (noise(p.xz / 2.3) * 0.35 + noise(p.xz / 0.7) * 0.12) * min(hw, 1.5) * (1.0 - smoothstep(30.0, 300.0, dist));
       let dcen = ft.rCenter + wob;
-      let wet = (1.0 - smoothstep(hwe - aa, hwe + aa, dcen)) * cov;
-      let bank = (1.0 - smoothstep(hw, hw + 0.8 + hw * 0.5, dcen)) * (1.0 - smoothstep(60.0, 900.0, dist));
-      let gravel = vec3f(0.36, 0.35, 0.32) * (0.8 + 0.4 * noise(p.xz / 0.35));
-      albedo = mix(albedo, gravel, bank * 0.75 * (1.0 - surf.snow * 0.6));
-      n = normalize(mix(n, nBase, bank * 0.6));
+      let wet = (1.0 - smoothstep(hw - aa, hw + aa, dcen)) * min(1.0, hw / max(pf * 0.5, 1e-3)) * riverFade;
+      let bank = (1.0 - smoothstep(hw, hw + 0.6 + hw * 0.4, dcen)) * (1.0 - smoothstep(30.0, 220.0, dist));
+      let gravel = vec3f(0.33, 0.32, 0.29) * (0.8 + 0.4 * noise(p.xz / 0.35));
+      albedo = mix(albedo, gravel, bank * 0.55 * (1.0 - surf.snow * 0.6));
+      n = normalize(mix(n, nBase, bank * 0.5));
       let steep = 1.0 - smoothstep(0.80, 0.95, nBase.y);
-      foam = wet * steep * select(1.0, 0.4, ft.rClass >= 3u) * (0.6 + 0.4 * noise(p.xz / 0.8 + vec2f(0.0, F.camPos.w * 1.5)));
-      water = max(water, wet * (1.0 - surf.snow * 0.8));
+      foam = wet * steep * select(0.6, 0.25, ft.rClass >= 3u) * (1.0 - smoothstep(60.0, 300.0, dist)) * (0.6 + 0.4 * noise(p.xz / 0.8));
+      water = max(water, wet * 0.85 * (1.0 - surf.snow * 0.8));
     }
     }
   }
@@ -424,7 +471,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4f {
   col += F.sunColor.rgb * surf.snow * 0.05 * pow(max(dot(n, Hh), 0.0), 24.0) * sunVis;
 
   if (water > 0.0) {
-    let t = F.camPos.w;
+    let t = 0.0;                                     // still water (no animation)
     let wn = waterNormal(p.xz, t, dist);
     let R = reflect(-V, wn);
     let cosV = max(dot(wn, V), 0.0);

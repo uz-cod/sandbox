@@ -1,5 +1,7 @@
 # Lecco Mountains — project rules
 
+> Ripartenza con contesto vuoto: leggere prima `HANDOFF.md` (regole di lavoro, deploy, dati, architettura, decisioni, backlog).
+
 ## Goal and priorities
 - Real-time WebGPU scene of the real mountains around Lecco (Italy), free-flying camera.
 - Priorities when they conflict: 1) visual quality, 2) geographic fidelity of the large-scale

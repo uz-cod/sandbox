@@ -16,7 +16,7 @@ const PAD_FLAG = 0x80000000;
 // half widths (m) by class: path, footway, track, steps, bridleway, via_ferrata (not painted)
 const HALF_WIDTH = [0.45, 0.7, 1.35, 0.7, 0.75, 0, 1];
 // watercourses (class 6): half width by width class (brook, torrent, main torrent, river)
-const RIVER_HW = [0.8, 1.6, 3.2, 24];
+const RIVER_HW = [0.5, 0.9, 1.8, 24];
 const BORDER = 1.6;                   // worn-grass band beyond the trail edge (m)
 const HL_MARGIN = 40;                 // highlighted itineraries are drawn a few pixels wide, even far away
 export const HL_FLAG = 1 << 8;
