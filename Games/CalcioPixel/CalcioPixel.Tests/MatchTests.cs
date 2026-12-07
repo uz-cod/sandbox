@@ -114,14 +114,17 @@ public class MatchTests
         var to = m.Teams[0].Players[9];
         from.Pos = new Vector2(0f, 10f);
         to.Pos = new Vector2(0f, -10f);
+        // Clear lane: with an opponent on the line the pass is (rightly) lofted and contested.
+        foreach (var o in m.Teams[1].Players) o.Pos = new Vector2(o.Pos.X, -40f);
         m.Ball.Pos = from.Pos;
         m.Ball.Owner = from;
 
         m.ExecutePass(from, to, forceLoft: false);
         Assert.Same(to, m.Ball.IntendedReceiver);
 
-        Run(m, 3f);
-        Assert.Equal(m.Teams[0], m.Ball.Owner?.Team);
+        // Stop at the first touch: afterwards an idle human would just be robbed by the CPU.
+        for (int i = 0; i < 180 && m.Ball.Owner == null; i++) m.Step(Buttons.None, Buttons.None);
+        Assert.Same(to, m.Ball.Owner);
     }
 
     [Fact]

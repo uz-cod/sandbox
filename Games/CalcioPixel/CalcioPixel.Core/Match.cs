@@ -705,6 +705,9 @@ public sealed class Match
             var c = t.Human;
             if (c == null) continue;
 
+            c.SinceSwitch += Dt;
+
+            // 1) Forced: whoever has the ball, takes the set piece or is receiving your pass.
             Player? want = null;
             if (Ball.Owner?.Team == t) want = Ball.Owner;
             else if (Restart != RestartKind.None && RestartTeam == t) want = Taker;
@@ -712,24 +715,33 @@ public sealed class Match
 
             if (want != null && !want.IsKeeper)
             {
-                if (c.Controlled != want)
-                {
-                    c.Controlled = want;
-                    c.Charging = false;
-                }
+                c.SwitchTo(want);
                 continue;
             }
 
-            Vector2 target = BallTarget();
-            var nearest = t.Players.Where(p => !p.IsKeeper).MinBy(p => Vector2.DistanceSquared(p.Pos, target))!;
+            // 2) Automatic: the outfield player nearest to where the ball is going, with hysteresis
+            //    (clearly closer, and not more often than every half second) so control does not
+            //    flicker between two team-mates at similar distances. Never in the middle of a slide.
             var cur = c.Controlled;
-            if (cur == null || cur.IsKeeper || cur.State == PlayerState.Down ||
-                Vector2.Distance(nearest.Pos, target) + 2f < Vector2.Distance(cur.Pos, target))
+            if (cur is { State: PlayerState.Sliding }) continue;
+            var nearest = NearestToBall(t);
+            if (cur == null || cur.IsKeeper || cur.State == PlayerState.Down)
             {
-                if (cur != nearest) c.Charging = false;
-                c.Controlled = nearest;
+                c.SwitchTo(nearest);
+                continue;
             }
+            Vector2 target = BallTarget();
+            if (c.SinceSwitch >= HumanController.MinSwitchInterval &&
+                Vector2.Distance(nearest.Pos, target) + HumanController.SwitchMargin < Vector2.Distance(cur.Pos, target))
+                c.SwitchTo(nearest);
         }
+    }
+
+    private Player NearestToBall(Team t)
+    {
+        Vector2 target = BallTarget();
+        return t.Players.Where(p => !p.IsKeeper && p.State != PlayerState.Down)
+            .MinBy(p => Vector2.DistanceSquared(p.Pos, target)) ?? t.Players[9];
     }
 
     /// <summary>Where players should run to meet the ball.</summary>
@@ -931,6 +943,16 @@ public sealed class Match
                 c.ChargeTime = 0f;
             }
             else if (!owns && Ball.Owner == null && TryVolley(p, c)) { }
+            else if (!owns && Vector2.Distance(p.Pos, Ball.Pos) > HumanController.ManualSwitchDistance)
+            {
+                // Too far for a tackle: hand control to the team-mate nearest the ball instead.
+                var nearest = NearestToBall(p.Team);
+                if (nearest != p)
+                {
+                    c.SwitchTo(nearest);
+                    return;
+                }
+            }
             else if (!owns && Restart == RestartKind.None && p.State == PlayerState.Normal)
             {
                 StartSlide(p, p.Facing);
@@ -998,7 +1020,7 @@ public sealed class Match
             bool throwIn = Restart == RestartKind.ThrowIn;
             if (tap)
             {
-                var mate = FindPass(p, dir, throwIn ? 22f : 35f, out _);
+                var mate = FindHumanPass(p, dir, throwIn ? 22f : 35f);
                 if (mate != null) ExecutePass(p, mate, false);
                 else KickBall(p, dir * 12f, throwIn ? 2f : 0f, 0f, null);
             }
@@ -1014,7 +1036,7 @@ public sealed class Match
 
         if (tap)
         {
-            var mate = FindPass(p, dir, 40f, out _);
+            var mate = FindHumanPass(p, dir, 40f);
             if (mate != null) ExecutePass(p, mate, false);
             else KickBall(p, dir * 13f, 0f, 0f, null);
         }
@@ -1286,7 +1308,7 @@ public sealed class Match
     /// only players within ~53° of it are considered and direction dominates; otherwise the AI
     /// weighs forward progress, the receiver's space and how clear the lane is.
     /// </summary>
-    internal Player? FindPass(Player from, Vector2? prefer, float maxDist, out float score)
+    internal Player? FindPass(Player from, Vector2? prefer, float maxDist, out float score, float minCos = 0.6f)
     {
         var t = from.Team;
         Player? best = null;
@@ -1294,7 +1316,8 @@ public sealed class Match
 
         foreach (var m in t.Players)
         {
-            if (m == from || m.IsKeeper || m.State != PlayerState.Normal) continue;
+            // The AI never passes back to its keeper; a human may (the classic back-pass when retreating).
+            if (m == from || (m.IsKeeper && prefer is null) || m.State != PlayerState.Normal) continue;
             Vector2 to = m.Pos + m.Vel * 0.5f;
             Vector2 d = to - from.Pos;
             float dist = d.Length();
@@ -1307,7 +1330,7 @@ public sealed class Match
             if (prefer is { } pd)
             {
                 float cos = Vector2.Dot(dn, pd);
-                if (cos < 0.6f) continue;
+                if (cos < minCos) continue;
                 s = cos * 30f - dist * 0.25f + MathF.Min(lane, 4f) * 1.5f + MathF.Min(space, 6f) * 0.5f;
             }
             else
@@ -1324,6 +1347,13 @@ public sealed class Match
         }
         return best;
     }
+
+    /// <summary>
+    /// A human pass: the best team-mate within ~53° of the stick, else within ~75°, else nobody
+    /// (the ball is played into space).
+    /// </summary>
+    private Player? FindHumanPass(Player from, Vector2 dir, float maxDist) =>
+        FindPass(from, dir, maxDist, out _) ?? FindPass(from, dir, maxDist, out _, minCos: 0.25f);
 
     /// <summary>
     /// Plays the ball to <paramref name="m"/>, leading the run. On the ground the speed is chosen so the

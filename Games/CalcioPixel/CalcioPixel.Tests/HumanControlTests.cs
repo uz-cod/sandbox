@@ -100,11 +100,88 @@ public class HumanControlTests
         m.Ball.Owner = null;
         var me = m.Teams[0].Players[6];
         me.Pos = new Vector2(0f, -5f);
-        m.Ball.Pos = new Vector2(0f, -12f);  // near, but out of volley range
+        m.Ball.Pos = new Vector2(0f, -9f);   // near (4 m), but out of volley range
         m.Teams[0].Human!.Controlled = me;
         foreach (var p in m.Teams[0].Players) if (p != me) p.Pos = new Vector2(p.Pos.X, 45f);
 
         Hold(m, Buttons.Up | Buttons.Fire, 2);
         Assert.Equal(PlayerState.Sliding, me.State);
+    }
+
+    [Fact]
+    public void Retreating_with_the_ball_a_tap_passes_back_to_the_keeper()
+    {
+        // Red defends the bottom goal: a centre back near his box runs back towards it and taps fire.
+        var m = new Match(120f, humans: 1, seed: 1);
+        m.ForceOpenPlay();
+        foreach (var o in m.Teams[1].Players) o.Pos = new Vector2(o.Pos.X, o.Pos.Y - 30f);
+        var me = m.Teams[0].Players[2];
+        me.Pos = new Vector2(2f, 30f);
+        m.Ball.Owner = me;
+        m.Teams[0].Human!.Controlled = me;
+        m.PrimeInput(Buttons.None, Buttons.None);
+
+        Hold(m, Buttons.Down, 30);
+        Hold(m, Buttons.Down | Buttons.Fire, 3);
+        Hold(m, Buttons.Down, 1);
+
+        Assert.Same(m.Teams[0].Keeper, m.Ball.IntendedReceiver);
+    }
+
+    [Fact]
+    public void A_pass_slightly_off_the_stick_still_finds_the_only_team_mate_there()
+    {
+        var (m, striker) = Setup();
+        foreach (var p in m.Teams[0].Players) if (p != striker) p.Pos = new Vector2(p.Pos.X, 45f);
+        var mate = m.Teams[0].Players[10];
+        mate.Pos = new Vector2(10f, -8f);   // ~51° off "right": outside the narrow cone, inside the wide one
+
+        Hold(m, Buttons.Right | Buttons.Fire, 3);
+        Hold(m, Buttons.Right, 1);
+
+        Assert.Same(mate, m.Ball.IntendedReceiver);
+    }
+
+    [Fact]
+    public void Automatic_switching_waits_half_a_second_between_changes()
+    {
+        var (m, striker) = Setup();
+        m.Ball.Owner = null;
+        m.Ball.Pos = new Vector2(0f, 20f);
+        var c = m.Teams[0].Human!;
+        var a = m.Teams[0].Players[6];
+        var b = m.Teams[0].Players[7];
+        foreach (var p in m.Teams[0].Players) if (p != a && p != b) p.Pos = new Vector2(p.Pos.X, -40f);
+        a.Pos = new Vector2(0f, 15f);
+        b.Pos = new Vector2(0f, 5f);
+        c.SwitchTo(b);
+
+        b.Pos = new Vector2(0f, 2f);      // a is now clearly the nearer one...
+        Hold(m, Buttons.None, 10);        // ...but only 1/6 s has passed
+        Assert.Same(b, c.Controlled);
+
+        Hold(m, Buttons.None, 25);        // past the half second
+        Assert.Same(a, c.Controlled);
+    }
+
+    [Fact]
+    public void Fire_far_from_the_ball_changes_player_instead_of_sliding()
+    {
+        var (m, striker) = Setup();
+        m.Ball.Owner = null;
+        m.Ball.Pos = new Vector2(0f, 20f);
+        var me = m.Teams[0].Players[9];
+        var near = m.Teams[0].Players[3];
+        foreach (var p in m.Teams[0].Players) if (p != me && p != near) p.Pos = new Vector2(p.Pos.X, -40f);
+        me.Pos = new Vector2(0f, 0f);       // 20 m from the ball
+        near.Pos = new Vector2(1f, 18f);
+        var c = m.Teams[0].Human!;
+        c.SwitchTo(me);
+        c.SinceSwitch = 0f;                // the automatic rule would not switch yet
+
+        Hold(m, Buttons.Fire, 1);
+
+        Assert.Same(near, c.Controlled);
+        Assert.Equal(PlayerState.Normal, me.State);
     }
 }

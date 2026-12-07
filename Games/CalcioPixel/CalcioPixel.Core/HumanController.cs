@@ -5,8 +5,11 @@ namespace CalcioPixel.Core;
 /// <summary>State of one human at the joystick: who they control, the kick being charged, the aftertouch window.</summary>
 public sealed class HumanController
 {
-    public const float TapTime = 0.15f;     // shorter press = pass
-    public const float MaxCharge = 0.6f;    // the shot goes off by itself at full power
+    public const float TapTime = 0.2f;      // shorter press = pass (a keyboard tap often lasts 100-150 ms)
+    public const float MaxCharge = 0.65f;   // the shot goes off by itself at full power
+    public const float MinSwitchInterval = 0.5f;   // automatic changes of player at most this often
+    public const float SwitchMargin = 2.5f;        // another player must be this much closer to the ball
+    public const float ManualSwitchDistance = 6f;  // fire without the ball farther than this = change player
     public const float AftertouchWindow = 0.5f;
 
     public HumanController(int index) => Index = index;
@@ -19,6 +22,16 @@ public sealed class HumanController
     public float AftertouchTimer;
     public int AftertouchKick = -1;
     public Vector2 KickDir;
+    /// <summary>Seconds since the controlled player last changed.</summary>
+    public float SinceSwitch;
+
+    internal void SwitchTo(Player p)
+    {
+        if (Controlled == p) return;
+        Controlled = p;
+        Charging = false;
+        SinceSwitch = 0f;
+    }
 
     public float Power => Charging ? Math.Clamp((ChargeTime - TapTime) / (MaxCharge - TapTime), 0f, 1f) : 0f;
 

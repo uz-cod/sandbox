@@ -8,7 +8,7 @@ Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasi
 
 ```
 dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
-dotnet test                               # 21 test: fisica, regole, controlli, partite intere CPU vs CPU
+dotnet test                               # 25 test: fisica, regole, controlli, partite intere CPU vs CPU
 dotnet publish CalcioPixel.Web -c Release -o out   # sito statico in out/wwwroot
 ```
 
@@ -42,13 +42,21 @@ vengono tolte, perché Pages comprime da sé.
 
 A due giocatori: G1 usa WASD + Spazio, G2 usa le frecce + Invio (oppure due gamepad).
 
-* **Con la palla**: tocco breve = passaggio al compagno nella direzione della leva; tieni premuto =
-  tiro, più a lungo tieni più è forte e alto (a 0,6 s parte da solo alla massima potenza).
+* **Con la palla**: tocco breve (meno di 0,2 s) = passaggio al compagno nella direzione della leva,
+  portiere compreso (il retropassaggio quando arretri); se nessuno è entro ~53° dalla leva cerca
+  entro ~75°, altrimenti calcia nello spazio. Tieni premuto = tiro, più a lungo tieni più è forte e
+  alto (a 0,65 s parte da solo alla massima potenza).
 * **Aftertouch**: per mezzo secondo dopo ogni calcio la leva modifica il pallone. Di lato dà effetto
   (il tiro a giro), all'indietro lo alza (pallonetto), in avanti lo tiene basso.
-* **Senza palla**: fuoco = scivolata; se il pallone ti arriva addosso (anche alto), fuoco = tiro al
-  volo o colpo di testa nella direzione della leva.
-* Il controllo passa da solo al compagno più vicino al pallone, o a chi riceve il tuo passaggio.
+* **Senza palla**: se il pallone ti arriva addosso (anche alto), fuoco = tiro al volo o colpo di
+  testa nella direzione della leva; entro 6 m dal pallone fuoco = scivolata; più lontano fuoco =
+  **cambio giocatore**, prendi il compagno più vicino al pallone.
+* **Chi controlli** (freccia sopra la testa e anello ai piedi, gialli per G1, azzurri per G2):
+  1. chi ha la palla, chi batte un calcio piazzato o chi riceve il tuo passaggio, subito;
+  2. altrimenti il giocatore di movimento più vicino a dove sta andando il pallone (punto di caduta
+     se è in aria, punto in cui rallenta se rotola), ma solo se è più vicino di almeno 2,5 m rispetto
+     a quello attuale e non prima di mezzo secondo dall'ultimo cambio, e mai durante una scivolata;
+  3. oppure quando lo chiedi tu con fuoco lontano dal pallone.
 * I portieri sono guidati dalla CPU. Il portiere prevede la traiettoria **senza** l'effetto: i tiri
   a giro sono il modo migliore per batterlo.
 

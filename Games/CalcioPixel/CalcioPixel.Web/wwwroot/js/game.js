@@ -365,6 +365,17 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, marker, power) {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.fillRect(sx - 2, sy, 5, 1);
 
+  // The player you control: a coloured ring on the grass under the feet, drawn below the sprite.
+  if (marker) {
+    const c = MARKERS[marker];
+    rectPx(sx - 2, sy - 1, 5, 1, c);
+    rectPx(sx - 2, sy + 2, 5, 1, c);
+    rectPx(sx - 4, sy, 1, 2, c);
+    rectPx(sx + 4, sy, 1, 2, c);
+    rectPx(sx - 3, sy - 1, 1, 1, c); rectPx(sx + 3, sy - 1, 1, 1, c);
+    rectPx(sx - 3, sy + 2, 1, 1, c); rectPx(sx + 3, sy + 2, 1, 1, c);
+  }
+
   if (flags & (F.Sliding | F.Down | F.Diving)) {
     drawLying(sx, sy, dir, flags, kit, skin, hair);
   } else {
@@ -372,12 +383,16 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, marker, power) {
   }
 
   if (marker) {
+    // Arrow above the head, with a dark outline so it reads on any stripe of grass.
     const c = MARKERS[marker];
-    rectPx(sx - 2, sy - 15, 3, 1, c);
-    rectPx(sx - 1, sy - 14, 1, 1, c);
+    rectPx(sx - 3, sy - 18, 7, 1, '#000000');
+    rectPx(sx - 3, sy - 17, 7, 1, c);
+    rectPx(sx - 2, sy - 16, 5, 1, c);
+    rectPx(sx - 1, sy - 15, 3, 1, c);
+    rectPx(sx, sy - 14, 1, 1, c);
     if (power > 0) {
-      rectPx(sx - 5, sy - 19, 10, 3, '#000000');
-      rectPx(sx - 4, sy - 18, Math.max(1, Math.round(8 * power)), 1, power < 0.5 ? '#ffe14d' : power < 0.85 ? '#ff9f1c' : '#ff3b30');
+      rectPx(sx - 5, sy - 22, 11, 3, '#000000');
+      rectPx(sx - 4, sy - 21, Math.max(1, Math.round(9 * power)), 1, power < 0.5 ? '#ffe14d' : power < 0.85 ? '#ff9f1c' : '#ff3b30');
     }
   }
 }
