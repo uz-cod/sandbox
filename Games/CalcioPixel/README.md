@@ -20,9 +20,15 @@ Netlify, un bucket). `index.html` usa `<base href="./">`, quindi funziona anche 
 ## Deploy
 
 `.github/workflows/pages.yml` pubblica a ogni push su `main` che tocca `Games/CalcioPixel/**`,
-`AI/lecco-3d/dist/**` o il workflow stesso. GitHub Pages ha un solo sito per repository e ogni deploy
-lo sostituisce per intero, quindi il workflow assembla sempre entrambe le app: Lecco 3D alla radice
-(`/sandbox/`) e questo gioco in `/sandbox/calcio-pixel/`. Prima del publish esegue i test: se
+`AI/lecco-3d/dist/**`, `.github/pages/**` o il workflow stesso. GitHub Pages ha un solo sito per
+repository e ogni deploy lo sostituisce per intero, quindi il workflow assembla sempre tutto:
+
+| Percorso | Contenuto |
+|---|---|
+| `/sandbox/` | redirect a `/sandbox/lecco-3d/` (`.github/pages/index.html`), mantiene `?query` e `#hash` |
+| `/sandbox/lecco-3d/` | Lecco 3D (`AI/lecco-3d/dist`) |
+| `/sandbox/calcio-pixel/` | questo gioco |
+Prima del publish esegue i test: se
 falliscono, non pubblica nulla. Le copie precompresse `.br`/`.gz` vengono tolte, perché Pages
 comprime da sé.
 
