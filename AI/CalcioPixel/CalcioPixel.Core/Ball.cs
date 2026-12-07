@@ -13,7 +13,7 @@ public sealed class Ball
     public const float RollFriction = 4.0f;   // m/s² of deceleration on the ground
     public const float AirDrag = 0.1f;        // fraction of speed lost per second in the air
     public const float Restitution = 0.55f;
-    public const float MaxSpin = 0.85f;       // rad/s of heading change
+    public const float MaxSpin = 1.2f;        // rad/s of heading change
 
     public Vector2 Pos;
     public Vector2 PrevPos;
@@ -56,7 +56,7 @@ public sealed class Ball
             if (Spin != 0f) Vel += Vec.Perp(Vel) * (Spin * 0.25f * dt);
         }
 
-        Spin *= 1f - 1.2f * dt;
+        Spin *= 1f - 0.8f * dt;
         Pos += Vel * dt;
         Z += Vz * dt;
 

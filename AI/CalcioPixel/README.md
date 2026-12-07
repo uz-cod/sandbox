@@ -65,7 +65,11 @@ tastiera. Basta usare un altro tasto di tiro (su un'altra zona della tastiera) o
   entro ~75°, altrimenti calcia nello spazio. Tieni premuto = tiro, più a lungo tieni più è forte e
   alto (a 0,65 s parte da solo alla massima potenza).
 * **Aftertouch**: per mezzo secondo dopo ogni calcio la leva modifica il pallone. Di lato dà effetto
-  (il tiro a giro), all'indietro lo alza (pallonetto), in avanti lo tiene basso.
+  (il tiro a giro), all'indietro lo alza (pallonetto), in avanti lo tiene basso. L'effetto è forte:
+  su un tiro da 25 m un tocco di leva di lato (~0,15 s) lo piega di 6-7 m, la leva tenuta per tutta
+  la finestra di 9-12 m, abbastanza da mirare fuori dal palo e farlo rientrare. Lo spin massimo è
+  1,2 rad/s di rotazione della traiettoria e si smorza lentamente, quindi la curva continua per
+  tutto il volo.
 * **Palla al piede**: resta incollata alla scarpa. Quando cambi direzione gira attorno ai piedi
   (in un'inversione a U ci mette 7-8 tick, circa 0,13 s) e mentre corri saltella di qualche
   centimetro a ogni tocco.

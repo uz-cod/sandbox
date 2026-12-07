@@ -1230,7 +1230,7 @@ public sealed class Match
         Vector2 right = Vec.Perp(fwd);
         float lat = Vector2.Dot(dir, right);
         float along = Vector2.Dot(dir, fwd);
-        Ball.Spin = Math.Clamp(Ball.Spin + lat * 4.0f * Dt, -Ball.MaxSpin, Ball.MaxSpin);
+        Ball.Spin = Math.Clamp(Ball.Spin + lat * 7.0f * Dt, -Ball.MaxSpin, Ball.MaxSpin);
         if (Ball.Airborne) Ball.Vz += -along * 8f * Dt;
     }
 

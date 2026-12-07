@@ -75,7 +75,7 @@ public class HumanControlTests
 
         Assert.InRange(MathF.Abs(straight.Ball.Pos.X), 0f, 0.6f);
         Assert.True(bent.Ball.Pos.Y < -8f, "the shot must still go up the pitch, not where the stick points");
-        Assert.True(bent.Ball.Pos.X > straight.Ball.Pos.X + 2.5f,
+        Assert.True(bent.Ball.Pos.X > straight.Ball.Pos.X + 4.5f,   // a real banana: was 2.5 m before the stronger aftertouch
             $"bent x = {bent.Ball.Pos.X}, straight x = {straight.Ball.Pos.X}");
     }
 
