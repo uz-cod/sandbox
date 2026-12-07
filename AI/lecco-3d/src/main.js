@@ -991,13 +991,15 @@ async function runGenerator() {
     return { ...r, title, startName, endName, loop: p.loop, diff: DIFF_OF_SAC(r.maxSac), via: [...summits, ...huts].map((k) => G.poiName.get(k)) };
   });
   // same title twice: name the second place touched, else number the variants
-  const used = new Map();
+  const used = new Map(), taken = new Set();
   for (const r of gen.routes) {
-    if (used.has(r.title)) {
-      const extra = r.via.find((n) => !r.title.includes(n));
-      r.title = extra && p.loop ? `${r.title} e ${extra}` : `${r.title} (variante ${used.get(r.title) + 1})`;
+    const base = r.title, n = (used.get(base) || 0) + 1;
+    used.set(base, n);
+    if (n > 1) {
+      const extra = r.via.find((v) => !base.includes(v));
+      r.title = extra && p.loop && !taken.has(`${base} e ${extra}`) ? `${base} e ${extra}` : `${base} (variante ${n})`;
     }
-    used.set(r.title, (used.get(r.title) || 0) + 1);
+    taken.add(r.title);
   }
   showGenResults(res);
 }
