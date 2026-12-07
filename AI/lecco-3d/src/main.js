@@ -181,6 +181,11 @@ function clearItinerary() {
 }
 function selectItinerary(it, row, fromName, toName) {
   endFollow(); stopAuto();
+  // a generated route (✦ Crea itinerario) may still be drawn: hide its ribbon, badges and road book,
+  // and give back the highlight of the selected summit / hub trails it had switched off
+  renderer.setRouteLine(null); setStepLabels(null);
+  if (gen.rb) { gen.rb = false; showRoadbook(); }
+  if (!activeClassic) renderer.setSelection(activePlace >= 0 ? osm.peakBit(osm.places[activePlace].id) : activePeak >= 0 ? osm.peakBit(peaks[activePeak].id) : 0);
   selRow?.classList.remove('sel'); selRow = row; row.classList.add('sel');
   const pts = sampleItinerary(it);
   profile = { it, pts, fromName, toName };
@@ -1580,6 +1585,11 @@ async function main() {
         if (params.has('rb')) {                    // test hook: rb (road book open), rb=N (step N selected)
           gen.rb = true; gen.legend = params.has('leg'); showRoadbook(); frameItinerary(gen.routes[gen.sel].pts);
           if (params.get('rb')) selectStep(Number(params.get('rb')) - 1);
+        }
+        if (params.has('thenit') && activePeak >= 0) {   // test hook: then pick itinerary K of the selected summit
+          const all = (osm.byPeak.get(peaks[activePeak].id) || []).flatMap((t) => t.its.map((it) => [it, t.name]));
+          const k = Number(params.get('thenit')) || 0;
+          if (all[k]) selectItinerary(all[k][0], document.querySelectorAll('#trails .it')[k] || document.body, all[k][1], peaks[activePeak].name);
         }
       }
       updateCamera(0);
