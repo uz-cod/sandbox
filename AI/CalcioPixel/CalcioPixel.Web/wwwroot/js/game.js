@@ -38,7 +38,7 @@ const MESSAGES = ['', "CALCIO D'INIZIO", 'GOL!', 'RIMESSA LATERALE', "CALCIO D'A
   'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!',
   'PUNIZIONE', 'RIGORE!'];
 
-let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '';
+let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '', lastInput = 0;
 
 // ---------------------------------------------------------------- entry points called from C#
 
@@ -88,7 +88,7 @@ function resize() {
 const keys = new Set();
 const latched = new Set();   // presses shorter than a frame still count once
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'NumpadEnter',
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyP', 'Escape', 'ShiftRight', 'Numpad0']);
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyP', 'Escape', 'ShiftRight', 'ShiftLeft', 'Numpad0']);
 
 function setupInput() {
   addEventListener('keydown', e => {
@@ -110,7 +110,9 @@ function readInput() {
   if (down('KeyS')) p1 |= BTN.Down;
   if (down('KeyA')) p1 |= BTN.Left;
   if (down('KeyD')) p1 |= BTN.Right;
-  if (down('Space')) p1 |= BTN.Fire;
+  // Spare fire keys elsewhere on the keyboard: many keyboards cannot report some three-key chords
+  // (e.g. Down + Left + Space), and a second fire key on another part of the matrix gets round it.
+  if (down('Space') || down('ShiftLeft')) p1 |= BTN.Fire;
   if (down('ArrowUp')) p2 |= BTN.Up;
   if (down('ArrowDown')) p2 |= BTN.Down;
   if (down('ArrowLeft')) p2 |= BTN.Left;
@@ -136,6 +138,7 @@ function readInput() {
   });
 
   latched.clear();
+  lastInput = p1 | p2;
   return [p1, p2];
 }
 
@@ -550,9 +553,27 @@ function drawHud(f, time) {
     rectPx(0, 0, VW, VH, 'rgba(0,0,0,0.5)');
     textCentered('PAUSA', 120, '#ffffff', 4);
     textCentered('P PER RIPRENDERE   ESC MENU', 150, '#cccccc', 1);
+    drawKeyTest(180);
+
   }
 
   drawRadar(f, time);
+}
+
+// Key test for the pause screen: what the game actually receives, live. If a direction + fire chord
+// does not light FUOCO, the keyboard is dropping the key (ghosting), not the game.
+function drawKeyTest(y) {
+  const keyTest = [['SU', BTN.Up], ['GIU', BTN.Down], ['SIN', BTN.Left], ['DES', BTN.Right], ['FUOCO', BTN.Fire]];
+  const line = 'PROVA TASTI: ' + keyTest.map(k => k[0]).join(' ');
+  let kx = Math.round((VW - textWidth(line)) / 2);
+  text('PROVA TASTI:', kx, y, '#cccccc', 1, null);
+  kx += textWidth('PROVA TASTI: ');
+  for (const [label, bit] of keyTest) {
+    text(label, kx, y, lastInput & bit ? '#ffe14d' : '#55657a', 1, null);
+    kx += textWidth(label + ' ');
+  }
+  textCentered('TIENI PREMUTI DIREZIONE E FUOCO: SE FUOCO NON SI ACCENDE', y + 12, '#999999', 1, null);
+  textCentered('LA TASTIERA PERDE IL TASTO. PROVA INVIO, SHIFT O IL GAMEPAD', y + 22, '#999999', 1, null);
 }
 
 function drawRadar(f, time) {

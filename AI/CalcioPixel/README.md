@@ -48,10 +48,17 @@ vengono tolte, perché Pages comprime da sé.
 | | Tastiera | Gamepad |
 |---|---|---|
 | Muovi (8 direzioni) | frecce o WASD | levetta o croce |
-| Fuoco | Spazio o Invio | qualsiasi tasto frontale |
+| Fuoco | Spazio, Shift sinistro, Invio, Shift destro, 0 del tastierino | qualsiasi tasto frontale |
 | Pausa / Menu | P / Esc | Start / Select |
 
-A due giocatori: G1 usa WASD + Spazio, G2 usa le frecce + Invio (oppure due gamepad).
+A due giocatori: G1 usa WASD + Spazio (o Shift sinistro), G2 usa le frecce + Invio (o Shift destro,
+0 del tastierino), oppure due gamepad. A un giocatore valgono tutti.
+
+**Prova tasti.** Molte tastiere (soprattutto dei portatili) non riescono a leggere certe combinazioni
+di tre tasti, per esempio Giù + Sinistra + Spazio: il tasto di tiro semplicemente non arriva al
+browser, e sembra che il passaggio "non vada". In pausa (P) c'è una riga che mostra in tempo reale
+le direzioni e il FUOCO che il gioco riceve: se tenendo direzione + fuoco FUOCO non si accende, è la
+tastiera. Basta usare un altro tasto di tiro (su un'altra zona della tastiera) o un gamepad.
 
 * **Con la palla**: tocco breve (meno di 0,2 s) = passaggio al compagno nella direzione della leva,
   portiere compreso (il retropassaggio quando arretri); se nessuno è entro ~53° dalla leva cerca
