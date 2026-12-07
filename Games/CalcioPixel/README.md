@@ -8,7 +8,7 @@ Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasi
 
 ```
 dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
-dotnet test                               # 25 test: fisica, regole, controlli, partite intere CPU vs CPU
+dotnet test                               # 31 test: fisica, regole, falli, controlli, partite CPU vs CPU
 dotnet publish CalcioPixel.Web -c Release -o out   # sito statico in out/wwwroot
 ```
 
@@ -48,9 +48,23 @@ A due giocatori: G1 usa WASD + Spazio, G2 usa le frecce + Invio (oppure due game
   alto (a 0,65 s parte da solo alla massima potenza).
 * **Aftertouch**: per mezzo secondo dopo ogni calcio la leva modifica il pallone. Di lato dà effetto
   (il tiro a giro), all'indietro lo alza (pallonetto), in avanti lo tiene basso.
+* **Palla al piede**: resta incollata alla scarpa. Quando cambi direzione gira attorno ai piedi
+  (in un'inversione a U ci mette 7-8 tick, circa 0,13 s) e mentre corri saltella di qualche
+  centimetro a ogni tocco.
 * **Senza palla**: se il pallone ti arriva addosso (anche alto), fuoco = tiro al volo o colpo di
   testa nella direzione della leva; entro 6 m dal pallone fuoco = scivolata; più lontano fuoco =
   **cambio giocatore**, prendi il compagno più vicino al pallone.
+* **Scivolata e falli**: se prendi l'uomo prima del pallone (il pallone non è a portata della
+  scarpa) è fallo; se prendi il pallone ma entri da dietro, l'arbitro fischia una volta su tre.
+  Un fallo da dietro rischia molto di più il cartellino (giallo 45%, rosso diretto 7%) di uno
+  laterale o frontale (giallo 15%). Al secondo giallo scatta il rosso e la squadra resta in
+  inferiorità (mai sotto i sette giocatori).
+* **Punizione**: si batte dal punto del fallo. Entro 32 m dalla porta c'è la barriera a 9,15 m
+  (3 uomini, 4 entro 22 m). Tocco = passaggio; tenendo premuto entro 35 m tiri direttamente,
+  alto per scavalcare la barriera, e con l'aftertouch lo pieghi attorno o lo abbassi.
+* **Rigore**: fallo nella propria area. La leva sceglie il lato (dritta = centrale, sinistra o
+  destra = verso quel palo). Tocco = piatto rasoterra, tenuto = tiro forte. Il portiere sceglie al
+  momento del tiro: tuffo a sinistra, tuffo a destra o fermo al centro.
 * **Chi controlli** (freccia sopra la testa e anello ai piedi, gialli per G1, azzurri per G2):
   1. chi ha la palla, chi batte un calcio piazzato o chi riceve il tuo passaggio, subito;
   2. altrimenti il giocatore di movimento più vicino a dove sta andando il pallone (punto di caduta
@@ -89,7 +103,12 @@ In volo il pallone è integrato in 4 sottopassi per tick, così a 30 m/s non "sa
 
 **Regole.** Gol (palla oltre la linea tra i pali e sotto la traversa), pali e traversa, rimesse
 laterali, calci d'angolo, rinvii dal fondo, calcio d'inizio, due tempi con cambio di campo, cartelloni
-a bordo campo. Niente fuorigioco né falli, come nei giochi arcade dell'epoca.
+a bordo campo, falli in scivolata con punizioni (barriera), rigori, gialli e rossi. Niente
+fuorigioco, come nei giochi arcade dell'epoca.
+
+**Ritmo.** Volutamente nervoso: accelerazione del giocatore controllato 140 m/s² (si gira e scatta
+quasi all'istante), CPU 55 m/s², corsa 8 m/s, tiri fino a 36 m/s, passaggi più tesi, telecamera
+più reattiva, calci piazzati battuti subito.
 
 **IA.** Modulo 4-4-2: ogni giocatore ha una posizione "di casa" in coordinate relative alla squadra
 (X in [-1, 1], profondità 0-1) che si sposta col pallone e col possesso; i difensori restano tra palla
@@ -102,8 +121,12 @@ Il portiere si mette sulla bisettrice palla-porta, si tuffa sulla traiettoria pr
 probabilità che cala con la velocità del tiro (una sola estrazione per calcio, via `Ball.KickId`).
 
 **Bilanciamento.** I test `Cpu_versus_cpu_plays_a_whole_match` giocano partite intere senza nessuno ai
-comandi. Su 12 partite da 4 minuti la CPU fa in media circa 2 gol, 8 tiri, il 72% di passaggi riusciti
-e il 47% di possesso effettivo del pallone nel gioco aperto.
+comandi. Su 20 partite da 2×4 minuti la CPU fa in media circa 5 gol, 6 falli (mezzo rigore), 2,3
+gialli e 0,5 rossi a partita. Su 40 rigori ne segna tra la metà e il 90% (test).
+
+**Grafica.** Omini disegnati a mano nel codice (`drawStanding`/`drawLying`), con luce da in alto a
+sinistra: ombra proiettata in diagonale verso il basso a destra (quella del pallone si allontana
+quando sale), lato destro di maglia, pantaloncini e braccio in ombra.
 
 ## Download
 

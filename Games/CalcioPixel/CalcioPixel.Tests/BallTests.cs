@@ -31,7 +31,7 @@ public class BallTests
         for (int i = 0; i < 240 * 5; i++) b.Integrate(Dt);
 
         Assert.Equal(0f, b.Speed, 3);
-        Assert.InRange(-b.Pos.Y, 15.2f, 16.1f);    // v²/2a = 15.6 m
+        Assert.InRange(-b.Pos.Y, 12.1f, 12.9f);    // v²/2a = 12.5 m
     }
 
     [Fact]

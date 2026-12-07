@@ -7,7 +7,8 @@ const L = {
   Screen: 0, CamX: 1, CamY: 2, ScoreA: 3, ScoreB: 4, Minute: 5, Message: 6, MenuIndex: 7,
   Duration: 8, Half: 9, Phase: 10, PlayerCount: 11, BallX: 12, BallY: 13, BallZ: 14,
   Power1: 15, Power2: 16, Humans: 17, Events: 18, Paused: 19, TeamAAttacksUp: 20, Time: 21, WaitingTaker: 22,
-  PlayersStart: 24, Stride: 8,
+  Card: 23, CardTeam: 24, CardNumber: 25,
+  PlayersStart: 28, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32 };
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128 };
@@ -22,19 +23,20 @@ const GOAL_HW = 3.66, GOAL_H = 2.44, GOAL_D = 2;
 
 const TEAMS = ['ROSSI', 'AZZURRI'];
 const KITS = [
-  { shirt: '#d62828', trim: '#ffffff', shorts: '#ffffff', socks: '#d62828', dot: '#ff4d4d' },
-  { shirt: '#4aa3df', trim: '#1d3557', shorts: '#1d3557', socks: '#4aa3df', dot: '#7cc8ff' },
+  { shirt: '#d62828', shade: '#8f1a1a', trim: '#ffffff', shorts: '#ffffff', shortsShade: '#c4c4c4', socks: '#d62828', dot: '#ff4d4d' },
+  { shirt: '#4aa3df', shade: '#2b6f9e', trim: '#1d3557', shorts: '#1d3557', shortsShade: '#0f1e33', socks: '#4aa3df', dot: '#7cc8ff' },
 ];
 const KEEPER_KITS = [
-  { shirt: '#2a9d3f', trim: '#111111', shorts: '#111111', socks: '#2a9d3f', dot: '#2a9d3f' },
-  { shirt: '#f4d03f', trim: '#111111', shorts: '#111111', socks: '#f4d03f', dot: '#f4d03f' },
+  { shirt: '#2a9d3f', shade: '#1a6327', trim: '#111111', shorts: '#111111', shortsShade: '#000000', socks: '#2a9d3f', dot: '#2a9d3f' },
+  { shirt: '#f4d03f', shade: '#b8951f', trim: '#111111', shorts: '#111111', shortsShade: '#000000', socks: '#f4d03f', dot: '#f4d03f' },
 ];
 const SKINS = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#f6d3b3'];
 const HAIRS = ['#2b1b0e', '#5a3a1a', '#111111', '#c9a227', '#7a3b12'];
 const MARKERS = ['', '#ffe14d', '#4dd9ff'];
 
 const MESSAGES = ['', "CALCIO D'INIZIO", 'GOL!', 'RIMESSA LATERALE', "CALCIO D'ANGOLO",
-  'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!'];
+  'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!',
+  'PUNIZIONE', 'RIGORE!'];
 
 let canvas, ctx, pitchImg, host, frame = null, last = 0;
 
@@ -346,8 +348,10 @@ function drawGoal(side) {
 function drawBall(x, y, z, time) {
   const sx = SX(x), sy = SY(y);
   const lift = Math.round(z * S);
+  // The shadow slides away to the bottom right as the ball climbs (light from the top left).
+  const off = Math.round(z * S * 0.35);
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ctx.fillRect(sx - 1, sy, 3, 1);
+  ctx.fillRect(sx - 1 + off, sy + (off >> 1), 3, 1);
   const by = sy - lift - 1;
   const big = z > 2.5;
   rectPx(sx - 1, by - 1, big ? 3 : 2, big ? 3 : 2, '#ffffff');
@@ -362,8 +366,14 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, marker, power) {
   const skin = SKINS[(number * 7 + team * 3) % SKINS.length];
   const hair = HAIRS[(number * 5 + team * 2) % HAIRS.length];
 
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.fillRect(sx - 2, sy, 5, 1);
+  // Cast shadow, falling diagonally to the bottom right (lying players get a flat one).
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  if (flags & (F.Sliding | F.Down | F.Diving)) ctx.fillRect(sx - 4, sy, 9, 1);
+  else {
+    ctx.fillRect(sx - 1, sy, 4, 1);
+    ctx.fillRect(sx + 1, sy + 1, 4, 1);
+    ctx.fillRect(sx + 3, sy + 2, 3, 1);
+  }
 
   // The player you control: a coloured ring on the grass under the feet, drawn below the sprite.
   if (marker) {
@@ -418,7 +428,10 @@ function drawStanding(sx, sy, dir, frameNo, flags, kit, skin, hair) {
   }
 
   rectPx(sx - 2, sy - 5, 4, 2, kit.shorts);
+  rectPx(sx + 1, sy - 5, 1, 2, kit.shortsShade);
   rectPx(sx - 2, sy - 8, 4, 3, kit.shirt);
+  rectPx(sx + 1, sy - 8, 1, 3, kit.shade);
+  rectPx(sx - 2, sy - 6, 3, 1, kit.shade);
   if (!facingUp) rectPx(sx - 1, sy - 8, 2, 1, kit.trim);
 
   // Arms swing with the stride, or go up in celebration.
@@ -429,7 +442,7 @@ function drawStanding(sx, sy, dir, frameNo, flags, kit, skin, hair) {
     const swing = stride ? (frameNo === 1 ? 1 : -1) : 0;
     rectPx(sx - 3, sy - 8 + Math.max(0, swing), 1, 2, kit.shirt);
     rectPx(sx - 3, sy - 6 + Math.max(0, swing), 1, 1, skin);
-    rectPx(sx + 2, sy - 8 + Math.max(0, -swing), 1, 2, kit.shirt);
+    rectPx(sx + 2, sy - 8 + Math.max(0, -swing), 1, 2, kit.shade);
     rectPx(sx + 2, sy - 6 + Math.max(0, -swing), 1, 1, skin);
   }
 
@@ -505,6 +518,18 @@ function drawHud(f, time) {
       textCentered(verdict, 146, '#ffffff', 1);
       if (Math.floor(time * 2) % 2 === 0) textCentered('PREMI FUOCO PER IL MENU', 170, '#ffffff', 1);
     }
+  }
+
+  const card = f[L.Card];
+  if (card) {
+    // The referee's card, held up, with who it is for.
+    const label = `${card === 2 ? 'ESPULSO' : 'AMMONITO'} ${TEAMS[f[L.CardTeam]]} N.${f[L.CardNumber]}`;
+    const w = textWidth(label, 1) + 16, x0 = Math.round((VW - w) / 2), y0 = 62;
+    rectPx(x0 - 1, y0 - 1, w + 2, 13, '#000000');
+    rectPx(x0, y0, w, 11, 'rgba(20,20,20,0.85)');
+    rectPx(x0 + 3, y0 + 1, 6, 9, '#000000');
+    rectPx(x0 + 3, y0 + 1, 5, 8, card === 2 ? '#e3262b' : '#ffd400');
+    text(label, x0 + 12, y0 + 3, '#ffffff', 1, null);
   }
 
   const waiting = f[L.WaitingTaker];

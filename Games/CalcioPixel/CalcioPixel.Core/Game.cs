@@ -109,7 +109,7 @@ public sealed class Game
     {
         var ball = m.Ball;
         Vector2 target = ball.Owner?.Pos ?? ball.Pos + ball.Vel * 0.35f;
-        Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 5f * Match.Dt);
+        Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
         const float margin = 6f;
         float maxX = HalfWidth + margin - ViewHalfWidth;
         float maxY = HalfLength + margin - ViewHalfHeight;
@@ -145,6 +145,9 @@ public sealed class Game
         buf[RenderLayout.Events] = (int)m.Events;
         buf[RenderLayout.TeamAAttacksUp] = m.Teams[0].AttacksUp ? 1 : 0;
         buf[RenderLayout.WaitingTaker] = Screen == GameScreen.Match ? m.HumanToTakeRestart : 0;
+        buf[RenderLayout.Card] = (int)m.Card;
+        buf[RenderLayout.CardTeam] = m.CardPlayer?.Team.Id ?? 0;
+        buf[RenderLayout.CardNumber] = m.CardPlayer?.Number ?? 0;
         m.Events = Sfx.None;
 
         int i = RenderLayout.PlayersStart, n = 0;

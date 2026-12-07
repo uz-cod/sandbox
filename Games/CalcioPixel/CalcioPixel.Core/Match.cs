@@ -5,9 +5,11 @@ namespace CalcioPixel.Core;
 
 public enum MatchPhase { Play, GoalScored, HalfTime, FullTime }
 
-public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick }
+public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Penalty }
 
-public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post }
+public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty }
+
+public enum CardKind { None, Yellow, Red }
 
 /// <summary>Sound cues raised during a tick; the host plays them and clears the flags once per rendered frame.</summary>
 [Flags]
@@ -32,7 +34,7 @@ public sealed class Match
 {
     public const float Dt = 1f / 60f;
     private const int BallSubsteps = 4;
-    private const float RestartDelay = 0.9f;   // the ball keeps rolling out of play this long before it is placed
+    private const float RestartDelay = 0.6f;   // the ball keeps rolling out of play this long before it is placed
 
     private readonly Random _rng;
     private Team _firstKickOff;
@@ -77,6 +79,15 @@ public sealed class Match
 
     public MatchMessage Message { get; private set; }
     private float _messageTimer;
+
+    /// <summary>The last card shown, for the HUD (cleared after a few seconds).</summary>
+    public CardKind Card { get; private set; }
+    public Player? CardPlayer { get; private set; }
+    private float _cardTimer;
+    public int Fouls;
+
+    /// <summary>Defenders in the wall for the current free kick, and where each one stands.</summary>
+    private readonly Dictionary<Player, Vector2> _wall = new();
     private Player? _scorer;
 
     public Sfx Events;
@@ -101,6 +112,11 @@ public sealed class Match
 
         if (_messageTimer > 0f && (_messageTimer -= Dt) <= 0f && Phase != MatchPhase.FullTime)
             Message = MatchMessage.None;
+        if (_cardTimer > 0f && (_cardTimer -= Dt) <= 0f)
+        {
+            Card = CardKind.None;
+            CardPlayer = null;
+        }
 
         PhaseTimer += Dt;
         switch (Phase)
@@ -148,6 +164,11 @@ public sealed class Match
         if (RestartLocked) return;
 
         if (Ball.Pos != RestartSpot || Ball.Owner != null) Ball.Place(RestartSpot);
+        if (Restart == RestartKind.Penalty)
+        {
+            SetupPenalty();
+            return;
+        }
 
         var t = Taker!;
         bool arrived = Vector2.Distance(t.Pos, RestartSpot) < 0.6f;
@@ -156,6 +177,7 @@ public sealed class Match
             // Stand just behind the ball, facing into the pitch.
             Vector2 into = Vec.NormOr(new Vector2(-RestartSpot.X, -RestartSpot.Y * 0.3f), RestartTeam!.OppGoal - RestartSpot);
             if (Restart == RestartKind.ThrowIn) into = Vec.NormOr(new Vector2(-MathF.Sign(RestartSpot.X), 0.25f * MathF.Sign(RestartTeam.OppGoal.Y)), into);
+            if (Restart == RestartKind.FreeKick) into = Vec.NormOr(RestartTeam.OppGoal - RestartSpot, into);
             t.Pos = RestartSpot - into * 0.4f;
             t.Vel = Vector2.Zero;
             t.Facing = into;
@@ -163,6 +185,15 @@ public sealed class Match
             Ball.Owner = t;
             RestartLocked = true;
             _restartTimer = 0f;
+
+            // The wall lines up the moment the ball is placed (an arcade referee does not wait).
+            foreach (var (p, at) in _wall)
+            {
+                p.Pos = at;
+                p.Vel = Vector2.Zero;
+                p.Facing = Vec.NormOr(RestartSpot - at, p.Facing);
+                p.SetState(PlayerState.Normal);
+            }
         }
     }
 
@@ -177,9 +208,31 @@ public sealed class Match
         Ball.Owner = null;
         Ball.InHands = false;
 
-        Taker = kind == RestartKind.GoalKick
-            ? team.Keeper
-            : team.Players.Where(p => !p.IsKeeper).MinBy(p => Vector2.DistanceSquared(p.Pos, spot));
+        Taker = kind switch
+        {
+            RestartKind.GoalKick => team.Keeper,
+            RestartKind.Penalty => team.Slot(9).State == PlayerState.Down ? team.Slot(10) : team.Slot(9),
+            _ => team.Players.Where(p => !p.IsKeeper && p.State != PlayerState.Down).MinBy(p => Vector2.DistanceSquared(p.Pos, spot))
+                 ?? team.Slot(9),
+        };
+
+        _wall.Clear();
+        if (kind == RestartKind.FreeKick)
+        {
+            var def = team.Opponent;
+            float dGoal = Vector2.Distance(spot, def.OwnGoal);
+            if (dGoal < 32f)
+            {
+                int n = dGoal < 22f ? 4 : 3;
+                Vector2 toGoal = Vec.NormOr(def.OwnGoal - spot, Vector2.UnitY);
+                // Stand on the line to the near post side of the centre, 9.15 m from the ball.
+                Vector2 centre = spot + toGoal * CentreCircle;
+                Vector2 side = Vec.Perp(toGoal);
+                var men = def.Players.Where(p => !p.IsKeeper).OrderBy(p => Vector2.DistanceSquared(p.Pos, centre)).Take(n).ToArray();
+                for (int i = 0; i < men.Length; i++)
+                    _wall[men[i]] = centre + side * ((i - (men.Length - 1) * 0.5f) * 0.6f);
+            }
+        }
 
         ShowMessage(msg, 2f);
         Events |= Sfx.Whistle;
@@ -192,6 +245,93 @@ public sealed class Match
         RestartTeam = null;
         RestartLocked = false;
         Taker = null;
+        _wall.Clear();
+        foreach (var p in AllPlayers) p.FrozenTimer = 0f;
+    }
+
+    /// <summary>
+    /// Everyone is put in place at once: taker behind the ball on the spot, keeper on the line, the
+    /// rest outside the box and the arc. Nobody moves until the kick.
+    /// </summary>
+    private void SetupPenalty()
+    {
+        var team = RestartTeam!;
+        var def = team.Opponent;
+        float gs = MathF.Sign(def.OwnGoal.Y);   // +1 when the goal is at the bottom
+        Vector2 into = new(0f, gs);
+
+        int i = 0;
+        var others = AllPlayers.Where(p => p != Taker && p != def.Keeper).ToArray();
+        foreach (var p in AllPlayers)
+        {
+            p.Vel = Vector2.Zero;
+            p.SetState(PlayerState.Normal);
+            p.Stun = p.NoTouch = 0f;
+            if (p == Taker) p.Pos = RestartSpot - into * 0.4f;
+            else if (p == def.Keeper) p.Pos = new Vector2(0f, def.OwnGoal.Y - gs * 0.3f);
+            else
+            {
+                float x = -18f + 36f * i / MathF.Max(1, others.Length - 1);
+                float back = 21f + (MathF.Abs(x) < 9f ? 1.5f : 0f) + (i % 2) * 1.2f;
+                p.Pos = new Vector2(x, def.OwnGoal.Y - gs * back);
+                i++;
+            }
+            p.Facing = p == def.Keeper ? -into : into;
+        }
+
+        Ball.Owner = Taker;
+        RestartLocked = true;
+        _restartTimer = 0f;
+    }
+
+    /// <summary>
+    /// A foul: free kick where it happened, or a penalty if it was in the offender's box. A tackle from
+    /// behind is likely to be booked and can be a straight red; a second yellow is a red.
+    /// </summary>
+    internal void CommitFoul(Player offender, Player victim, bool fromBehind)
+    {
+        Fouls++;
+        victim.SetState(PlayerState.Down);
+        victim.Stun = 0.8f;
+        offender.SlideFouled = offender.SlideHit = true;
+
+        float r = _rng.NextSingle();
+        var card = fromBehind
+            ? (r < 0.07f ? CardKind.Red : r < 0.07f + 0.45f ? CardKind.Yellow : CardKind.None)
+            : (r < 0.15f ? CardKind.Yellow : CardKind.None);
+        if (card == CardKind.Yellow && ++offender.Yellows >= 2) card = CardKind.Red;
+        // Never below seven: the match would be abandoned.
+        if (card == CardKind.Red && offender.Team.Players.Length <= 7) card = CardKind.Yellow;
+        if (card != CardKind.None)
+        {
+            Card = card;
+            CardPlayer = offender;
+            _cardTimer = 3.2f;
+        }
+
+        var team = victim.Team;
+        Vector2 spot = new(Math.Clamp(victim.Pos.X, -HalfWidth + 0.5f, HalfWidth - 0.5f),
+                           Math.Clamp(victim.Pos.Y, -HalfLength + 0.5f, HalfLength - 0.5f));
+        bool penalty = offender.Team.InOwnBox(victim.Pos);
+        if (Ball.Owner != null && Ball.Owner.Team != team) Ball.Owner = null;
+        if (penalty)
+        {
+            var goal = offender.Team.OwnGoal;
+            AwardRestart(RestartKind.Penalty, team, goal - new Vector2(0f, MathF.Sign(goal.Y) * 11f), MatchMessage.Penalty);
+        }
+        else AwardRestart(RestartKind.FreeKick, team, spot, MatchMessage.Foul);
+        Ball.Vel *= 0.3f;
+        _restartTimer = -RestartDelay;
+
+        if (card == CardKind.Red)
+        {
+            if (offender.Team.Human?.Controlled == offender) offender.Team.Human.Controlled = null;
+            if (Ball.IntendedReceiver == offender) Ball.IntendedReceiver = null;
+            if (Ball.Owner == offender) Ball.Owner = null;
+            _wall.Remove(offender);
+            offender.Team.SendOff(offender);
+            offender.Vel = Vector2.Zero;
+        }
     }
 
     private void SetupKickOff(Team kicking)
@@ -212,8 +352,8 @@ public sealed class Match
             p.Chasing = false;
         }
 
-        var taker = kicking.Players[9];
-        var partner = kicking.Players[10];
+        var taker = kicking.Slot(9);
+        var partner = kicking.Slot(10);
         taker.Pos = new Vector2(0f, kicking.AttacksUp ? 0.5f : -0.5f);
         partner.Pos = new Vector2(kicking.SideX(3f), kicking.AttacksUp ? 1.2f : -1.2f);
         taker.Facing = Vec.NormOr(partner.Pos - taker.Pos, new(1, 0));
@@ -229,7 +369,7 @@ public sealed class Match
         foreach (var t in Teams)
         {
             t.Human?.Reset();
-            if (t.Human != null) t.Human.Controlled = t == kicking ? taker : t.Players[9];
+            if (t.Human != null) t.Human.Controlled = t == kicking ? taker : t.Slot(9);
         }
 
         ShowMessage(MatchMessage.KickOff, 2f);
@@ -275,7 +415,7 @@ public sealed class Match
             Integrate(p);
         }
 
-        if (PhaseTimer > 3.4f)
+        if (PhaseTimer > 3.0f)
             SetupKickOff(_scorer?.Team.Opponent ?? _firstKickOff.Opponent);
     }
 
@@ -361,7 +501,27 @@ public sealed class Match
             }
             else
             {
-                Ball.Pos = o.Pos + o.Facing * 0.5f;
+                // Glued to the boot. The offset from the feet chases the facing direction quickly, so on
+                // a turn the ball swings round the player (a drag-back on a U-turn) instead of
+                // teleporting; while running it bobs a few cm with each touch.
+                if (Ball.FootOwner != o)
+                {
+                    Ball.FootOwner = o;
+                    Vector2 rel = Ball.Pos - o.Pos;
+                    Ball.FootOffset = rel.Length() > 0.45f ? Vec.NormOr(rel, o.Facing) * 0.45f : rel;
+                }
+                float bob = o.Vel.LengthSquared() > 1f ? 0.09f * MathF.Sin(o.AnimDistance * 2.2f * MathF.PI) : 0f;
+                // Turn the offset round the feet (at most ~25 rad/s: a U-turn takes 7-8 ticks) and ease
+                // its length towards the touch distance.
+                float len = Ball.FootOffset.Length();
+                float cur = len > 0.05f ? MathF.Atan2(Ball.FootOffset.Y, Ball.FootOffset.X) : MathF.Atan2(o.Facing.Y, o.Facing.X);
+                float diff = MathF.Atan2(o.Facing.Y, o.Facing.X) - cur;
+                diff = MathF.IEEERemainder(diff, 2f * MathF.PI);
+                float maxTurn = 25f * Dt;
+                cur += Math.Clamp(diff, -maxTurn, maxTurn);
+                len += (0.4f + bob - len) * (1f - MathF.Exp(-30f * Dt));
+                Ball.FootOffset = new Vector2(MathF.Cos(cur), MathF.Sin(cur)) * len;
+                Ball.Pos = o.Pos + Ball.FootOffset;
                 Ball.Z = 0f;
             }
             Ball.Vel = o.Vel;
@@ -369,6 +529,7 @@ public sealed class Match
             Ball.Spin = 0f;
             return;
         }
+        Ball.FootOwner = null;
 
         float h = Dt / BallSubsteps;
         for (int i = 0; i < BallSubsteps; i++)
@@ -480,7 +641,21 @@ public sealed class Match
         Ball.KickId++;
         by.NoTouch = 0.3f;
         Events |= Sfx.Kick;
+        bool penalty = Restart == RestartKind.Penalty;
         if (Restart != RestartKind.None) ClearRestart();
+        if (penalty)
+        {
+            // The keeper guesses as the ball is struck: left, right or stand still.
+            var k = by.Team.Opponent.Keeper;
+            int guess = _rng.Next(3) - 1;
+            if (guess == 0) k.FrozenTimer = 0.7f;
+            else
+            {
+                k.SetState(PlayerState.Diving);
+                k.Facing = new Vector2(guess, 0f);
+                k.Vel = new Vector2(guess * 7.5f, 0f);
+            }
+        }
     }
 
     private void CheckBoundaries()
@@ -527,13 +702,13 @@ public sealed class Match
     private void ScoreGoal(Team team)
     {
         team.Score++;
-        _scorer = Ball.LastTouch?.Team == team ? Ball.LastTouch : team.Players[9];
+        _scorer = Ball.LastTouch?.Team == team ? Ball.LastTouch : team.Slot(9);
         Phase = MatchPhase.GoalScored;
         PhaseTimer = 0f;
         Ball.IntendedReceiver = null;
         ClearRestart();
         foreach (var t in Teams) t.Human?.Reset();
-        ShowMessage(MatchMessage.Goal, 3.4f);
+        ShowMessage(MatchMessage.Goal, 3.0f);
         Events |= Sfx.Goal | Sfx.Whistle;
     }
 
@@ -579,7 +754,7 @@ public sealed class Match
             {
                 p.SaveRollKick = Ball.KickId;
                 bool ownPass = Ball.LastTouch?.Team == p.Team;
-                float prob = ownPass ? 1f : Math.Clamp(0.95f - MathF.Max(0f, speed - 10f) * 0.032f - (Ball.Z > 1.9f ? 0.12f : 0f), 0.25f, 0.95f);
+                float prob = ownPass ? 1f : Math.Clamp(0.95f - MathF.Max(0f, speed - 16f) * 0.028f - (Ball.Z > 1.9f ? 0.12f : 0f), 0.25f, 0.95f);
                 p.SaveRollOk = _rng.NextSingle() < prob;
             }
 
@@ -591,7 +766,7 @@ public sealed class Match
                 Ball.LastTouch = p;
                 Ball.IntendedReceiver = null;
                 Ball.Spin = 0f;
-                p.HandsTimer = 1.3f;
+                p.HandsTimer = 0.9f;
                 if (speed > 12f && fromOpponent)
                 {
                     ShowMessage(MatchMessage.Save, 1.2f);
@@ -617,7 +792,7 @@ public sealed class Match
             return;
         }
 
-        if (speed > 21f && Ball.LastTouch?.Team != p.Team)
+        if (speed > 24f && Ball.LastTouch?.Team != p.Team)
         {
             // Too hot to control: it cannons off the player.
             Ball.Vel = -Ball.Vel * 0.25f + Vec.Perp(Vec.NormOr(Ball.Vel, Vector2.UnitY)) * ((_rng.NextSingle() - 0.5f) * 8f);
@@ -654,13 +829,13 @@ public sealed class Match
             {
                 var aim = new Vector2((_rng.NextSingle() * 2f - 1f) * (GoalHalfWidth - 0.6f), goal.Y);
                 dir = Vec.NormOr(aim - p.Pos, Vector2.UnitY);
-                speed = 14f;
+                speed = 16f;
                 vz = 0.5f;
             }
             else
             {
                 dir = Vec.Rotate(Vec.NormOr(goal - p.Pos, Vector2.UnitY), (_rng.NextSingle() - 0.5f) * 1.2f);
-                speed = 12f;
+                speed = 14f;
                 vz = 3.5f;
             }
             KickBall(p, dir * speed, vz, 0f, null);
@@ -741,7 +916,7 @@ public sealed class Match
     {
         Vector2 target = BallTarget();
         return t.Players.Where(p => !p.IsKeeper && p.State != PlayerState.Down)
-            .MinBy(p => Vector2.DistanceSquared(p.Pos, target)) ?? t.Players[9];
+            .MinBy(p => Vector2.DistanceSquared(p.Pos, target)) ?? t.Slot(9);
     }
 
     /// <summary>Where players should run to meet the ball.</summary>
@@ -824,7 +999,7 @@ public sealed class Match
         if (p == Taker && !RestartLocked)
         {
             // Walk to the spot; while the ball is still rolling out, just head there at a jog.
-            RunTo(p, RestartSpot, _restartTimer < 0f ? 5f : 8f);
+            RunTo(p, RestartSpot, _restartTimer < 0f ? 6f : 9.5f);
             Integrate(p);
             return;
         }
@@ -862,7 +1037,7 @@ public sealed class Match
         }
     }
 
-    private void Steer(Player p, Vector2 desired, float accel = 30f)
+    private void Steer(Player p, Vector2 desired, float accel = Player.AiAccel)
     {
         Vector2 dv = desired - p.Vel;
         float max = accel * Dt;
@@ -890,16 +1065,39 @@ public sealed class Match
         p.SetState(PlayerState.Sliding);
         p.Facing = Vec.NormOr(dir, p.Facing);
         p.Vel = p.Facing * Player.SlideSpeed;
-        p.SlideHit = false;
+        p.SlideHit = p.SlideFouled = false;
     }
 
     private void CheckSlideHit(Player p)
     {
-        if (p.SlideHit || Ball.Z > 0.7f || Ball.InHands || Restart != RestartKind.None) return;
-        if (Ball.Owner?.Team == p.Team) return;
-        if (Vector2.Distance(p.Pos + p.Facing * 0.3f, Ball.Pos) > 0.95f) return;
+        if (p.SlideHit || Restart != RestartKind.None || Phase != MatchPhase.Play) return;
+        Vector2 boot = p.Pos + p.Facing * 0.3f;
+        bool ballInReach = Ball.Z <= 0.7f && !Ball.InHands && Ball.Owner?.Team != p.Team && Vector2.Distance(boot, Ball.Pos) <= 0.95f;
+
+        // Man before ball: only when the ball is clearly not there to be won (the dribbler's body is
+        // just behind the ball, so brushing it on the way to the ball is fair).
+        if (!ballInReach && (Ball.Z > 0.7f || Ball.InHands || Vector2.Distance(boot, Ball.Pos) > 1.5f))
+        {
+            foreach (var o in p.Team.Opponent.Players)
+            {
+                if (o.State is PlayerState.Down or PlayerState.Sliding) continue;
+                if (Vector2.Distance(boot, o.Pos) > 0.7f) continue;
+                CommitFoul(p, o, Vector2.Dot(p.Facing, o.Facing) > 0.5f);
+                Events |= Sfx.Tackle;
+                return;
+            }
+            return;
+        }
+        if (!ballInReach) return;
 
         var victim = Ball.Owner;
+        if (victim != null && Vector2.Dot(p.Facing, victim.Facing) > 0.5f && _rng.NextSingle() < 0.35f)
+        {
+            // Through the back of the man: the ball was won, but the referee saw it.
+            CommitFoul(p, victim, true);
+            Events |= Sfx.Tackle;
+            return;
+        }
         if (victim != null)
         {
             victim.SetState(PlayerState.Down);
@@ -925,8 +1123,13 @@ public sealed class Match
         // be moving for aftertouch, and that must bend the shot, not re-aim it.
         Vector2 aim = p.Facing;
         if (dir != Vector2.Zero) p.Facing = dir;
+        if (Restart == RestartKind.Penalty && RestartLocked && !owns)
+        {
+            p.Vel = Vector2.Zero;
+            return;
+        }
         if (locked) p.Vel = Vector2.Zero;
-        else Steer(p, dir * (owns ? Player.HumanDribbleSpeed : Player.HumanRunSpeed), 40f);
+        else Steer(p, dir * (owns ? Player.HumanDribbleSpeed : Player.HumanRunSpeed), Player.HumanAccel);
 
         if (c.AftertouchTimer > 0f)
         {
@@ -1003,7 +1206,7 @@ public sealed class Match
 
         Vector2 dir = Vec.NormOr(p.Facing, Vec.NormOr(p.Team.OppGoal - p.Pos, Vector2.UnitY));
         bool header = Ball.Z > 0.9f;
-        KickBall(p, dir * (header ? 15f : 22f), header ? 1.5f : 2.5f, 0f, null);
+        KickBall(p, dir * (header ? 17f : 25f), header ? 1.5f : 2.5f, 0f, null);
         ArmAftertouch(c, dir);
         return true;
     }
@@ -1014,6 +1217,26 @@ public sealed class Match
         p.Facing = aim;
         bool tap = charge < HumanController.TapTime;
         float pw = Math.Clamp((charge - HumanController.TapTime) / (HumanController.MaxCharge - HumanController.TapTime), 0f, 1f);
+
+        if (Restart == RestartKind.Penalty)
+        {
+            // The stick picks the side: straight = down the middle, left/right = towards that post.
+            var goal = p.Team.OppGoal;
+            var target = new Vector2(Math.Clamp(aim.X * 2.9f, -2.9f, 2.9f), goal.Y);
+            dir = Vec.NormOr(target - Ball.Pos, Vector2.UnitY);
+            if (tap) KickBall(p, dir * 19f, 0.8f, 0f, null);
+            else KickBall(p, dir * (22f + 10f * pw), 1f + 4f * pw, 0f, null);
+            ArmAftertouch(c, dir);
+            return;
+        }
+
+        if (Restart == RestartKind.FreeKick && !tap && Vector2.Distance(p.Pos, p.Team.OppGoal) < 35f)
+        {
+            // Direct free kick: up and over the wall; aftertouch bends it round or dips it.
+            KickBall(p, dir * (18f + 10f * pw), 5f + 4f * pw, 0f, null);
+            ArmAftertouch(c, dir);
+            return;
+        }
 
         if (Restart != RestartKind.None)
         {
@@ -1042,7 +1265,7 @@ public sealed class Match
         }
         else
         {
-            KickBall(p, dir * (18f + 12f * pw), 1.0f + 6.0f * pw, 0f, null);
+            KickBall(p, dir * (22f + 14f * pw), 1.0f + 6.0f * pw, 0f, null);
         }
         ArmAftertouch(c, dir);
     }
@@ -1077,7 +1300,8 @@ public sealed class Match
             // Get goal-side of the man on the ball.
             target = Ball.Pos + Vec.NormOr(p.Team.OwnGoal - Ball.Pos, Vector2.Zero) * 0.3f;
             float d = Vector2.Distance(p.Pos, Ball.Pos);
-            if (d < 1.8f && d > 0.7f && !Ball.InHands && _rng.NextSingle() < 0.012f)
+            bool behind = Vector2.Dot(Vec.NormOr(Ball.Pos - p.Pos, p.Facing), owner.Facing) > 0.5f;
+            if (d < 1.8f && d > 0.7f && !Ball.InHands && _rng.NextSingle() < (behind ? 0.001f : 0.012f))
             {
                 StartSlide(p, Ball.Pos - p.Pos);
                 return;
@@ -1091,6 +1315,8 @@ public sealed class Match
         var t = p.Team;
         // Until the kick-off is taken everyone stays in their own half (and out of the circle).
         if (Restart == RestartKind.KickOff) return KickOffPosition(p, t == RestartTeam);
+        if (Restart == RestartKind.Penalty && RestartLocked) return p.Pos;
+        if (Restart == RestartKind.FreeKick && _wall.TryGetValue(p, out var wallPos)) return wallPos;
 
         Vector2 ballPos = Restart != RestartKind.None ? RestartSpot : Ball.Pos;
         bool inPossession = Ball.Owner?.Team == t || (Restart != RestartKind.None && RestartTeam == t)
@@ -1106,7 +1332,7 @@ public sealed class Match
 
         if (Restart != RestartKind.None && RestartTeam != t)
         {
-            float keepOff = Restart == RestartKind.Corner ? CentreCircle : 6f;
+            float keepOff = Restart is RestartKind.Corner or RestartKind.FreeKick ? CentreCircle : 6f;
             Vector2 away = pos - RestartSpot;
             if (away.Length() < keepOff) pos = RestartSpot + Vec.NormOr(away, Vec.NormOr(-RestartSpot, Vector2.UnitY)) * keepOff;
         }
@@ -1175,7 +1401,7 @@ public sealed class Match
         }
         if (MathF.Abs(p.Pos.X) > HalfWidth - 3f) steer.X -= MathF.Sign(p.Pos.X) * 0.8f;
         steer = Vec.NormOr(steer, dir);
-        Steer(p, steer * Player.AiDribbleSpeed, 25f);
+        Steer(p, steer * Player.AiDribbleSpeed, 45f);
     }
 
     private void AiShoot(Player p)
@@ -1187,7 +1413,7 @@ public sealed class Match
         float err = (_rng.NextSingle() - 0.5f) * (0.06f + dist * 0.004f);
         Vector2 dir = Vec.Rotate(Vec.NormOr(target - p.Pos, Vector2.UnitY), err);
 
-        float speed = 22f + 6f * _rng.NextSingle();
+        float speed = 25f + 7f * _rng.NextSingle();
         float tFlight = dist / speed;
         float zAtGoal = 0.3f + 1.7f * _rng.NextSingle();
         float vz = Math.Clamp((zAtGoal + 0.5f * Ball.Gravity * tFlight * tFlight) / tFlight, 0f, 8f);
@@ -1198,7 +1424,7 @@ public sealed class Match
     private void AiTakeRestart(Player p)
     {
         p.Vel = Vector2.Zero;
-        if (_restartTimer < 1.0f) return;
+        if (_restartTimer < (Restart == RestartKind.Penalty ? 1.2f : 0.6f)) return;
 
         var t = p.Team;
         switch (Restart)
@@ -1216,9 +1442,33 @@ public sealed class Match
                 ExecutePass(p, mate, false);
                 break;
             }
+            case RestartKind.Penalty:
+            {
+                var goal = t.OppGoal;
+                float aimX = _rng.NextSingle() < 0.15f ? 0f : (_rng.NextSingle() < 0.5f ? -1f : 1f) * (2.0f + 1.0f * _rng.NextSingle());
+                Vector2 dir = Vec.Rotate(Vec.NormOr(new Vector2(aimX, goal.Y) - Ball.Pos, Vector2.UnitY), (_rng.NextSingle() - 0.5f) * 0.05f);
+                KickBall(p, dir * (22f + 7f * _rng.NextSingle()), 0.5f + 1.5f * _rng.NextSingle(), 0f, null);
+                break;
+            }
+            case RestartKind.FreeKick when Vector2.Distance(p.Pos, t.OppGoal) < 28f:
+            {
+                // Over the wall at a corner, with some curl.
+                var goal = t.OppGoal;
+                float aimX = (_rng.NextSingle() < 0.5f ? -1f : 1f) * (1.8f + 1.4f * _rng.NextSingle());
+                var target = new Vector2(aimX, goal.Y);
+                float dist = Vector2.Distance(p.Pos, target);
+                Vector2 dir = Vec.NormOr(target - p.Pos, Vector2.UnitY);
+                float speed = 22f + 5f * _rng.NextSingle();
+                float tFlight = dist / speed;
+                float zAtGoal = 1.0f + 1.2f * _rng.NextSingle();
+                float vz = Math.Clamp((zAtGoal + 0.5f * Ball.Gravity * tFlight * tFlight) / tFlight, 0f, 10f);
+                float spin = (_rng.NextSingle() - 0.5f) * 0.6f;
+                KickBall(p, Vec.Rotate(dir, -spin * tFlight * 0.5f) * speed, vz, spin, null);
+                break;
+            }
             default:
             {
-                var mate = FindPass(p, null, 30f, out _) ?? t.Players[6];
+                var mate = FindPass(p, null, 30f, out _) ?? t.Slot(6);
                 ExecutePass(p, mate, false);
                 break;
             }
@@ -1236,7 +1486,7 @@ public sealed class Match
             k.Vel *= 0.8f;
             if (Restart == RestartKind.GoalKick)
             {
-                if (RestartLocked && _restartTimer > 1.0f) AiDistribute(k, true);
+                if (RestartLocked && _restartTimer > 0.7f) AiDistribute(k, true);
                 return;
             }
             if (Ball.InHands)
@@ -1249,9 +1499,21 @@ public sealed class Match
             return;
         }
 
+        if (Restart == RestartKind.Penalty && RestartLocked)
+        {
+            k.Vel = Vector2.Zero;
+            return;
+        }
+        if (k.FrozenTimer > 0f)
+        {
+            k.FrozenTimer -= Dt;
+            k.Vel = Vector2.Zero;
+            return;
+        }
+
         if (k.Chasing && Phase == MatchPhase.Play)
         {
-            RunTo(k, BallTarget(), 7.5f);
+            RunTo(k, BallTarget(), 8.5f);
             return;
         }
 
@@ -1265,15 +1527,15 @@ public sealed class Match
                 if (MathF.Abs(px) < GoalHalfWidth + 1.5f)
                 {
                     float dx = px - k.Pos.X;
-                    if (MathF.Abs(dx) > 1.0f && tHit < 0.55f)
+                    if (MathF.Abs(dx) > 1.0f && tHit < 0.5f)
                     {
                         k.SetState(PlayerState.Diving);
                         float sx = MathF.Sign(dx);
-                        k.Vel = new Vector2(sx * MathF.Min(8.5f, MathF.Abs(dx) / MathF.Max(tHit, 0.15f)), 0f);
+                        k.Vel = new Vector2(sx * MathF.Min(10f, MathF.Abs(dx) / MathF.Max(tHit, 0.12f)), 0f);
                         k.Facing = new Vector2(sx, 0f);
                         return;
                     }
-                    Steer(k, new Vector2(Math.Clamp(dx * 6f, -7f, 7f), 0f), 40f);
+                    Steer(k, new Vector2(Math.Clamp(dx * 7f, -8.5f, 8.5f), 0f), 70f);
                     return;
                 }
             }
@@ -1284,14 +1546,14 @@ public sealed class Match
         float d = toBall.Length();
         Vector2 target = goal + Vec.NormOr(toBall, new Vector2(0f, -gs)) * Math.Clamp(d * 0.1f, 1.0f, 3.5f);
         target.X = Math.Clamp(target.X, -GoalHalfWidth + 0.3f, GoalHalfWidth - 0.3f);
-        RunTo(k, target, 6.5f);
+        RunTo(k, target, 8f);
         FaceBall(k);
     }
 
     private void AiDistribute(Player k, bool longBall)
     {
         var mate = FindPass(k, null, longBall ? 55f : 30f, out _)
-                   ?? k.Team.Players[5 + _rng.Next(4)];
+                   ?? k.Team.Slot(5 + _rng.Next(4));
         ExecutePass(k, mate, longBall || Ball.InHands);
     }
 
@@ -1362,7 +1624,7 @@ public sealed class Match
     internal void ExecutePass(Player from, Player m, bool forceLoft)
     {
         float dist0 = Vector2.Distance(from.Pos, m.Pos);
-        Vector2 to = m.Pos + m.Vel * (dist0 / 18f);
+        Vector2 to = m.Pos + m.Vel * (dist0 / 22f);
         Vector2 d = to - from.Pos;
         float dist = MathF.Max(d.Length(), 1f);
         Vector2 dir = Vec.NormOr(d, from.Facing);
@@ -1372,12 +1634,12 @@ public sealed class Match
         from.Facing = dir;
         if (!loft)
         {
-            float speed = Math.Clamp(MathF.Sqrt(64f + 2f * Ball.RollFriction * dist), 10f, 26f);
+            float speed = Math.Clamp(MathF.Sqrt(100f + 2f * Ball.RollFriction * dist), 12f, 30f);
             KickBall(from, dir * speed, 0f, 0f, m);
         }
         else
         {
-            float v = Math.Clamp(9f + dist * 0.35f, 11f, 24f);
+            float v = Math.Clamp(11f + dist * 0.4f, 13f, 28f);
             float tFlight = dist / v;
             KickBall(from, dir * v, 0.5f * Ball.Gravity * tFlight, 0f, m);
         }

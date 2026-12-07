@@ -21,14 +21,19 @@ public sealed class Team
         Id = id;
         Name = name;
         AttacksUp = attacksUp;
-        Players = new Player[Formation442.Length];
-        for (int i = 0; i < Players.Length; i++)
-            Players[i] = new Player(this, i, Numbers[i], Formation442[i]);
+        Roster = new Player[Formation442.Length];
+        for (int i = 0; i < Roster.Length; i++)
+            Roster[i] = new Player(this, i, Numbers[i], Formation442[i]);
+        Players = Roster;
     }
 
     public int Id { get; }
     public string Name { get; }
-    public Player[] Players { get; }
+    /// <summary>All eleven, in formation order (slot 0 = keeper), sent off or not.</summary>
+    public Player[] Roster { get; }
+
+    /// <summary>The players still on the pitch. Same order as <see cref="Roster"/> until someone is sent off.</summary>
+    public Player[] Players { get; private set; }
     public Team Opponent { get; internal set; } = null!;
     public HumanController? Human { get; internal set; }
 
@@ -36,7 +41,20 @@ public sealed class Team
     public bool AttacksUp;
     public int Score;
 
-    public Player Keeper => Players[0];
+    public Player Keeper => Roster[0];
+
+    /// <summary>The player in a formation slot or, if that player was sent off, the last outfield player still on.</summary>
+    public Player Slot(int slot)
+    {
+        var p = Roster[slot];
+        return p.SentOff ? Players.Last(x => !x.IsKeeper) : p;
+    }
+
+    internal void SendOff(Player p)
+    {
+        p.SentOff = true;
+        Players = Roster.Where(x => !x.SentOff).ToArray();
+    }
     public Vector2 OwnGoal => new(0, AttacksUp ? HalfLength : -HalfLength);
     public Vector2 OppGoal => new(0, AttacksUp ? -HalfLength : HalfLength);
 

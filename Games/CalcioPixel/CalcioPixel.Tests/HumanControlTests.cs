@@ -56,8 +56,8 @@ public class HumanControlTests
         float hardSpeed = m2.Ball.Speed, hardVz = m2.Ball.Vz;
 
         Assert.Null(m1.Ball.IntendedReceiver);
-        Assert.InRange(softSpeed, 18f, 24f);
-        Assert.InRange(hardSpeed, 28f, 31f);
+        Assert.InRange(softSpeed, 22f, 26f);
+        Assert.InRange(hardSpeed, 34f, 36.5f);
         Assert.True(hardVz > softVz);
     }
 

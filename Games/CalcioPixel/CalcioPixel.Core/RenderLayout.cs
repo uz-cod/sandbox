@@ -30,8 +30,11 @@ public static class RenderLayout
     public const int TeamAAttacksUp = 20;
     public const int Time = 21;
     public const int WaitingTaker = 22;  // 0, or 1/2 = that human should take the set piece
+    public const int Card = 23;          // 0 none, 1 yellow, 2 red (shown for a few seconds)
+    public const int CardTeam = 24;
+    public const int CardNumber = 25;
 
-    public const int PlayersStart = 24;
+    public const int PlayersStart = 28;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
     public const int Capacity = PlayersStart + 22 * PlayerStride;

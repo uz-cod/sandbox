@@ -10,7 +10,7 @@ public sealed class Ball
 {
     public const float Radius = 0.11f;
     public const float Gravity = 9.81f;
-    public const float RollFriction = 3.2f;   // m/s² of deceleration on the ground
+    public const float RollFriction = 4.0f;   // m/s² of deceleration on the ground
     public const float AirDrag = 0.1f;        // fraction of speed lost per second in the air
     public const float Restitution = 0.55f;
     public const float MaxSpin = 0.85f;       // rad/s of heading change
@@ -26,6 +26,9 @@ public sealed class Ball
     public Player? LastTouch;
     public Player? IntendedReceiver;
     public bool InHands;
+    /// <summary>Where the ball sits relative to the dribbler's feet (it swings round on turns).</summary>
+    public Vector2 FootOffset;
+    internal Player? FootOwner;
     /// <summary>Incremented on every kick or deflection, so per-kick decisions (a keeper's save roll) happen once.</summary>
     public int KickId;
 

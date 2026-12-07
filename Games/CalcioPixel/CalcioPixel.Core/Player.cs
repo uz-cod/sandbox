@@ -6,11 +6,15 @@ public enum PlayerState { Normal, Sliding, Down, Diving, Celebrating }
 
 public sealed class Player
 {
-    public const float HumanRunSpeed = 7.0f;
-    public const float HumanDribbleSpeed = 6.3f;
-    public const float AiRunSpeed = 6.6f;
-    public const float AiDribbleSpeed = 6.2f;
-    public const float SlideSpeed = 9.5f;
+    // Arcade pace: quicker than real footballers, and the ball barely slows you down.
+    public const float HumanRunSpeed = 8.0f;
+    public const float HumanDribbleSpeed = 7.4f;
+    public const float AiRunSpeed = 7.4f;
+    public const float AiDribbleSpeed = 6.8f;
+    public const float SlideSpeed = 11f;
+    /// <summary>Acceleration of a human-controlled player: high enough that the stick feels instant.</summary>
+    public const float HumanAccel = 140f;
+    public const float AiAccel = 55f;
 
     public Player(Team team, int slot, int number, Vector2 home)
     {
@@ -43,6 +47,10 @@ public sealed class Player
     public bool SlideHit;
     public int SaveRollKick = -1;
     public bool SaveRollOk;
+    public bool SlideFouled;
+    public float FrozenTimer;   // keeper rooted to the spot (a penalty guess "stay in the middle")
+    public int Yellows;
+    public bool SentOff;
 
     public int AnimFrame => (int)(AnimDistance * 2.2f) & 3;
 
