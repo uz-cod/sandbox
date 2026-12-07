@@ -1,0 +1,13 @@
+@using System.Runtime.InteropServices.JavaScript
+
+<canvas id="screen" width="384" height="288" tabindex="0"></canvas>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        // Paths given to JSHost.ImportAsync resolve against _framework/.
+        await JSHost.ImportAsync(GameHost.Module, "../js/game.js");
+        await GameHost.StartAsync();
+    }
+}

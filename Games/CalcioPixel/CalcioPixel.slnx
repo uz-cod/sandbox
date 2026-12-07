@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="CalcioPixel.Core/CalcioPixel.Core.csproj" />
+  <Project Path="CalcioPixel.Tests/CalcioPixel.Tests.csproj" />
+  <Project Path="CalcioPixel.Web/CalcioPixel.Web.csproj" />
+</Solution>
