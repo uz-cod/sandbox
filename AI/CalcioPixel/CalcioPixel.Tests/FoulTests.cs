@@ -195,4 +195,30 @@ public class FoulTests
         for (int i = 0; i < 50; i++) { m.Step(Buttons.None, Buttons.None); if (m.Ball.Pos.Y > 1.5f) break; }
         Assert.NotSame(opp, m.Ball.Owner);
     }
+
+    [Fact]
+    public void After_a_pass_the_receiver_goes_to_meet_the_ball_until_you_move_the_stick()
+    {
+        var m = Clear(humans: 1);
+        var t = m.Teams[0];
+        var passer = t.Players[6];
+        var mate = t.Players[10];
+        passer.Pos = new Vector2(0f, 0f);
+        passer.Facing = new Vector2(1f, 0f);
+        mate.Pos = new Vector2(14f, -3f);        // 3 m off the line of a square pass: beyond the magnet
+        mate.Vel = new Vector2(0f, -6f);         // and running upfield
+        m.Ball.Place(passer.Pos + new Vector2(0.4f, 0f));
+        m.Ball.Owner = passer;
+        t.Human!.Controlled = passer;
+
+        for (int i = 0; i < 3; i++) m.Step(Buttons.Right | Buttons.Fire, Buttons.None);   // tap to the right
+        m.Step(Buttons.Right, Buttons.None);
+        Assert.Same(mate, m.Ball.IntendedReceiver);
+        m.Ball.Vel = new Vector2(m.Ball.Speed, 0f);   // make it a square pass along y = 0
+
+        // Stick still held to the right, then let go: the receiver is steered onto the ball's path.
+        for (int i = 0; i < 90 && m.Ball.Owner == null; i++) m.Step(i < 20 ? Buttons.Right : Buttons.None, Buttons.None);
+
+        Assert.Same(mate, m.Ball.Owner);
+    }
 }

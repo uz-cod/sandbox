@@ -8,7 +8,7 @@ Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasi
 
 ```
 dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
-dotnet test                               # 33 test: fisica, regole, falli, controlli, partite CPU vs CPU
+dotnet test                               # 34 test: fisica, regole, falli, controlli, partite CPU vs CPU
 dotnet publish CalcioPixel.Web -c Release -o out   # sito statico in out/wwwroot
 ```
 
@@ -67,6 +67,10 @@ A due giocatori: G1 usa WASD + Spazio, G2 usa le frecce + Invio (oppure due game
   controlli, 1,0 m per i compagni di chi ha passato, 0,8 m per gli avversari (0,7 m per tutti se il
   pallone arriva a più di 20 m/s rispetto al giocatore). Il pallone viene poi richiamato ai piedi in
   circa un decimo di secondo.
+* **Ricezione assistita**: dopo un passaggio il controllo passa al ricevitore. Finché la leva resta
+  com'era al momento del passaggio (o la lasci), il ricevitore va da solo incontro al pallone sulla
+  sua traiettoria; appena la sposti altrove lo guidi tu. Prima si fermava di colpo, o correva via
+  nella stessa direzione del pallone, e il passaggio laterale andava quasi sempre perso.
 * **Senza palla**: se il pallone ti arriva addosso (anche alto), fuoco = tiro al volo o colpo di
   testa nella direzione della leva; entro 6 m dal pallone fuoco = scivolata; più lontano fuoco =
   **cambio giocatore**, prendi il compagno più vicino al pallone.
@@ -142,7 +146,8 @@ gialli e 0,5 rossi a partita. Su 40 rigori ne segna tra la metà e il 90% (test)
 
 **Grafica.** Omini disegnati a mano nel codice (`drawStanding`/`drawLying`), con luce da in alto a
 sinistra: ombra proiettata in diagonale verso il basso a destra (quella del pallone si allontana
-quando sale), lato destro di maglia, pantaloncini e braccio in ombra.
+quando sale), lato destro di maglia, pantaloncini e braccio in ombra. Il pallone è volutamente
+fuori scala (4×4 pixel smussati, 5×5 quando è alto, contro omini di 11 pixel), perché si legga.
 
 ## Download
 

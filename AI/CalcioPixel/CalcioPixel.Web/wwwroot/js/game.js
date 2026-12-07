@@ -352,13 +352,20 @@ function drawBall(x, y, z, time) {
   // The shadow slides away to the bottom right as the ball climbs (light from the top left).
   const off = Math.round(z * S * 0.35);
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ctx.fillRect(sx - 1 + off, sy + (off >> 1), 3, 1);
-  const by = sy - lift - 1;
+  ctx.fillRect(sx - 2 + off, sy + (off >> 1), 4, 1);
+  ctx.fillRect(sx - 1 + off, sy + 1 + (off >> 1), 2, 1);
+
+  // A round ball: 4x4 with the corners knocked off, 5x5 when it is high (closer to the camera).
   const big = z > 2.5;
-  rectPx(sx - 1, by - 1, big ? 3 : 2, big ? 3 : 2, '#ffffff');
-  // A dark panel that hops around as it rolls.
+  const d = big ? 5 : 4;
+  const left = sx - 2, top = sy - lift - d;
+  rectPx(left + 1, top, d - 2, d, '#ffffff');
+  rectPx(left, top + 1, d, d - 2, '#ffffff');
+  // Shade on the side away from the light, and a dark panel that turns as it rolls.
+  rectPx(left + d - 2, top + d - 1, 1, 1, '#b8b8b8');
+  rectPx(left + d - 1, top + d - 2, 1, 1, '#b8b8b8');
   const t = Math.floor(time * 12) & 3;
-  rectPx(sx - 1 + (t & 1), by - 1 + (t >> 1), 1, 1, '#333333');
+  rectPx(left + 1 + (t & 1), top + 1 + (t >> 1), big ? 2 : 1, 1, '#333333');
 }
 
 function drawPlayer(sx, sy, team, dir, frameNo, flags, number, marker, power) {

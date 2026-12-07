@@ -24,6 +24,8 @@ public sealed class HumanController
     public Vector2 KickDir;
     /// <summary>Seconds since the controlled player last changed.</summary>
     public float SinceSwitch;
+    /// <summary>The stick direction when control last changed (see the assisted first touch in Match).</summary>
+    public Vector2 SwitchDir;
 
     internal void SwitchTo(Player p)
     {
@@ -31,6 +33,7 @@ public sealed class HumanController
         Controlled = p;
         Charging = false;
         SinceSwitch = 0f;
+        SwitchDir = Pad.Direction;
     }
 
     public float Power => Charging ? Math.Clamp((ChargeTime - TapTime) / (MaxCharge - TapTime), 0f, 1f) : 0f;

@@ -1064,12 +1064,27 @@ public sealed class Match
         if (!IsHumanControlled(p) && p.Vel.LengthSquared() > 0.36f) p.Facing = Vector2.Normalize(p.Vel);
     }
 
-    private void RunTo(Player p, Vector2 target, float maxSpeed)
+    private void RunTo(Player p, Vector2 target, float maxSpeed, float accel = Player.AiAccel)
     {
         Vector2 d = target - p.Pos;
         float dist = d.Length();
         float speed = dist < 0.15f ? 0f : dist > 2f ? maxSpeed : maxSpeed * dist / 2f;
-        Steer(p, dist > 1e-4f ? d / dist * speed : Vector2.Zero);
+        Steer(p, dist > 1e-4f ? d / dist * speed : Vector2.Zero, accel);
+    }
+
+    /// <summary>
+    /// Where <paramref name="p"/> should stand to take the ball: the point of its path nearest to them
+    /// (half a metre towards the ball, to meet it), never past where it stops rolling.
+    /// </summary>
+    private Vector2 ReceivePoint(Player p)
+    {
+        if (Ball.Airborne) return Ball.LandingPoint();
+        float s = Ball.Speed;
+        if (s < 0.5f) return Ball.Pos;
+        Vector2 h = Ball.Vel / s;
+        float stop = s * s / (2f * Ball.RollFriction);
+        float along = Math.Clamp(Vector2.Dot(p.Pos - Ball.Pos, h) - 0.5f, 0f, stop);
+        return Ball.Pos + h * along;
     }
 
     private void FaceBall(Player p)
@@ -1145,7 +1160,17 @@ public sealed class Match
             p.Vel = Vector2.Zero;
             return;
         }
+        // Assisted reception: control jumps to the man your pass is meant for, but your stick is still
+        // where it was for the pass (or let go). Until you move it somewhere else, he goes to meet the
+        // ball on its path instead of stopping dead or running away along the line of the pass.
+        bool autoReceive = !owns && Ball.Owner == null && Ball.IntendedReceiver == p && (dir == Vector2.Zero || dir == c.SwitchDir)
+                           && p.State == PlayerState.Normal;
         if (locked) p.Vel = Vector2.Zero;
+        else if (autoReceive)
+        {
+            RunTo(p, ReceivePoint(p), Player.HumanRunSpeed, Player.HumanAccel);
+            p.Facing = Vec.NormOr(Ball.Pos - p.Pos, p.Facing);
+        }
         else Steer(p, dir * (owns ? Player.HumanDribbleSpeed : Player.HumanRunSpeed), Player.HumanAccel);
 
         if (c.AftertouchTimer > 0f)
