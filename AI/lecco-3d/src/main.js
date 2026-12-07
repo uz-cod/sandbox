@@ -944,7 +944,7 @@ async function runGenerator() {
     start, starts, loop: gen.type === 'loop', maxSac: SAC_OF_DIFF[gen.diff],
     onlyMarked: $('cMarked').checked, viaPoi: $('cPoi').checked, avoidRoads: $('cRoads').checked,
     ranges: { d: readRange('cDmin', 'cDmax', 1), l: readRange('cLmin', 'cLmax', 1000), t: readRange('cTmin', 'cTmax', 60) },
-    seed: (Date.now() * 2654435761) >>> 0,
+    seed: (Math.random() * 4294967296) >>> 0,
   };
   $('cGo').disabled = true;
   $('cMsg').textContent = 'Ricerca…';

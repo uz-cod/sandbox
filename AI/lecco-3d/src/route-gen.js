@@ -187,6 +187,24 @@ function routeWorker() {
     for (let i = tmp.length - 1; i >= 0; i--) out.push(tmp[i]);
     return true;
   }
+  // Cut the dead-end detours ("in and back out the same way") a random waypoint can leave in the
+  // middle of a route: an edge followed by itself reversed, widened while the walk keeps retracing.
+  // A detour that reaches a summit or a hut is kept (up and back to the top is a real choice); a
+  // route that is a single out-and-back as a whole is left to the overlap check.
+  function trimSpurs(segs) {
+    const head = (s) => ((s & 1) === 0 ? g.eb[s >> 1] : g.ea[s >> 1]);
+    for (let i = 0; i < segs.length - 1; i++) {
+      if ((segs[i] >> 1) !== (segs[i + 1] >> 1)) continue;
+      let a = i, b = i + 1;
+      while (a > 0 && b < segs.length - 1 && (segs[a - 1] >> 1) === (segs[b + 1] >> 1)) { a--; b++; }
+      if (a === 0 && b === segs.length - 1) continue;
+      let poi = false;
+      for (let k = a; k <= i && !poi; k++) if (g.poi[head(segs[k])]) poi = true;
+      if (poi) { i = b; continue; }
+      segs.splice(a, b - a + 1);
+      i = Math.max(-1, a - 2);
+    }
+  }
   let rnd = 1;
   const rand = () => { rnd = (rnd * 1664525 + 1013904223) >>> 0; return rnd / 4294967296; };
 
@@ -286,6 +304,7 @@ function routeWorker() {
           if (!ok) continue;
         }
       }
+      trimSpurs(segs);
       // metrics
       let L = 0, upS = 0, dnS = 0, rep = 0, roadL = 0, maxSac = 0;
       const seen = new Map();
@@ -303,7 +322,8 @@ function routeWorker() {
       if (p.loop) for (let i = 0, j = segs.length - 1; i < j && (segs[i] >> 1) === (segs[j] >> 1); i++, j--) stem += g.len[segs[i] >> 1];
       const repLoop = rep - stem;
       if (L < 500) { rej.shape++; continue; }
-      if (repLoop / L > 0.15 || stem / L > 0.4) { rej.overlap++; continue; }
+      // retraced stretches away from the start stem (a racket inside the loop): at most 100 m / 5%
+      if (repLoop > Math.max(100, 0.05 * L) || stem / L > 0.4) { rej.overlap++; continue; }
       const h = L / 4000, v = upS / 400 + dnS / 800;
       const minutes = Math.round((Math.max(h, v) + Math.min(h, v) / 2) * 60);
       seenV.up[0] = Math.min(seenV.up[0], upS); seenV.up[1] = Math.max(seenV.up[1], upS);
