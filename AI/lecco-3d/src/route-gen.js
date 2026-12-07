@@ -28,7 +28,8 @@ export async function loadGraph() {
   const px16 = new Uint16Array(buf.slice(o, o + P * 2)); o += P * 2;
   const pz16 = new Uint16Array(buf.slice(o, o + P * 2)); o += P * 2;
   const rset = new Uint16Array(buf.slice(o, o + E * 2)); o += E * 2;
-  const wname = new Uint16Array(buf.slice(o, o + E * 2));
+  const wname = new Uint16Array(buf.slice(o, o + E * 2)); o += E * 2;
+  const car = o + N <= buf.byteLength ? new Uint8Array(buf.slice(o, o + N)) : new Uint8Array(N);
   const Q0 = quant.origin, QS = quant.scale;
   const nx = new Float32Array(N), nz = new Float32Array(N);
   for (let k = 0; k < N; k++) { nx[k] = Q0 + nx16[k] * QS; nz[k] = Q0 + nz16[k] * QS; }
@@ -94,7 +95,7 @@ export async function loadGraph() {
   const inMain = new Uint8Array(N), onMarked = new Uint8Array(N);
   for (let k = 0; k < N; k++) inMain[k] = find(k) === mainRoot ? 1 : 0;
   for (let e = 0; e < E; e++) if (flags[e] & 8) { onMarked[ea[e]] = 1; onMarked[eb[e]] = 1; }
-  G = { N, E, nx, nz, ea, eb, flags, len, up, dn, adjS, adjE, off, px, pz, nearest, inMain, onMarked, poi: new Uint8Array(N), poiName: new Map(), poiEle: new Map(),
+  G = { N, E, nx, nz, ea, eb, flags, len, up, dn, adjS, adjE, off, px, pz, nearest, inMain, onMarked, car, poi: new Uint8Array(N), poiName: new Map(), poiEle: new Map(),
     rset, wname, routes: graphMeta.routes, sets: graphMeta.sets, names: graphMeta.names,
     marks: graphMeta.marks || [], signs: new Map((graphMeta.signs || []).map(([k, e, , text]) => [`${k}:${e}`, text])) };
   return G;

@@ -1,7 +1,7 @@
 // Walking network graph for "Crea itinerario" (src/route-gen.js):
 //   src/generated/graph.bin   deflate-raw( nodeX u16 | nodeZ u16 | edgeA u32 | edgeB u32 | edgeFlags u8 |
 //                                          edgeCount u16 | pointX u16 | pointZ u16 | edgeRouteSet u16 |
-//                                          edgeName u16 )
+//                                          edgeName u16 | nodeCar u8 )
 //   src/generated/graph.json  counts, quantisation and the description tables: routes (hiking
 //                             relations: ref, from, to, name, waymark), route sets (the relations an
 //                             edge belongs to) and way names (streets, named trails)
@@ -11,6 +11,8 @@
 // Graph nodes: way ends and OSM nodes shared by two or more ways; edges carry their simplified
 // geometry. Edge flags: bits 0-2 effective SAC (1 T .. 6 EEA), bit 3 marked (hiking relation),
 // bit 4 road, bits 5-6 kind (0 path, 1 track, 2 footway / steps, 3 road).
+// nodeCar: 1 when a public drivable road passes within CAR_D of the node (where you can leave the
+// car: the default starts of the generator are restricted to these).
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +27,8 @@ const GUIDEPOSTS = join(ROOT, 'data/osm/guideposts.json');   // optional (tools/
 const DEM_FILE = join(ROOT, 'data/raw/Copernicus_DSM_COG_10_N45_00_E009_00_DEM.tif');
 const TRAIL = /^(path|footway|track|steps|bridleway|via_ferrata|cycleway|pedestrian)$/;
 const SAC = { hiking: 1, mountain_hiking: 2, demanding_mountain_hiking: 3, alpine_hiking: 4, demanding_alpine_hiking: 5, difficult_alpine_hiking: 6 };
+const DRIVE = /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$/;
+const CAR_D = 80;
 const HALF = CROP.extent / 2, MARGIN = 800;
 const Q0 = -(HALF + MARGIN), QS = (2 * (HALF + MARGIN)) / 65535;
 
@@ -235,6 +239,8 @@ export function bakeGraph({ quiet = false } = {}) {
       start = i;
     }
   }
+  // --- car access: public drivable roads near each node
+  const nodeCar = carAccess(net, nodeXZ, inBox);
   // --- signposts and landmarks (optional data/osm/guideposts.json)
   const { marks, signs } = bakeSigns(nodeXZ, edges, log);
   // --- pack
@@ -263,12 +269,13 @@ export function bakeGraph({ quiet = false } = {}) {
   });
   const head = new Uint8Array(buf, 0, o);
   const eRset = Uint16Array.from(edges, (e) => e.rset), eName = Uint16Array.from(edges, (e) => e.name);
-  const out = new Uint8Array(o + P * 4 + E * 4);
+  const out = new Uint8Array(o + P * 4 + E * 4 + N);
   out.set(head, 0);
   out.set(new Uint8Array(ptsX.buffer), o);
   out.set(new Uint8Array(ptsZ.buffer), o + P * 2);
   out.set(new Uint8Array(eRset.buffer), o + P * 4);
   out.set(new Uint8Array(eName.buffer), o + P * 4 + E * 2);
+  out.set(nodeCar, o + P * 4 + E * 4);
   // keep only the routes some edge uses, renumbered
   const usedR = new Map(), outRoutes = [];
   const outSets = sets.map((st) => st.map((ri) => { if (!usedR.has(ri)) { usedR.set(ri, outRoutes.length); outRoutes.push(routes[ri]); } return usedR.get(ri); }));
@@ -279,8 +286,42 @@ export function bakeGraph({ quiet = false } = {}) {
   writeFileSync(join(OUT, 'graph.json'), JSON.stringify({ nodes: N, edges: E, points: P, quant: { origin: Q0, scale: QS },
     routes: outRoutes, sets: outSets, names, marks, signs }));
   const marked = edges.filter((e) => e.flags & 8).length, roads = edges.filter((e) => e.flags & 16).length;
-  log(`graph: ${ways.length} ways -> ${N} nodes, ${E} edges (${marked} marked, ${roads} road), ${P} points, ${outRoutes.length} routes, ${sets.length} route sets, ${names.length} names, ${(bin.length / 1024).toFixed(0)} KB`);
+  log(`graph: ${ways.length} ways -> ${N} nodes, ${E} edges (${marked} marked, ${roads} road), ${P} points, ${outRoutes.length} routes, ${sets.length} route sets, ${names.length} names, ${nodeCar.reduce((a, b) => a + b, 0)} car-access nodes, ${(bin.length / 1024).toFixed(0)} KB`);
   return { N, E, P };
+}
+
+// 1 per node when a public drivable road segment passes within CAR_D (50 m cell grid of segments)
+function carAccess(net, nodeXZ, inBox) {
+  const CELL = 50, cells = new Map(), key = (i, j) => i * 100003 + j;
+  for (const e of net.elements) {
+    const t = e.tags || {};
+    if (e.type !== 'way' || !e.geometry || !DRIVE.test(t.highway || '')) continue;
+    if (/^(private|no)$/.test(t.access || '') || /^(private|no|forestry|agricultural)$/.test(t.motor_vehicle || t.motorcar || '')) continue;
+    const xz = e.geometry.map((g) => toXZ(g.lat, g.lon));
+    for (let i = 1; i < xz.length; i++) {
+      const [x0, z0] = xz[i - 1], [x1, z1] = xz[i];
+      if (!inBox(x0, z0) && !inBox(x1, z1)) continue;
+      const i0 = Math.floor((Math.min(x0, x1) - CAR_D) / CELL), i1 = Math.floor((Math.max(x0, x1) + CAR_D) / CELL);
+      const j0 = Math.floor((Math.min(z0, z1) - CAR_D) / CELL), j1 = Math.floor((Math.max(z0, z1) + CAR_D) / CELL);
+      for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) {
+        const k = key(a, b);
+        let l = cells.get(k);
+        if (!l) cells.set(k, (l = []));
+        l.push(x0, z0, x1, z1);
+      }
+    }
+  }
+  const N = nodeXZ.length / 2, out = new Uint8Array(N);
+  for (let n = 0; n < N; n++) {
+    const x = nodeXZ[2 * n], z = nodeXZ[2 * n + 1], l = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!l) continue;
+    for (let s = 0; s < l.length && !out[n]; s += 4) {
+      const ax = l[s], az = l[s + 1], dx = l[s + 2] - ax, dz = l[s + 3] - az, L2 = dx * dx + dz * dz;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
+      if (Math.hypot(x - ax - t * dx, z - az - t * dz) <= CAR_D) out[n] = 1;
+    }
+  }
+  return out;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) bakeGraph();
