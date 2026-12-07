@@ -28,9 +28,9 @@ repository e ogni deploy lo sostituisce per intero, quindi il workflow assembla 
 | `/sandbox/` | redirect a `/sandbox/lecco-3d/` (`.github/pages/index.html`), mantiene `?query` e `#hash` |
 | `/sandbox/lecco-3d/` | Lecco 3D (`AI/lecco-3d/dist`) |
 | `/sandbox/calcio-pixel/` | questo gioco |
-Prima del publish esegue i test: se
-falliscono, non pubblica nulla. Le copie precompresse `.br`/`.gz` vengono tolte, perché Pages
-comprime da sé.
+
+Prima del publish esegue i test: se falliscono, non pubblica nulla. Le copie precompresse `.br`/`.gz`
+vengono tolte, perché Pages comprime da sé.
 
 ## Comandi
 
