@@ -72,7 +72,7 @@ names to name itinerary destinations.
 
 GitHub Pages (https://uz-cod.github.io/sandbox/lecco-3d/): `.github/workflows/pages.yml` in the
 repository root publishes the committed `AI/lecco-3d/dist` under `/sandbox/lecco-3d/` on every push to
-main that changes it. The Pages site is shared with Games/CalcioPixel (`/sandbox/calcio-pixel/`); the
+main that changes it. The Pages site is shared with AI/CalcioPixel (`/sandbox/calcio-pixel/`); the
 site root `/sandbox/` is a redirect page to `/sandbox/lecco-3d/` that keeps `?query` and `#hash`.
 
 Netlify is also linked to github.com/uz-cod/sandbox (branch main): every push that touches

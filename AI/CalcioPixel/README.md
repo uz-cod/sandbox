@@ -19,7 +19,7 @@ Netlify, un bucket). `index.html` usa `<base href="./">`, quindi funziona anche 
 
 ## Deploy
 
-`.github/workflows/pages.yml` pubblica a ogni push su `main` che tocca `Games/CalcioPixel/**`,
+`.github/workflows/pages.yml` pubblica a ogni push su `main` che tocca `AI/CalcioPixel/**`,
 `AI/lecco-3d/dist/**`, `.github/pages/**` o il workflow stesso. GitHub Pages ha un solo sito per
 repository e ogni deploy lo sostituisce per intero, quindi il workflow assembla sempre tutto:
 
