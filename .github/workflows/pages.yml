@@ -1,14 +1,17 @@
-# GitHub Pages: publishes the Lecco 3D app (AI/lecco-3d/dist, prebuilt and committed) on every
-# push to main that touches AI/lecco-3d. No build step: dist/index.html is self-contained.
+# GitHub Pages: one site for the repository, assembled from two apps on every deploy
+# (a Pages deployment replaces the whole site, so both must be in each one):
+#   /               Lecco 3D (AI/lecco-3d/dist, prebuilt and committed, no build step)
+#   /calcio-pixel/  Calcio Pixel (Games/CalcioPixel, Blazor WebAssembly, built and tested here)
 # One-time setup: repository Settings -> Pages -> Source: GitHub Actions.
-# Site: https://uz-cod.github.io/sandbox/
-name: Deploy Lecco 3D to GitHub Pages
+# Site: https://uz-cod.github.io/sandbox/  and  https://uz-cod.github.io/sandbox/calcio-pixel/
+name: Deploy to GitHub Pages
 
 on:
   push:
     branches: [main]
     paths:
       - 'AI/lecco-3d/dist/**'
+      - 'Games/CalcioPixel/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -30,10 +33,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: AI/lecco-3d/dist
+          sparse-checkout: |
+            AI/lecco-3d/dist
+            Games/CalcioPixel
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # A broken game is not deployed: the tests gate the publish.
+      - name: Test Calcio Pixel
+        run: dotnet test Games/CalcioPixel/CalcioPixel.Tests -c Release
+
+      - name: Publish Calcio Pixel
+        run: dotnet publish Games/CalcioPixel/CalcioPixel.Web -c Release -o build/calcio-pixel
+
+      - name: Assemble site
+        run: |
+          mkdir -p site
+          cp -r AI/lecco-3d/dist/. site/
+          cp -r build/calcio-pixel/wwwroot site/calcio-pixel
+          # Pages compresses on its own; the precompressed copies only make the artifact bigger.
+          find site/calcio-pixel -name '*.br' -delete
+          find site/calcio-pixel -name '*.gz' -delete
+          # _framework/ starts with an underscore: make sure nothing treats the site as Jekyll.
+          touch site/.nojekyll
+          du -sh site site/calcio-pixel
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: AI/lecco-3d/dist
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

@@ -4,6 +4,8 @@ Calcio dall'alto in stile anni '90 (visuale larga, omini di pochi pixel, control
 **aftertouch** sul tiro) scritto in **C# / .NET 10**, che gira nel browser via **Blazor WebAssembly**.
 Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasia).
 
+**Gioca online:** https://uz-cod.github.io/sandbox/calcio-pixel/ (GitHub Pages)
+
 ```
 dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
 dotnet test                               # 21 test: fisica, regole, controlli, partite intere CPU vs CPU
@@ -14,6 +16,15 @@ Serve l'SDK .NET 10. Su Ubuntu 24.04 basta `sudo apt install dotnet-sdk-10.0`; i
 runtime WebAssembly viene scaricato da NuGet al primo restore, non serve il workload `wasm-tools`
 (niente AOT). L'output di `publish` è un sito statico: va bene qualsiasi hosting (GitHub Pages,
 Netlify, un bucket). `index.html` usa `<base href="./">`, quindi funziona anche sotto una sottocartella.
+
+## Deploy
+
+`.github/workflows/pages.yml` pubblica a ogni push su `main` che tocca `Games/CalcioPixel/**`,
+`AI/lecco-3d/dist/**` o il workflow stesso. GitHub Pages ha un solo sito per repository e ogni deploy
+lo sostituisce per intero, quindi il workflow assembla sempre entrambe le app: Lecco 3D alla radice
+(`/sandbox/`) e questo gioco in `/sandbox/calcio-pixel/`. Prima del publish esegue i test: se
+falliscono, non pubblica nulla. Le copie precompresse `.br`/`.gz` vengono tolte, perché Pages
+comprime da sé.
 
 ## Comandi
 
