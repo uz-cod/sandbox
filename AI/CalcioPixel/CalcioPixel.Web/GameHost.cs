@@ -24,6 +24,10 @@ public static partial class GameHost
     [JSImport("render", Module)]
     internal static partial void Render([JSMarshalAs<JSType.MemoryView>] Span<double> frame);
 
+    /// <summary>Version line for the menu, e.g. "v1.0.12 2026-12-07" (see the csproj).</summary>
+    [JSExport]
+    internal static string Version() => $"{BuildInfo.Version}  {BuildInfo.Date}";
+
     [JSExport]
     internal static void Frame(double dtMs, int p1, int p2)
     {

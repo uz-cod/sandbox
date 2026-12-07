@@ -33,6 +33,13 @@ repository e ogni deploy lo sostituisce per intero, quindi il workflow assembla 
 | `/sandbox/lecco-3d/` | Lecco 3D (`AI/lecco-3d/dist`) |
 | `/sandbox/calcio-pixel/` | questo gioco |
 
+**Versione.** In basso a destra nel menu c'è `V1.0.<revisione>  <data di build>`: la revisione è il
+numero di commit che toccano `AI/CalcioPixel` (contando anche quelli di prima dello spostamento, in
+`Games/CalcioPixel`), +1 se ci sono modifiche non committate. La calcola un target MSBuild nel
+csproj del progetto Web (`git rev-list --count`), che genera `BuildInfo.g.cs` in `obj/`; per questo il
+workflow fa il checkout con tutta la history (`fetch-depth: 0`). Se online vedi lo stesso numero di
+`git log --oneline -- AI/CalcioPixel Games/CalcioPixel | wc -l`, stai giocando l'ultima versione.
+
 Prima del publish esegue i test: se falliscono, non pubblica nulla. Le copie precompresse `.br`/`.gz`
 vengono tolte, perché Pages comprime da sé.
 

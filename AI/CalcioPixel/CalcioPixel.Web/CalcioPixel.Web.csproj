@@ -17,6 +17,35 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" PrivateAssets="all" />
   </ItemGroup>
 
+  <!--
+    Version line for the menu: v1.0.<revision> · <build date>. Revision = commits touching AI/CalcioPixel (and Games/CalcioPixel, where it lived first)
+    (+1 when the working tree there has uncommitted changes), as Lecco 3D does. Written to a generated
+    C# file, so no reflection (trimming-safe). Without git (e.g. a source zip) the revision is 0.
+  -->
+  <Target Name="CalcioBuildInfo" BeforeTargets="CoreCompile">
+    <Exec Command="git rev-list --count HEAD -- . ../../Games/CalcioPixel" WorkingDirectory="$(MSBuildProjectDirectory)/.." ConsoleToMSBuild="true"
+          StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CalcioCommits" />
+    </Exec>
+    <Exec Command="git status --porcelain -- ." WorkingDirectory="$(MSBuildProjectDirectory)/.." ConsoleToMSBuild="true"
+          StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CalcioDirty" />
+    </Exec>
+    <PropertyGroup>
+      <CalcioCommits Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CalcioCommits)', '^\d+$'))">0</CalcioCommits>
+      <CalcioRevision>$(CalcioCommits)</CalcioRevision>
+      <CalcioRevision Condition="'$(CalcioDirty)' != ''">$([MSBuild]::Add($(CalcioCommits), 1))</CalcioRevision>
+      <CalcioBuildDate>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</CalcioBuildDate>
+      <CalcioBuildInfoFile>$(IntermediateOutputPath)BuildInfo.g.cs</CalcioBuildInfoFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(CalcioBuildInfoFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace CalcioPixel.Web%3B;internal static class BuildInfo { public const string Version = &quot;v1.0.$(CalcioRevision)&quot;%3B public const string Date = &quot;$(CalcioBuildDate)&quot;%3B }" />
+    <ItemGroup>
+      <Compile Include="$(CalcioBuildInfoFile)" />
+      <FileWrites Include="$(CalcioBuildInfoFile)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\CalcioPixel.Core\CalcioPixel.Core.csproj" />
   </ItemGroup>

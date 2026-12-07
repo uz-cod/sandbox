@@ -38,7 +38,7 @@ const MESSAGES = ['', "CALCIO D'INIZIO", 'GOL!', 'RIMESSA LATERALE', "CALCIO D'A
   'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!',
   'PUNIZIONE', 'RIGORE!'];
 
-let canvas, ctx, pitchImg, host, frame = null, last = 0;
+let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '';
 
 // ---------------------------------------------------------------- entry points called from C#
 
@@ -55,6 +55,7 @@ export async function start() {
   const runtime = globalThis.Blazor?.runtime ?? await globalThis.getDotnetRuntime(0);
   const exports = await runtime.getAssemblyExports('CalcioPixel.Web.dll');
   host = exports.CalcioPixel.Web.GameHost;
+  try { version = host.Version(); } catch { version = ''; }
   requestAnimationFrame(loop);
 }
 
@@ -600,6 +601,8 @@ function drawMenu(f, time) {
   rectPx(0, 196, VW, 70, 'rgba(0,0,0,0.5)');
   help.forEach((s, i) => textCentered(s, 201 + i * 10, i === 3 ? '#ffe14d' : '#dddddd', 1));
   textCentered('ROSSI E AZZURRI SONO SQUADRE DI FANTASIA', 274, '#6e7d91', 1, null);
+  // Which build is this? Lets testers see at a glance that the new version has loaded.
+  if (version) text(version, VW - textWidth(version) - 3, 281, '#6e7d91', 1, null);
 }
 
 // ---------------------------------------------------------------- sound (WebAudio, synthesised)
