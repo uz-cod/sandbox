@@ -323,19 +323,28 @@ function routeWorker() {
       if (p.viaPoi && !pois.length) { rej.poi++; continue; }
       found.push({ segs, L, up: upS, dn: dnS, minutes, maxSac, roadL, stem, pois, score, set: seen, start: START });
     }
-    // varied selection: best first, skip routes sharing more than half their length with a chosen one
+    // varied selection: best first, skip routes sharing more than half of their distinct ground with
+    // a chosen one (distinct edges: the stem of a lollipop is walked twice but is one stretch of trail),
+    // and routes whose numbers are the same at a glance (same km, ascent within 8%)
     found.sort((a, b) => a.score - b.score);
-    const out = [];
-    for (const r of found) {
-      let similar = false;
-      for (const q of out) {
-        let common = 0;
-        for (const e of r.set.keys()) if (q.set.has(e)) common += g.len[e];
-        if (common / Math.min(r.L, q.L) > 0.5) { similar = true; break; }
+    for (const r of found) { let u = 0; for (const e of r.set.keys()) u += g.len[e]; r.uniq = u; }
+    const out = [], MAXOUT = multi ? 8 : 6;
+    // second, looser pass when few are left (every loop from a village climbs the same trail first)
+    for (const th of [0.5, 0.8, 0.92]) {
+      for (const r of found) {
+        if (out.length >= MAXOUT) break;
+        if (out.includes(r)) continue;
+        let similar = false;
+        for (const q of out) {
+          if (Math.abs(r.L - q.L) < Math.max(150, 0.05 * q.L) && Math.abs(r.up - q.up) < Math.max(40, 0.08 * q.up)) { similar = true; break; }
+          let common = 0;
+          for (const e of r.set.keys()) if (q.set.has(e)) common += g.len[e];
+          if (common / Math.min(r.uniq, q.uniq) > th) { similar = true; break; }
+        }
+        if (!similar && multi && out.filter((q) => q.start === r.start).length >= 2) similar = true;   // spread over the starts
+        if (!similar) out.push(r);
       }
-      if (!similar && multi && out.filter((q) => q.start === r.start).length >= 2) similar = true;   // spread over the starts
-      if (!similar) out.push(r);
-      if (out.length >= (multi ? 8 : 6)) break;
+      if (out.length >= 4) break;
     }
     return { attempts, found: found.length, rej, seen: seenV, starts: starts.length,
       routes: out.map((r) => ({ segs: Int32Array.from(r.segs), L: r.L, up: r.up, dn: r.dn, minutes: r.minutes, maxSac: r.maxSac, roadL: r.roadL, stem: r.stem, pois: r.pois, start: r.start })) };
