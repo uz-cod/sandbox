@@ -212,6 +212,12 @@
   #create input[type=number], #create #cStart { font: inherit; font-size: 12.5px; color: var(--fg); background: rgba(255,255,255,.07);
     border: 1px solid rgba(255,255,255,.14); border-radius: 6px; padding: 5px 7px; outline: none; min-width: 0; box-sizing: border-box; }
   #create #cStart { flex: 1; }
+  #create .cSugW { position: relative; }
+  #cSug { position: absolute; left: 0; right: 34px; top: 100%; margin-top: 2px; z-index: 5; max-height: 260px; overflow-y: auto;
+    background: #1d2027; border: 1px solid rgba(255,255,255,.18); border-radius: 7px; box-shadow: 0 6px 18px rgba(0,0,0,.45); font-size: 12px; }
+  #cSug div { padding: 4px 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  #cSug div span { color: var(--dim); font-size: 11px; white-space: nowrap; }
+  #cSug div.on, #cSug div:hover { background: rgba(169,156,255,.22); }
   #create input:focus { border-color: rgba(169,156,255,.7); }
   #create #cPick { all: unset; cursor: pointer; width: 30px; text-align: center; border-radius: 6px; border: 1px solid rgba(255,255,255,.14); color: var(--ai); }
   #create #cPick.on { background: var(--ai); color: #111; }
@@ -219,7 +225,7 @@
   #create .cSeg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
   #create .cSeg button { all: unset; cursor: pointer; text-align: center; font-size: 11.5px; padding: 4px 0; border-radius: 6px; border: 1px solid rgba(255,255,255,.14); color: var(--dim); }
   #create .cSeg button.on { background: var(--ai); color: #111; border-color: var(--ai); }
-  #create .cGrid { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 4px 6px; align-items: center; margin-top: 6px; }
+  #create .cGrid { display: grid; grid-template-columns: 88px 1fr 1fr 22px; gap: 4px 6px; align-items: center; margin-top: 6px; }
   #create .cGrid .cl { margin: 0; } #create .cGrid .u { font-size: 11px; color: var(--dim); }
   #create .cChk { display: flex; gap: 6px; align-items: center; font-size: 12px; margin: 5px 0 0; cursor: pointer; }
   #create .cChk input { accent-color: #8f7dff; margin: 0; }
@@ -320,15 +326,19 @@
   <div class="dHead"><span class="aiT">✦ Crea itinerario</span><button class="dClose" title="Chiudi (Esc)">‹</button></div>
   <div id="cForm">
     <div class="cl">Partenza</div>
-    <div class="cRow"><input id="cStart" list="cStarts" placeholder="ovunque nella zona, o paese / rifugio…" autocomplete="off" spellcheck="false"><button id="cPick" title="Scegli sulla mappa">◎</button></div>
-    <datalist id="cStarts"></datalist>
+    <div class="cRow cSugW"><input id="cStart" placeholder="ovunque nella zona, o paese / rifugio…" autocomplete="off" spellcheck="false"><button id="cPick" title="Scegli sulla mappa">◎</button>
+      <div id="cSug" hidden></div></div>
     <div id="cStartInfo" class="cInfo"></div>
+    <div class="cGrid">
+      <span class="cl" title="Cerca da tutte le partenze raggiungibili in auto entro questa distanza dal punto scelto">Raggio</span><input id="cRad" type="number" min="0" step="1" placeholder="dal punto" title="Cerca da tutte le partenze raggiungibili in auto entro questa distanza dal punto scelto"><span></span><span class="u">km</span>
+      <span class="cl">Quota partenza</span><input id="cHmin" type="number" min="0" step="50" placeholder="min"><input id="cHmax" type="number" min="0" step="50" placeholder="max"><span class="u">m</span>
+    </div>
     <div class="cl">Tipo</div>
     <div class="cSeg" id="cType"><button data-v="loop" class="on">Ad anello</button><button data-v="ab">Da A a B</button></div>
     <div class="cGrid">
       <span class="cl">Dislivello +</span><input id="cDmin" type="number" min="0" step="50" placeholder="min"><input id="cDmax" type="number" min="0" step="50" placeholder="max"><span class="u">m</span>
       <span class="cl">Lunghezza</span><input id="cLmin" type="number" min="0" step="0.5" placeholder="min"><input id="cLmax" type="number" min="0" step="0.5" placeholder="max"><span class="u">km</span>
-      <span class="cl">Tempo</span><input id="cTmin" type="number" min="0" step="0.5" placeholder="min"><input id="cTmax" type="number" min="0" step="0.5" placeholder="max"><span class="u">ore</span>
+      <span class="cl">Tempo</span><input id="cTmin" type="number" min="0" step="0.5" placeholder="es. 2"><input id="cTmax" type="number" min="0" step="0.5" placeholder="es. 5"><span class="u">ore</span>
     </div>
     <div class="cl">Difficoltà massima</div>
     <div class="cSeg" id="cDiff"><button data-v="T">T</button><button data-v="E">E</button><button data-v="EE" class="on">EE</button><button data-v="EEA">EEA</button></div>

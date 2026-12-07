@@ -872,7 +872,7 @@ async function prepareGenerator() {
   startWorker((m) => { $('cMsg').textContent = `Ricerca… ${m.attempts} tentativi, ${m.found} itinerari validi`; });
   gen.ready = true; gen.preparing = false;
   $('cGo').disabled = false;
-  $('cMsg').textContent = gen.start < 0 ? 'Partenza vuota = cerco da tutti i punti di partenza della zona. Oppure scegline una qui sopra o con ◎ sulla mappa.' : '';
+  $('cMsg').textContent = gen.start < 0 ? 'Partenza vuota = cerco da tutti i punti della zona raggiungibili in auto. Oppure scegline una qui sopra o con ◎ sulla mappa.' : '';
 }
 function setGenStart(x, z, name) {
   const G = graph();
@@ -891,34 +891,75 @@ function setGenStart(x, z, name) {
   setRouteLabels({ x: sx, y: h, z: sz, text: `Partenza · ${gen.startName}`, h }, null);
   $('cMsg').textContent = '';
 }
+const fold = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function readRange(a, b, scale) {
   const lo = parseFloat($(a).value), hi = parseFloat($(b).value);
   if (Number.isNaN(lo) && Number.isNaN(hi)) return null;
   const r = [Number.isNaN(lo) ? 0 : lo * scale, Number.isNaN(hi) ? Infinity : hi * scale];
   return r[0] > r[1] ? [r[1], r[0]] : r;
 }
+// Default starts: where you leave the car. Every named trailhead, hamlet, village, station and
+// place of the area, snapped to the walking network only at a node with a public drivable road
+// within 80 m (graph nodeCar): a locality reached after hours of walking is never a start.
+let startPool = null;
+function startCandidates() {
+  const G = graph(), marked = $('cMarked').checked;
+  if (startPool?.marked === marked) return startPool.list;
+  const list = [], seen = new Set();
+  const src = [...osm.trailheads, ...osm.places, ...(osmMeta.localities || []).map(([name, x, z]) => ({ name, x, z }))];
+  for (const t of src) {
+    if (!t.name || t.connector || /sentiero a|quota /.test(t.name)) continue;
+    const k = G.nearest(t.x, t.z, 300, (q) => G.inMain[q] && G.car[q] && (!marked || G.onMarked[q]));
+    if (k >= 0 && !seen.has(k)) { seen.add(k); list.push({ k, x: G.nx[k], z: G.nz[k], h: groundHeightCubic(G.nx[k], G.nz[k]), name: t.name }); }
+  }
+  startPool = { marked, list };
+  return list;
+}
 async function runGenerator() {
   if (!gen.ready) return;
-  // no start: every real trailhead of the area (on the main network)
+  // time typed in minutes ("120-360") in the hours field: convert and say so
+  const tFix = ['cTmin', 'cTmax'].filter((id) => parseFloat($(id).value) > 24);
+  for (const id of tFix) $(id).value = +(parseFloat($(id).value) / 60).toFixed(1);
+  const note = tFix.length ? `Tempo inteso in minuti, convertito in ore (${$('cTmin').value || '–'}–${$('cTmax').value || '–'} h). ` : '';
   if (!$('cStart').value.trim()) { gen.start = -1; gen.startName = ''; setRouteLabels(null, null); }
-  let starts = [];
-  if (gen.start < 0) {
-    const G = graph(), seen = new Set();
-    for (const t of [...osm.trailheads, ...osm.places, ...(osmMeta.localities || []).map(([name, x, z]) => ({ name, x, z }))]) {
-      if (!t.name || t.connector || /sentiero a|quota /.test(t.name)) continue;
-      const k = G.nearest(t.x, t.z, 300, (q) => G.inMain[q] && (!$('cMarked').checked || G.onMarked[q]));
-      if (k >= 0 && !seen.has(k)) { seen.add(k); starts.push(k); }
+  const hR = readRange('cHmin', 'cHmax', 1), radKm = parseFloat($('cRad').value);
+  const inH = (h) => !hR || (h >= hR[0] && h <= hR[1]);
+  let starts = [], start = gen.start;
+  const G = graph();
+  if (gen.start < 0 || radKm > 0) {
+    // no start, or a start with a radius: every car-access start (in the radius) at the wanted height
+    const c = gen.start >= 0 ? [G.nx[gen.start], G.nz[gen.start]] : null;
+    starts = startCandidates().filter((q) => inH(q.h) && (!c || Math.hypot(q.x - c[0], q.z - c[1]) <= radKm * 1000)).map((q) => q.k);
+    if (c && inH(groundHeightCubic(c[0], c[1])) && !starts.includes(gen.start)) starts.push(gen.start);
+    start = -1;
+    if (!starts.length) {
+      $('cMsg').textContent = note + `Nessuna partenza raggiungibile in auto${c ? ` entro ${radKm} km da ${gen.startName}` : ''}${hR ? ` tra ${Math.round(hR[0])} e ${hR[1] === Infinity ? '∞' : Math.round(hR[1])} m di quota` : ''}.`;
+      return;
     }
+  } else if (hR) {
+    const h0 = groundHeightCubic(G.nx[gen.start], G.nz[gen.start]);
+    if (!inH(h0)) { $('cMsg').textContent = note + `${gen.startName} è a ${Math.round(h0)} m, fuori dalla quota di partenza chiesta. Togli la quota o indica un raggio per cercare partenze vicine.`; return; }
   }
   const p = {
-    start: gen.start, starts, loop: gen.type === 'loop', maxSac: SAC_OF_DIFF[gen.diff],
+    start, starts, loop: gen.type === 'loop', maxSac: SAC_OF_DIFF[gen.diff],
     onlyMarked: $('cMarked').checked, viaPoi: $('cPoi').checked, avoidRoads: $('cRoads').checked,
     ranges: { d: readRange('cDmin', 'cDmax', 1), l: readRange('cLmin', 'cLmax', 1000), t: readRange('cTmin', 'cTmax', 60) },
     seed: (Date.now() * 2654435761) >>> 0,
   };
   $('cGo').disabled = true;
   $('cMsg').textContent = 'Ricerca…';
-  const res = await generateRoutes(p);
+  let res = await generateRoutes(p);
+  let wide = '';
+  if (!res.routes.length && start >= 0) {
+    // nothing from that exact point (one way in and out of a town): try the car starts within 5 km
+    const c = [G.nx[start], G.nz[start]];
+    const near = startCandidates().filter((q) => q.k !== start && inH(q.h) && Math.hypot(q.x - c[0], q.z - c[1]) <= 5000).map((q) => q.k);
+    if (near.length) {
+      $('cMsg').textContent = 'Da quel punto nessun giro: provo le partenze entro 5 km…';
+      const r2 = await generateRoutes({ ...p, start: -1, starts: [start, ...near], seed: (p.seed * 7 + 1) >>> 0 });
+      if (r2.routes.length) { res = r2; wide = `Nessun giro proprio da ${gen.startName}: ecco quelli con partenza entro 5 km.`; }
+    }
+  }
   window.__lastGen = res;
   $('cGo').disabled = false;
   if (!res.routes.length) {
@@ -933,14 +974,14 @@ async function runGenerator() {
       else if (top[0] === 'poi') why = 'Nessun giro valido passa da una vetta o da un rifugio: prova a togliere quell\'opzione.';
       else if (top[0] === 'overlap') why = 'Da qui i giri tornano quasi tutti per la stessa strada: prova "Da A a B" o un\'altra partenza.';
     }
-    $('cMsg').textContent = `Nessun itinerario trovato con questi criteri (${res.attempts} tentativi${res.starts > 1 ? ` da ${res.starts} partenze` : ''}). ${why || 'Prova ad allargare gli intervalli o ad alzare la difficoltà.'}`;
+    $('cMsg').textContent = note + `Nessun itinerario trovato con questi criteri (${res.attempts} tentativi${res.starts > 1 ? ` da ${res.starts} partenze` : ''}). ${why || 'Prova ad allargare gli intervalli o ad alzare la difficoltà.'}`;
     return;
   }
   $('cMsg').textContent = '';
-  const G = graph();
+  if (note || wide) toast((note + wide).trim());
   gen.routes = res.routes.map((r) => {
     const last = r.segs[r.segs.length - 1], endNode = (last & 1) === 0 ? G.eb[last >> 1] : G.ea[last >> 1];
-    const startName = gen.start >= 0 ? gen.startName : nameNear(G.nx[r.start], G.nz[r.start]) || `quota ${Math.round(groundHeightCubic(G.nx[r.start], G.nz[r.start]))} m`;
+    const startName = r.start === gen.start ? gen.startName : nameNear(G.nx[r.start], G.nz[r.start]) || `quota ${Math.round(groundHeightCubic(G.nx[r.start], G.nz[r.start]))} m`;
     const pois = r.pois.filter((k) => k !== r.start);
     const summits = pois.filter((k) => G.poi[k] === 1).sort((a, b) => G.poiEle.get(b) - G.poiEle.get(a));
     const huts = pois.filter((k) => G.poi[k] === 2);
@@ -1225,20 +1266,51 @@ function downloadGpx(r) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function buildCreate() {
-  // start suggestions: trailheads, huts, hubs
-  const dl = $('cStarts'), seen = new Set();
-  const starts = [];
-  for (const t of osm.trailheads) if (t.name && !t.connector && !/sentiero a|quota /.test(t.name) && !seen.has(t.name)) { seen.add(t.name); starts.push({ n: t.name, x: t.x, z: t.z }); }
-  for (const h of osm.huts) if (h.name && !seen.has(h.name)) { seen.add(h.name); starts.push({ n: h.name, x: h.x, z: h.z }); }
-  for (const pl of osm.places) if (!seen.has(pl.name)) { seen.add(pl.name); starts.push({ n: pl.name, x: pl.x, z: pl.z }); }
-  for (const [n, x, z] of osmMeta.localities || []) if (!seen.has(n)) { seen.add(n); starts.push({ n, x, z }); }
+  // start suggestions: trailheads, huts, hubs, localities (a filtered list: a datalist with ~1500
+  // options made typing sluggish)
+  const seen = new Set(), starts = [];
+  const add = (n, x, z, what) => { if (n && !seen.has(n)) { seen.add(n); starts.push({ n, x, z, what, key: fold(n) }); } };
+  for (const t of osm.trailheads) if (!t.connector && !/sentiero a|quota /.test(t.name || '')) add(t.name, t.x, t.z, 'partenza sentieri');
+  for (const h of osm.huts) add(h.name, h.x, h.z, 'rifugio');
+  for (const pl of osm.places) add(pl.name, pl.x, pl.z, 'località');
+  const LK = ['paese', 'frazione', 'località', 'stazione', 'funivia'];
+  for (const [n, x, z, k] of osmMeta.localities || []) add(n, x, z, LK[k] || 'località');
   starts.sort((a, b) => a.n.localeCompare(b.n, 'it'));
-  for (const st of starts) { const o = document.createElement('option'); o.value = st.n; dl.appendChild(o); }
-  $('cStart').addEventListener('input', () => { if (!$('cStart').value.trim()) { gen.start = -1; $('cStartInfo').textContent = 'ovunque nella zona'; setRouteLabels(null, null); } });
-  $('cStart').addEventListener('change', () => {
-    const st = starts.find((q) => q.n === $('cStart').value);
-    if (st) prepareGenerator().then(() => setGenStart(st.x, st.z, st.n));
+  const inp = $('cStart'), sug = $('cSug');
+  let shown = [], hi = -1;
+  const close = () => { sug.hidden = true; shown = []; hi = -1; };
+  const choose = (st) => { close(); inp.value = st.n; prepareGenerator().then(() => setGenStart(st.x, st.z, st.n)); };
+  const render = () => {
+    const q = fold(inp.value.trim());
+    if (!q) { close(); return; }
+    const head = [], word = [], mid = [];
+    for (const st of starts) {
+      const i = st.key.indexOf(q);
+      if (i < 0) continue;
+      (i === 0 ? head : st.key[i - 1] === ' ' || st.key[i - 1] === "'" ? word : mid).push(st);
+      if (head.length >= 12) break;
+    }
+    shown = head.concat(word, mid).slice(0, 12);
+    hi = shown.length ? 0 : -1;
+    sug.innerHTML = shown.map((st, i) => `<div data-i="${i}"${i === hi ? ' class="on"' : ''}>${esc(st.n)}<span>${st.what} · ${Math.round(groundHeight(st.x, st.z))} m</span></div>`).join('');
+    sug.hidden = !shown.length;
+  };
+  inp.addEventListener('input', () => {
+    if (!inp.value.trim()) { gen.start = -1; $('cStartInfo').textContent = 'ovunque nella zona'; setRouteLabels(null, null); }
+    render();
   });
+  inp.addEventListener('keydown', (e) => {
+    if (sug.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      hi = (hi + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length;
+      sug.querySelectorAll('div').forEach((d, i) => d.classList.toggle('on', i === hi));
+      sug.children[hi]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); choose(shown[hi]); }
+    else if (e.key === 'Escape') { e.stopPropagation(); close(); }
+  });
+  inp.addEventListener('blur', () => setTimeout(close, 150));
+  sug.addEventListener('mousedown', (e) => { const d = e.target.closest('[data-i]'); if (d) { e.preventDefault(); choose(shown[Number(d.dataset.i)]); } });
   $('cPick').addEventListener('click', (e) => {
     e.stopPropagation();
     prepareGenerator();
@@ -1408,7 +1480,7 @@ async function main() {
     buildPanels();
     attachInput(canvas, { onClick: sceneClick, onDblClick: sceneDblClick });
     nav.ivp = renderer.invViewProj;
-    window.__gen = { gen, setGenStart, prepareGenerator, runGenerator, downloadGpx };
+    window.__gen = { gen, setGenStart, prepareGenerator, runGenerator, downloadGpx, startCandidates };
     window.__nav = { camera, nav, peaks, osm, groundHeight, vp: renderer.viewProj, get activePeak() { return activePeak; }, get profile() { return profile; } };   // debugging / tests
     const start = params.get('peak');
     const camParam = params.get('cam');
@@ -1457,11 +1529,13 @@ async function main() {
     const tick = (now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      updateCamera(dt);
+      // typing in a form field: no animation frames (dashes, panorama), so a slow GPU never lags the keys
+      const typing = !follow.active && document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'checkbox';
+      if (!typing) updateCamera(dt);
       // water and clouds are static: with nothing moving no frame is drawn (GPU free, input responsive)
       const moved = camera.x !== lastCam[0] || camera.y !== lastCam[1] || camera.z !== lastCam[2] || camera.yaw !== lastCam[3] || camera.pitch !== lastCam[4] || camera.fov !== lastCam[5];
       // only the panorama, camera moves, UI changes and the dashes of a selected itinerary need frames
-      if (auto.mode || moved || needRender || follow.active || profile) {
+      if (typing ? needRender : auto.mode || moved || needRender || follow.active || profile) {
         renderer.render(camera, fixedTime >= 0 ? fixedTime : now / 1000);
         frames++;
         lastCam[0] = camera.x; lastCam[1] = camera.y; lastCam[2] = camera.z; lastCam[3] = camera.yaw; lastCam[4] = camera.pitch; lastCam[5] = camera.fov;
@@ -1492,10 +1566,11 @@ async function main() {
         const st = gen.names || nameNear(0, 0, 1);
         void st;
         const cand = [...osm.trailheads, ...osm.huts, ...osm.places, ...(osmMeta.localities || []).map(([name, x, z]) => ({ name, x, z }))].find((q) => q.name === stName);
-        if (cand) setGenStart(cand.x, cand.z, cand.name);
+        if (cand && stName) setGenStart(cand.x, cand.z, cand.name);
         for (const o of opts2) {
-          const m = /^([dlt])(\d*\.?\d*)-(\d*\.?\d*)$/.exec(o);
-          if (m) { const id = { d: 'cD', l: 'cL', t: 'cT' }[m[1]]; $(id + 'min').value = m[2]; $(id + 'max').value = m[3]; }
+          const m = /^([dlth])(\d*\.?\d*)-(\d*\.?\d*)$/.exec(o);
+          if (/^r\d/.test(o)) $('cRad').value = o.slice(1);
+          if (m) { const id = { d: 'cD', l: 'cL', t: 'cT', h: 'cH' }[m[1]]; $(id + 'min').value = m[2]; $(id + 'max').value = m[3]; }
           if (o === 'ab') gen.type = 'ab';
           if (o === 'poi') $('cPoi').checked = true;
         }
