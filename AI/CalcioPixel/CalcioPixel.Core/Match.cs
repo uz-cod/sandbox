@@ -508,7 +508,7 @@ public sealed class Match
                 {
                     Ball.FootOwner = o;
                     Vector2 rel = Ball.Pos - o.Pos;
-                    Ball.FootOffset = rel.Length() > 0.45f ? Vec.NormOr(rel, o.Facing) * 0.45f : rel;
+                    Ball.FootOffset = rel.Length() > 1.5f ? Vec.NormOr(rel, o.Facing) * 1.5f : rel;
                 }
                 float bob = o.Vel.LengthSquared() > 1f ? 0.09f * MathF.Sin(o.AnimDistance * 2.2f * MathF.PI) : 0f;
                 // Turn the offset round the feet (at most ~25 rad/s: a U-turn takes 7-8 ticks) and ease
@@ -727,8 +727,8 @@ public sealed class Match
             if (p.NoTouch > 0f || p.Stun > 0f) continue;
 
             bool keeperHands = p.IsKeeper && p.Team.InOwnBox(Ball.Pos);
-            float reach = keeperHands ? (diving ? 1.7f : 1.05f) : 0.7f;
-            float maxZ = keeperHands ? 2.7f : 0.95f;
+            float reach = keeperHands ? (diving ? 1.7f : 1.05f) : ControlReach(p);
+            float maxZ = keeperHands ? 2.7f : reach > BaseReach ? 1.1f : 0.95f;
             float d = Vector2.Distance(p.Pos, Ball.Pos);
             if (d < reach && Ball.Z < maxZ && d < bestD)
             {
@@ -743,6 +743,23 @@ public sealed class Match
             return;
         }
         Gain(best);
+    }
+
+    private const float BaseReach = 0.7f;
+
+    /// <summary>
+    /// How close the ball must come for <paramref name="p"/> to take it. A "magnet" for whoever should
+    /// get it: the man a pass is meant for and the player you control pull in a ball that rolls by
+    /// within a step and a half, and team-mates of the passer a little less; opponents need it at their
+    /// feet. A ball that is too hot (relative speed) only sticks at the normal reach.
+    /// </summary>
+    private float ControlReach(Player p)
+    {
+        if ((Ball.Vel - p.Vel).Length() > 20f) return BaseReach;
+        if (Ball.IntendedReceiver == p) return 1.4f;
+        if (IsHumanControlled(p)) return 1.3f;
+        if (Ball.LastTouch?.Team == p.Team) return 1.0f;
+        return 0.8f;
     }
 
     private void Gain(Player p)

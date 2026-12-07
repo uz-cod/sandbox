@@ -161,4 +161,38 @@ public class FoulTests
         }
         Assert.True(m.Ball.Pos.X < p.Pos.X - 0.25f);
     }
+
+    [Fact]
+    public void A_pass_rolling_past_within_a_step_is_pulled_in_by_the_receiver()
+    {
+        var m = Clear(humans: 1);
+        var mate = m.Teams[0].Players[9];
+        mate.Pos = new Vector2(1.2f, 0f);          // 1.2 m to the side of the ball's line
+        mate.Facing = new Vector2(0f, 1f);
+        m.Teams[0].Human!.Controlled = mate;
+        m.Ball.Place(new Vector2(0f, -8f));
+        m.Ball.Vel = new Vector2(0f, 12f);
+        m.Ball.LastTouch = m.Teams[0].Players[6];
+        m.Ball.IntendedReceiver = mate;
+
+        Run(m, 1.0f);
+
+        Assert.Same(mate, m.Ball.Owner);
+        Assert.InRange(Vector2.Distance(m.Ball.Pos, mate.Pos), 0f, 0.6f);   // reeled in to the feet
+    }
+
+    [Fact]
+    public void An_opponent_a_step_away_does_not_get_the_magnet()
+    {
+        var m = Clear();
+        var opp = m.Teams[1].Players[5];
+        opp.Pos = new Vector2(1.2f, 0f);
+        m.Ball.Place(new Vector2(0f, -8f));
+        m.Ball.Vel = new Vector2(0f, 12f);
+        m.Ball.LastTouch = m.Teams[0].Players[6];
+
+        // One tick at a time, checking the moment the ball goes by.
+        for (int i = 0; i < 50; i++) { m.Step(Buttons.None, Buttons.None); if (m.Ball.Pos.Y > 1.5f) break; }
+        Assert.NotSame(opp, m.Ball.Owner);
+    }
 }

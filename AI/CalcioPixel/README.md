@@ -8,7 +8,7 @@ Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasi
 
 ```
 dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
-dotnet test                               # 31 test: fisica, regole, falli, controlli, partite CPU vs CPU
+dotnet test                               # 33 test: fisica, regole, falli, controlli, partite CPU vs CPU
 dotnet publish CalcioPixel.Web -c Release -o out   # sito statico in out/wwwroot
 ```
 
@@ -51,6 +51,11 @@ A due giocatori: G1 usa WASD + Spazio, G2 usa le frecce + Invio (oppure due game
 * **Palla al piede**: resta incollata alla scarpa. Quando cambi direzione gira attorno ai piedi
   (in un'inversione a U ci mette 7-8 tick, circa 0,13 s) e mentre corri saltella di qualche
   centimetro a ogni tocco.
+* **Controllo "calamitato"**: un pallone che passa vicino viene stoppato senza doverci girare
+  intorno. Raggio di controllo: 1,4 m per il destinatario del passaggio, 1,3 m per il giocatore che
+  controlli, 1,0 m per i compagni di chi ha passato, 0,8 m per gli avversari (0,7 m per tutti se il
+  pallone arriva a più di 20 m/s rispetto al giocatore). Il pallone viene poi richiamato ai piedi in
+  circa un decimo di secondo.
 * **Senza palla**: se il pallone ti arriva addosso (anche alto), fuoco = tiro al volo o colpo di
   testa nella direzione della leva; entro 6 m dal pallone fuoco = scivolata; più lontano fuoco =
   **cambio giocatore**, prendi il compagno più vicino al pallone.
