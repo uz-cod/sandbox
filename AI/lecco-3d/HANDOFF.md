@@ -27,14 +27,15 @@ Aggiornato al 03/12/2026, v1.0.59.
 |---|---|
 | Repository | github.com/uz-cod/sandbox, cartella `AI/lecco-3d` (branch `main`) |
 | Percorso locale di Davide | `C:\dev\sandbox\AI\lecco-3d` |
-| Sito pubblico (principale) | https://uz-cod.github.io/sandbox/ — GitHub Pages, workflow `.github/workflows/pages.yml` nella root del repo: a ogni push su `main` che tocca `AI/lecco-3d/dist/**` pubblica `AI/lecco-3d/dist` (nessun build, nessun credito). Setup una tantum: Settings → Pages → Source: GitHub Actions |
+| Sito pubblico (principale) | https://uz-cod.github.io/sandbox/lecco-3d/ — GitHub Pages, workflow `.github/workflows/pages.yml` nella root del repo: a ogni push su `main` che tocca `AI/lecco-3d/dist/**` (o `Games/CalcioPixel/**`, `.github/pages/**`, il workflow) pubblica `AI/lecco-3d/dist` in `/sandbox/lecco-3d/` (nessun build per Lecco 3D, nessun credito). Il sito Pages è unico per il repo e ogni deploy lo sostituisce per intero: il workflow assembla sempre anche `/sandbox/calcio-pixel/` (Games/CalcioPixel) e, alla radice `/sandbox/`, una pagina di redirect a `/sandbox/lecco-3d/` (`.github/pages/index.html`, mantiene `?query` e `#hash`) per i vecchi link. Setup una tantum: Settings → Pages → Source: GitHub Actions |
 | Sito Netlify (secondario) | https://jovial-praline-398706.netlify.app — crediti del piano free esauriti fino a Natale 2026 (fermo alla v1.0.57); quando si rinnovano riprende a pubblicare a ogni push (15 crediti a deploy) |
 | Config Netlify | `netlify.toml` nella root del repo: base `AI/lecco-3d`, publish `dist`, nessun build (dist è committato) |
 | Artifact privato (claude.ai) | https://claude.ai/artifact/Gxqo3Ktb23Mr9nimcaK35p — ripubblicare `dist/index.html` dopo i push; lì il download GPX non funziona (il viewer non concede download) |
 
 Nota: il submodule `apps/RunStart` è stato rimosso dal repo perché faceva fallire il build Netlify.
 
-**Verificare che un deploy sia andato**: `curl -s https://uz-cod.github.io/sandbox/ | grep -o "v1\.0\.[0-9]*" | head -1`
+**Verificare che un deploy sia andato**: `curl -s https://uz-cod.github.io/sandbox/lecco-3d/ | grep -o "v1\.0\.[0-9]*" | head -1`
+(non la radice `/sandbox/`: lì c'è solo la pagina di redirect, senza numero di versione)
 (stato del workflow: `gh run list --workflow pages.yml --repo uz-cod/sandbox`)
 deve dare la versione di `dist/index.html` appena pushata. Il 03/12/2026 il push della v1.0.58
 (`76416bf`) non è stato pubblicato (sito fermo alla v1.0.57): causa da verificare nella dashboard
