@@ -19,6 +19,10 @@ Netlify, un bucket). `index.html` usa `<base href="./">`, quindi funziona anche 
 
 ## Deploy
 
+**Regola di lavoro:** si fa commit in locale e si pusha solo quando Davide scrive "pusha". Ogni
+"pusha" porta i commit sia sul ramo di lavoro sia su `main` (fast-forward), così il workflow qui
+sotto pubblica subito la nuova versione online.
+
 `.github/workflows/pages.yml` pubblica a ogni push su `main` che tocca `AI/CalcioPixel/**`,
 `AI/lecco-3d/dist/**`, `.github/pages/**` o il workflow stesso. GitHub Pages ha un solo sito per
 repository e ogni deploy lo sostituisce per intero, quindi il workflow assembla sempre tutto:
