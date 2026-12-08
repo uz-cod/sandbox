@@ -56,11 +56,13 @@ public static class RenderLayout
     public const int Language = 67;      // 0 Italian, 1 English, 2 Spanish
     public const int FeedbackRequests = 68;   // bumps when FEEDBACK is chosen in the menu
     public const int TwoPlayers = 69;    // 1 if the main menu shows 2 PLAYERS
+    public const int OptMishaps = 70;    // Mishaps enum chosen in the options
 
     public const int PlayersStart = 72;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
-    public const int Capacity = PlayersStart + 32 * PlayerStride;   // 22 players + cones or scene actors
+    public const int MaxSprites = 56;   // 22 players + cones, scene actors, referee, coaches, pigeons...
+    public const int Capacity = PlayersStart + MaxSprites * PlayerStride;
 
     // Player flags
     public const int FlagKeeper = 1;
@@ -77,5 +79,13 @@ public static class RenderLayout
     /// </summary>
     public const int FlagActor = 256;
     public const int ActorMonkey = 1, ActorStretcher = 2, ActorInjured = 3, ActorCop = 4, ActorArrested = 5, ActorChaser = 6, ActorVan = 7;
+    /// <summary>
+    /// Referee: flag = holding up a card (number = 1 yellow, 2 red), phase = <see cref="RefereeState"/>.
+    /// Coach: team, phase = <see cref="CoachMood"/>. Dog: flag = ball in its mouth, phase 1 = sitting.
+    /// Steward: flag = flat on the ground. Ball boy: phase 0 new ball, 1 empty-handed, 2 the burst ball.
+    /// Mower: team slot = the x it started from (the mown stripe). Pigeon and burst ball: number = height
+    /// in tenths of a metre; pigeon phase 1 = flying; burst ball phase 0 flying, 1 flat, 2 BANG.
+    /// </summary>
+    public const int ActorReferee = 8, ActorCoach = 9, ActorDog = 10, ActorSteward = 11, ActorBallBoy = 12, ActorMower = 13, ActorPigeon = 14, ActorBurstBall = 15;
     // Actor marker slot: kind + 16 * loaded + 32 * phase (0-3) + 256 * stretcher stage (0-3).
 }

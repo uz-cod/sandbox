@@ -2,7 +2,7 @@
 // C# (WebAssembly) owns the game; this module only reads input, keeps the requestAnimationFrame
 // loop, and draws the frame buffer that C# hands over once per frame (see RenderLayout.cs).
 
-import { initTouch, touchButtons, drawTouch, touchEnabled, MENU_Y0, MENU_DY } from './touch.js';
+import { initTouch, touchButtons, drawTouch, touchEnabled, MENU_Y0, menuDY } from './touch.js';
 import { T, setLang, langNames, guessLang } from './i18n.js';
 
 // ---------------------------------------------------------------- layout (keep in sync with RenderLayout.cs)
@@ -13,14 +13,17 @@ const L = {
   Card: 23, CardTeam: 24, CardNumber: 25,
   MenuPage: 26, OptWeather: 27, OptLong: 28, OptHoles: 29, OptFire: 30, Training: 31, PitchHalfLength: 32,
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
-  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69,
+  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69, OptMishaps: 70,
   PlayersStart: 72, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Cuffed: 1024 };
-const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6, Van: 7 };
+const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6, Van: 7,
+  Referee: 8, Coach: 9, Dog: 10, Steward: 11, BallBoy: 12, Mower: 13, Pigeon: 14, BurstBall: 15 };
+const REF_STATE = { Normal: 0, Down: 1, Dizzy: 2, Pointing: 3 };
+const MOOD = { Calm: 0, Joy: 1, Rage: 2 };
 const ARREST = { VanIn: 0, CopsOut: 1, Cuffing: 2, Escort: 3, Boarding: 4, VanOut: 5 };   // Scene arrest phases
 const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3 };   // Scene.StretcherStage
-const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128 };
+const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128, Bang: 256 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
 
 // ---------------------------------------------------------------- screen and world
@@ -114,7 +117,7 @@ function restoreSettings() {
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { s = null; }
   if (s && Number.isInteger(s.lang)) {
     host.SetLanguage(s.lang, false);
-    host.SetOptions(s.weather ?? 0, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4);
+    host.SetOptions(s.weather ?? 0, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4, s.mishaps ?? 1);
   } else {
     host.SetLanguage(guessLang(), true);
   }
@@ -124,7 +127,7 @@ function saveSettings(f) {
   if (f[L.Screen] !== 0 || f[L.MenuPage] === 2) return;   // the language page is a choice in progress
   const json = JSON.stringify({
     lang: f[L.Language], weather: f[L.OptWeather], long: !!f[L.OptLong], holes: !!f[L.OptHoles],
-    fire: !!f[L.OptFire], minutes: f[L.Duration],
+    fire: !!f[L.OptFire], minutes: f[L.Duration], mishaps: f[L.OptMishaps],
   });
   if (json === savedJson) return;
   savedJson = json;
@@ -438,6 +441,7 @@ function draw(f) {
   trackNet(f, time);
   drawGoal(-1, time);
   drawHoles(f, time);
+  drawMownStripes(f);
 
   // Gather sprites and draw them back to front.
   const n = f[L.PlayerCount];
@@ -686,6 +690,235 @@ function drawVan(sx, sy, dir, doorOpen, phase, time) {
   ctx.fillRect(nose > 0 ? x0 + lx - 3 : x0 + len - lx - 6, ly - 3, 9, 12);
 }
 
+
+// ---------------------------------------------------------------- the people of the mishaps
+
+const REF_KIT = { shirt: '#161616', shade: '#000000', trim: '#ffffff', shorts: '#161616', shortsShade: '#000000', socks: '#161616' };
+const STEWARD_KIT = { shirt: '#d7f205', shade: '#a3b800', trim: '#ff7a00', shorts: '#2a2a30', shortsShade: '#1c1c20', socks: '#111111', legs: '#2a2a30' };
+const BALLBOY_KIT = { shirt: '#ff8c1a', shade: '#c46400', trim: '#ffffff', shorts: '#ff8c1a', shortsShade: '#c46400', socks: '#ffffff', legs: '#ff8c1a' };
+
+function stars(cx, cy, time) {
+  for (let k = 0; k < 3; k++) {
+    const a = time * 5 + k * 2.1;
+    rectPx(Math.round(cx + Math.cos(a) * 4), Math.round(cy + Math.sin(a) * 1.5), 1, 1, '#ffe14d');
+  }
+}
+
+function drawReferee(sx, sy, dir, frameNo, state, card, cardUp, time) {
+  const skin = '#e0ac69', hair = '#2b1b0e';
+  if (state === REF_STATE.Down) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(sx - 6, sy - 1, 12, 2);
+    drawLying(sx, sy, 0, 0, REF_KIT, skin, hair);
+    stars(sx - 5, sy - 6, time);
+    return;
+  }
+  shadow(sx, sy);
+  drawStanding(sx, sy, dir, frameNo, 0, REF_KIT, skin, hair);
+  if (cardUp) {
+    // Arm straight up, the card held high.
+    rectPx(sx + 2, sy - 12, 1, 4, skin);
+    rectPx(sx + 2, sy - 16, 3, 4, card === 2 ? '#e3262b' : '#ffe14d');
+  }
+  if (state === REF_STATE.Dizzy) stars(sx, sy - 14, time);
+  if (state === REF_STATE.Pointing) {
+    // Arm out, whistle in his mouth... pointing at the crowd.
+    const left = dir >= 3 && dir <= 5;
+    rectPx(left ? sx - 7 : sx + 2, sy - 8, 5, 1, skin);
+    rectPx(sx, sy - 9, 1, 1, '#d8dde6');
+    if (Math.floor(time * 4) % 2) text('?', sx - 1, sy - 22, '#ffe14d', 1, '#000');
+  }
+}
+
+function drawCoach(sx, sy, team, dir, frameNo, mood, time) {
+  const k = KITS[team];
+  const skin = team ? '#c68642' : '#f1c27d', hair = team ? '#111111' : '#9a9a9a';
+  const suit = { shirt: k.shade, shade: '#1a1a1a', trim: '#ffffff', shorts: '#2b2b33', shortsShade: '#1c1c22', socks: '#111111', legs: '#2b2b33' };
+  if (mood === MOOD.Joy) {
+    // Jumping for joy, arms in the air.
+    const lift = Math.round(Math.abs(Math.sin(time * 9)) * 5);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(sx - 1, sy, 4, 1);
+    drawStanding(sx, sy - lift, 2, 0, F.Celebrating, suit, skin, hair);
+    return;
+  }
+  if (mood === MOOD.Rage) {
+    // The jacket is on the ground and he is stamping on it, in his shirtsleeves, swearing.
+    rectPx(sx - 4, sy - 1, 8, 2, k.shade);
+    rectPx(sx - 1, sy - 1, 2, 1, '#ffffff');
+    const stamp = Math.floor(time * 10) % 2;
+    const shirt = { ...suit, shirt: '#f2f2f2', shade: '#c9ced8', trim: k.shirt };
+    drawStanding(sx, sy - stamp, 2, stamp ? 1 : 3, 0, shirt, '#e8735a', hair);
+    if (Math.floor(time * 4) % 2) text('#@!', sx - 6, sy - 22, '#ffffff', 1, '#000');
+    return;
+  }
+  shadow(sx, sy);
+  drawStanding(sx, sy, dir, frameNo, 0, suit, skin, hair);
+  rectPx(sx, sy - 8, 1, 2, k.shirt);   // tie in the team's colour
+  // Now and then he shouts instructions, waving an arm at the pitch.
+  if (Math.floor(time * 0.7 + team * 0.5) % 3 === 0) {
+    const up = Math.floor(time * 6) % 2;
+    rectPx(sx + 2, sy - 10 - up, 1, 3, skin);
+  }
+}
+
+function drawDog(sx, sy, dir, frameNo, sitting, time) {
+  const WHITE = '#f2efe6', BROWN = '#8a5a2b', BLACK = '#161616';
+  const s = dir >= 3 && dir <= 5 ? -1 : 1;
+  const R = (x, y, w, h, c) => rectPx(s > 0 ? sx + x : sx - x - w + 1, y, w, h, c);
+  const wag = Math.floor(time * 14) % 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(sx - 4, sy, 9, 1);
+  if (sitting) {
+    R(-5 + wag, sy - 1, 2, 1, WHITE);            // tail sweeping the grass
+    R(-3, sy - 3, 3, 3, WHITE);                  // haunch
+    R(-2, sy - 5, 4, 3, WHITE);                  // body, upright
+    R(-2, sy - 5, 2, 2, BROWN);
+    R(1, sy - 3, 1, 3, WHITE);                   // front legs
+    R(2, sy - 3, 1, 3, WHITE);
+    R(1, sy - 8, 3, 3, WHITE);                   // head
+    R(1, sy - 9, 1, 2, BROWN);                   // ear
+    R(3, sy - 7, 1, 1, BLACK);                   // eye
+    R(4, sy - 6, 1, 1, BLACK);                   // nose
+    R(3, sy - 5, 1, 1, '#e3262b');               // tongue out
+    return;
+  }
+  const step = frameNo === 1 || frameNo === 3;
+  const a = step ? 1 : 0;
+  R(-3, sy - 2 - a, 1, 2, WHITE);                // legs, trotting in pairs
+  R(-2, sy - 2 - (1 - a), 1, 2, WHITE);
+  R(2, sy - 2 - (1 - a), 1, 2, WHITE);
+  R(3, sy - 2 - a, 1, 2, WHITE);
+  R(-3, sy - 5, 7, 3, WHITE);                    // body
+  R(-2, sy - 5, 3, 2, BROWN);                    // patch
+  R(-4, sy - 6 - wag, 1, 2, WHITE);              // tail, wagging
+  R(4, sy - 7, 3, 3, WHITE);                     // head
+  R(4, sy - 8, 1, 2, BROWN);                     // ear
+  R(6, sy - 7, 1, 1, BLACK);                     // eye
+  R(7, sy - 6, 1, 1, BLACK);                     // nose
+}
+
+function drawSteward(sx, sy, dir, frameNo, down, number, time) {
+  const skin = SKINS[(number * 3 + 1) % SKINS.length], hair = HAIRS[(number * 2 + 1) % HAIRS.length];
+  if (down) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(sx - 6, sy - 1, 12, 2);
+    drawLying(sx, sy, dir, 0, STEWARD_KIT, skin, hair);
+    stars(dir >= 3 && dir <= 5 ? sx + 5 : sx - 5, sy - 6, time);
+    return;
+  }
+  shadow(sx, sy);
+  drawStanding(sx, sy, dir, frameNo, 0, STEWARD_KIT, skin, hair);
+  rectPx(sx - 2, sy - 6, 4, 1, '#e8e8e8');       // reflective band on the vest
+}
+
+function drawBallBoy(sx, sy, dir, frameNo, carry, time) {
+  shadow(sx, sy);
+  drawStanding(sx, sy, dir, frameNo, 0, BALLBOY_KIT, '#f6d3b3', '#5a3a1a');
+  rectPx(sx - 2, sy - 12, 4, 1, '#c46400');      // cap
+  const side = dir >= 3 && dir <= 5 ? -1 : 1, x = side > 0 ? sx + 2 : sx - 5;
+  if (carry === 0) {
+    // The new ball under his arm.
+    rectPx(x + 1, sy - 8, 2, 3, '#ffffff');
+    rectPx(x, sy - 7, 4, 1, '#ffffff');
+    rectPx(x + 1, sy - 7, 1, 1, '#333333');
+  } else if (carry === 2) {
+    // The dead one, dangling like a rag.
+    rectPx(x, sy - 7, 4, 1, '#e6e6e6');
+    rectPx(x + (side > 0 ? 2 : 0), sy - 6, 2, 2, '#c8c8c8');
+  }
+}
+
+function drawBurstBall(sx, sy, dir, z, phase, time) {
+  const lift = Math.round(z * S);
+  if (phase === 2) {
+    // BANG: a burst of white and yellow.
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4;
+      rectPx(Math.round(sx + Math.cos(a) * 5), Math.round(sy - lift - 3 + Math.sin(a) * 5), 2, 2, k % 2 ? '#ffffff' : '#ffe14d');
+    }
+    text('BANG!', sx - 10, sy - lift - 16, '#ffe14d', 1, '#000');
+    return;
+  }
+  if (phase === 1) {
+    // Flat on the grass.
+    rectPx(sx - 3, sy - 1, 6, 2, '#e8e8e8');
+    rectPx(sx - 1, sy - 1, 2, 1, '#b8b8b8');
+    return;
+  }
+  // Pfffff: a wrinkled, shrinking ball that whizzes about, a little puff behind it.
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(sx - 1 + (lift >> 2), sy, 3, 1);
+  const wob = Math.floor(time * 20) % 2;
+  rectPx(sx - 1, sy - lift - 3, 3 + wob, 3 - wob, '#f0f0f0');
+  rectPx(sx, sy - lift - 2, 1, 1, '#9a9a9a');
+  const a = dir * Math.PI / 4;
+  for (let k = 1; k <= 3; k++)
+    rectPx(Math.round(sx - Math.cos(a) * k * 3), Math.round(sy - lift - 2 - Math.sin(a) * k * 1.5), 1, 1, 'rgba(255,255,255,0.6)');
+}
+
+// The groundsman's ride-on mower: red body, grey cutting deck, big back wheels, him in blue overalls
+// and a cap, eyes on the horizon.
+function drawMower(sx, sy, dir, time) {
+  const s = dir >= 3 && dir <= 5 ? -1 : 1;
+  const R = (x, y, w, h, c) => rectPx(s > 0 ? sx + x : sx - x - w + 1, y, w, h, c);
+  const shake = Math.floor(time * 12) % 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(sx - 7, sy - 1, 16, 3);
+  R(-5, sy - 3, 12, 2, '#555a63');               // cutting deck
+  R(-7, sy - 4, 4, 4, '#111111');                // big back wheel
+  R(-6, sy - 3, 2, 2, '#ffe14d');
+  R(4, sy - 3, 3, 3, '#111111');                 // front wheel
+  R(-6, sy - 8 - shake, 13, 4, '#d62828');       // body
+  R(-6, sy - 8 - shake, 13, 1, '#ff5a4d');
+  R(3, sy - 9 - shake, 4, 1, '#d62828');         // bonnet
+  R(-4, sy - 10 - shake, 4, 2, '#222222');       // seat
+  // Him, sitting, hands on the wheel.
+  R(-4, sy - 15 - shake, 4, 5, '#2f5fb3');       // overalls
+  R(-3, sy - 18 - shake, 3, 3, '#f1c27d');       // head
+  R(-4, sy - 19 - shake, 5, 1, '#2a6b2a');       // cap
+  R(-1, sy - 19 - shake, 3, 1, '#2a6b2a');       // peak, forwards
+  R(0, sy - 13 - shake, 3, 1, '#f1c27d');        // arms to the wheel
+  R(3, sy - 14 - shake, 1, 3, '#333333');        // steering column
+  R(2, sy - 14 - shake, 3, 1, '#111111');        // wheel
+  if (Math.floor(time * 6) % 2) R(-8, sy - 10, 1, 1, 'rgba(200,200,200,0.7)');   // exhaust puff
+}
+
+function drawMownStripes(f) {
+  for (let i = 0; i < f[L.PlayerCount]; i++) {
+    const o = L.PlayersStart + i * L.Stride;
+    if (!(f[o + 5] & F.Actor) || (f[o + 7] & 15) !== ACTOR.Mower) continue;
+    const x0 = SX(f[o + 2]), x1 = SX(f[o]), y = SY(f[o + 1]);
+    ctx.fillStyle = 'rgba(210,255,170,0.16)';
+    ctx.fillRect(Math.min(x0, x1), y - 6, Math.abs(x1 - x0), 8);
+  }
+}
+
+function drawPigeon(sx, sy, dir, z, flying, time, seed) {
+  const s = dir >= 3 && dir <= 5 ? -1 : 1;
+  const y = sy - Math.round(z * S);
+  const R = (x, yy, w, h, c) => rectPx(s > 0 ? sx + x : sx - x - w + 1, yy, w, h, c);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(sx - 1 + Math.round(z * 2), sy, 3, 1);
+  const GREY = '#9aa0ad', DARK = '#4b5160';
+  if (flying) {
+    const flap = Math.floor(time * 14 + seed) % 2;
+    R(-1, y - 3, 4, 2, GREY);
+    R(3, y - 4, 2, 2, DARK);
+    if (flap) { R(-1, y - 6, 2, 3, '#c3c8d2'); R(1, y - 6, 2, 3, GREY); }
+    else { R(-3, y - 2, 3, 1, '#c3c8d2'); R(2, y - 2, 3, 1, GREY); }
+    return;
+  }
+  const peck = Math.floor(time * 3 + seed * 1.7) % 4 === 0;
+  R(0, y - 1, 1, 1, '#e07070');                  // legs
+  R(2, y - 1, 1, 1, '#e07070');
+  R(-1, y - 4, 4, 3, GREY);                      // body
+  R(-2, y - 3, 1, 1, DARK);                      // tail
+  R(0, y - 4, 2, 1, '#c3c8d2');                  // wing
+  if (peck) { R(3, y - 2, 2, 2, DARK); R(5, y - 1, 1, 1, '#e0b060'); }
+  else { R(2, y - 6, 2, 2, DARK); R(2, y - 4, 1, 1, '#5fa36a'); R(4, y - 5, 1, 1, '#e0b060'); }
+}
+
 // A monkey, not a man in a brown kit: big round head with a pale heart-shaped face and big ears,
 // hunched furry body with a pale belly, long arms, short bowed legs and a long curly tail.
 // grip = -1 / +1: both arms stretched that way to the stretcher poles (hand height, sy - 8); 0 = free.
@@ -818,6 +1051,30 @@ function drawActor(f, o, time) {
       if (Math.floor(time * 4) % 2) text('#@!', sx - 6, sy - 22, '#ffffff', 1, '#000');
       break;
     }
+    case ACTOR.Referee:
+      drawReferee(sx, sy, dir, frameNo, phase, number, loaded, time);
+      break;
+    case ACTOR.Coach:
+      drawCoach(sx, sy, team, dir, frameNo, phase, time);
+      break;
+    case ACTOR.Dog:
+      drawDog(sx, sy, dir, frameNo, phase === 1, time);
+      break;
+    case ACTOR.Steward:
+      drawSteward(sx, sy, dir, frameNo, loaded, number, time);
+      break;
+    case ACTOR.BallBoy:
+      drawBallBoy(sx, sy, dir, frameNo, phase, time);
+      break;
+    case ACTOR.Mower:
+      drawMower(sx, sy, dir, time);
+      break;
+    case ACTOR.Pigeon:
+      drawPigeon(sx, sy, dir, number / 10, phase === 1, time, o);
+      break;
+    case ACTOR.BurstBall:
+      drawBurstBall(sx, sy, dir, number / 10, phase, time);
+      break;
     case ACTOR.Van:
       drawVan(sx, sy, dir, number === 1, phase, time);
       break;
@@ -1297,12 +1554,13 @@ function drawMenu(f, time) {
     `${rows[1]}: ${yesNo(f[L.OptLong])}`,
     `${rows[2]}: ${yesNo(f[L.OptHoles])}`,
     `${rows[3]}: ${yesNo(f[L.OptFire])}`,
-    `${rows[4]}: < ${tx.langName} >`,
-    rows[5],
+    `${rows[4]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
+    `${rows[5]}: < ${tx.langName} >`,
+    rows[6],
   ] : langNames;
   const sel = f[L.MenuIndex];
   items.forEach((s, i) => {
-    const y = MENU_Y0 + i * MENU_DY;
+    const y = MENU_Y0 + i * menuDY(page);
     const on = i === sel;
     textCentered(s, y, on ? '#ffffff' : '#8b98a9', 2);
     if (on && Math.floor(time * 3) % 2 === 0) {
@@ -1420,6 +1678,7 @@ const audio = (() => {
     kick: () => noise(0.07, 900, 0.9),
     bounce: () => noise(0.04, 500, 0.25),
     tackle: () => noise(0.12, 300, 0.7),
+    bang: () => { noise(0.3, 2600, 1.4); noise(0.45, 180, 1.1); },
     post: () => { tone(820, 0.25, 0.35, 'triangle'); tone(1230, 0.18, 0.15, 'triangle'); },
     whistle: (long) => tone(2900, long ? 1.0 : 0.3, 0.18, 'sine', 120),
     goal: () => { crowd(0.9, 0.05); setTimeout(() => crowd(0.12, 1.2), 2200); },
@@ -1442,6 +1701,7 @@ function sound(f) {
   if (e & SFX.Kick) audio.kick();
   if (e & SFX.Bounce) audio.bounce();
   if (e & SFX.Tackle) audio.tackle();
+  if (e & SFX.Bang) audio.bang();
   if (e & SFX.Post) audio.post();
   if (e & SFX.Whistle) audio.whistle(false);
   if (e & SFX.LongWhistle) audio.whistle(true);

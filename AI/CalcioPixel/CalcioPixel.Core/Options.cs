@@ -3,6 +3,12 @@ namespace CalcioPixel.Core;
 public enum Weather { Random, Sunny, Rain, Snow, Mud, Wind }
 
 /// <summary>
+/// How often something silly happens in a match: a dog on the pitch, the ball bursting, the referee
+/// knocked out, the groundsman mowing, pigeons. Never the same one twice in a row.
+/// </summary>
+public enum Mishaps { Off, Sometimes, Often }
+
+/// <summary>
 /// A player's speciality: Bomber shoots harder, Winger is quicker, HardMan goes to ground more and
 /// gets booked more, Butterfingers (keepers only) lets the ball slip like a bar of soap.
 /// </summary>
@@ -22,6 +28,8 @@ public sealed record MatchOptions
     /// <summary>Holes open up on the pitch now and then: a ball that drops in is a goal for the other side.</summary>
     public bool Holes { get; init; }
     public bool FireBall { get; init; }
+    /// <summary>Gags during the match (never in practice).</summary>
+    public Mishaps Mishaps { get; init; }
     /// <summary>Some players have a speciality (striker, flying winger, hard man, butterfingers keeper).</summary>
     public bool Traits { get; init; }
 }

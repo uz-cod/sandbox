@@ -157,7 +157,7 @@ public class MatchTests
         int restarts = 0;
         RestartKind last = RestartKind.None;
 
-        for (int i = 0; i < 60 * 60 * 5; i++)   // default match is 4 real minutes, plus breaks
+        for (int i = 0; i < 60 * 60 * 6; i++)   // default match is 4 real minutes, plus breaks and mishaps
         {
             game.Update(1f / 60f, Buttons.None, Buttons.None);
             if (m.Restart != last && m.Restart != RestartKind.None) restarts++;

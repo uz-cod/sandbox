@@ -181,8 +181,10 @@ function finishGesture(pts) {
 }
 
 // Menu rows, shared with drawMenu in game.js.
-export const MENU_Y0 = 82, MENU_DY = 18;
-const MENU_ROWS = [6, 6, 3];   // per page: main, options, language (Game.PageRows)
+export const MENU_Y0 = 82;
+/** Row spacing: the options page has one row more, so its rows sit closer to clear the help box. */
+export const menuDY = page => (page === 1 ? 16 : 18);
+const MENU_ROWS = [6, 7, 3];   // per page: main, options, language (Game.PageRows)
 
 function menuTap(x, y) {
   const host = deps.getHost(), f = deps.getFrame();
@@ -190,12 +192,12 @@ function menuTap(x, y) {
   const r = deps.canvas.getBoundingClientRect();
   const [VW, VH] = deps.view();
   const vx = (x - r.left) / r.width * VW, vy = (y - r.top) / r.height * VH;
-  // Rows as drawn by drawMenu: y = MENU_Y0 + i * MENU_DY, text 10 px high at scale 2.
+  // Rows as drawn by drawMenu: y = MENU_Y0 + i * menuDY(page), text 10 px high at scale 2.
   const page = f[deps.L.MenuPage];
   const rows = page === 0 ? (f[deps.L.TwoPlayers] ? 6 : 5) : MENU_ROWS[page];
   for (let i = 0; i < rows; i++) {
-    const top = MENU_Y0 + i * MENU_DY - 4;
-    if (vy >= top && vy < top + MENU_DY) {
+    const dy = menuDY(page), top = MENU_Y0 + i * dy - 3;
+    if (vy >= top && vy < top + dy) {
       if (page === 0 && i === rows - 1) feedbackTap = true;   // the last row: FEEDBACK
       host.MenuTouch(i, vx < VW / 2 ? -1 : 1);
       return;

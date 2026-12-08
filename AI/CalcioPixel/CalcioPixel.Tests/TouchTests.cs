@@ -115,8 +115,10 @@ public class TouchTests
         g.MenuTouch(2, 1);
         Assert.True(g.OptHoles);
         g.MenuTouch(4, 1);
-        Assert.Equal(2, g.Language);          // English -> Spanish
+        Assert.Equal(Mishaps.Often, g.OptMishaps);   // now and then -> often
         g.MenuTouch(5, 1);
+        Assert.Equal(2, g.Language);          // English -> Spanish
+        g.MenuTouch(6, 1);
         Assert.Equal(0, g.MenuPage);
         Assert.Equal(options, g.MenuIndex);
 
@@ -124,6 +126,7 @@ public class TouchTests
         Assert.Equal(GameScreen.Match, g.Screen);
         Assert.Equal(1, g.Humans);
         Assert.True(g.Match!.Options.Holes);
+        Assert.Equal(Mishaps.Often, g.Match.Options.Mishaps);
         Assert.False(g.Match.Training);
     }
 

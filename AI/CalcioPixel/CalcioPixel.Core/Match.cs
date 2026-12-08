@@ -7,7 +7,7 @@ public enum MatchPhase { Play, GoalScored, HalfTime, FullTime }
 
 public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Penalty }
 
-public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher }
+public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher, Dog, Burst, RefKo }
 
 public enum FireState { None, Smoking, Burning }
 
@@ -42,13 +42,14 @@ public enum Sfx
     Save = 32,
     LongWhistle = 64,
     Tackle = 128,
+    Bang = 256,
 }
 
 /// <summary>
 /// One match: rules, ball physics, team AI and the humans' controls. Everything runs on a fixed
 /// 60 Hz tick (<see cref="Dt"/>) so the simulation is deterministic for a given seed and input.
 /// </summary>
-public sealed class Match
+public sealed partial class Match
 {
     public const float Dt = 1f / 60f;
     private const int BallSubsteps = 4;
@@ -77,6 +78,7 @@ public sealed class Match
         if (Options.Training) SetupCones();
         _firstKickOff = Options.Training ? Teams[0] : Teams[_rng.Next(2)];
         SetupKickOff(_firstKickOff);
+        SetupPeople();
     }
 
     public MatchOptions Options { get; }
@@ -434,6 +436,8 @@ public sealed class Match
             case MatchPhase.HalfTime: StepHalfTime(); break;
             case MatchPhase.FullTime: StepFullTime(); break;
         }
+        UpdatePeople();
+        UpdateBurstFuse();
     }
 
     private void StepPlay()
@@ -515,7 +519,7 @@ public sealed class Match
         }
     }
 
-    private void AwardRestart(RestartKind kind, Team team, Vector2 spot, MatchMessage msg)
+    private void AwardRestart(RestartKind kind, Team team, Vector2 spot, MatchMessage msg, bool wall = true)
     {
         if (Training && team == Teams[1])
         {
@@ -548,7 +552,7 @@ public sealed class Match
         };
 
         _wall.Clear();
-        if (kind == RestartKind.FreeKick && !Training)
+        if (kind == RestartKind.FreeKick && !Training && wall)
         {
             var def = team.Opponent;
             float dGoal = Vector2.Distance(spot, def.OwnGoal);
@@ -670,7 +674,7 @@ public sealed class Match
     private readonly List<Scene> _scenes = new();
     public IReadOnlyList<Scene> Scenes => _scenes;
     /// <summary>A stretcher or an arrest is still on the spot: the set piece (and the clock) wait for it.</summary>
-    public bool SceneRunning => _scenes.Any(s => s.Blocking);
+    public bool SceneRunning => _scenes.Any(s => s.Blocking) || _gags.Any(g => g.Blocking);
 
     private void Injure(Player victim)
     {
@@ -688,6 +692,12 @@ public sealed class Match
             if (!sc.Blocking) continue;
             Vector2 away = pos - sc.Spot;
             if (away.Length() < 7f) pos = sc.Spot + Vec.NormOr(away, Vec.NormOr(p.Pos - sc.Spot, Vector2.UnitY)) * 7f;
+        }
+        foreach (var g in _gags)
+        {
+            if (!g.Blocking || g.AvoidRadius <= 0f) continue;
+            Vector2 away = pos - g.Avoid;
+            if (away.Length() < g.AvoidRadius) pos = g.Avoid + Vec.NormOr(away, Vec.NormOr(p.Pos - g.Avoid, Vector2.UnitY)) * g.AvoidRadius;
         }
         return pos;
     }
@@ -895,6 +905,10 @@ public sealed class Match
     {
         Events |= Sfx.LongWhistle;
         Ball.IntendedReceiver = null;
+        _gags.Clear();
+        _armed = MishapKind.None;
+        _burstIn = -1f;
+        if (Referee != null) { Referee.Held = false; Referee.State = RefereeState.Normal; }
         if (Ball.Owner != null) { Ball.Owner = null; Ball.InHands = false; }
         ClearRestart();
         foreach (var t in Teams) t.Human?.Reset();
@@ -1080,6 +1094,7 @@ public sealed class Match
         Events |= Sfx.Kick;
         // A striker's shot: harder.
         if (by.Trait == Trait.Bomber && receiver == null && vel.LengthSquared() > 21f * 21f) Ball.Vel = vel * 1.12f;
+        OnKick(by);
         bool penalty = Restart == RestartKind.Penalty;
         if (Restart != RestartKind.None) ClearRestart();
         if (penalty)
@@ -1149,6 +1164,7 @@ public sealed class Match
         foreach (var t in Teams) t.Human?.Reset();
         ShowMessage(MatchMessage.Goal, 3.0f);
         Events |= Sfx.Goal | Sfx.Whistle;
+        CoachesOnGoal(team);
     }
 
     // ------------------------------------------------------------------ possession
@@ -1476,6 +1492,12 @@ public sealed class Match
         if (p.Stun > 0f)
         {
             p.Vel *= 0.85f;
+            Integrate(p);
+            return;
+        }
+
+        if (_gags.Count > 0 && WatchGag(p))
+        {
             Integrate(p);
             return;
         }
@@ -2299,6 +2321,28 @@ public sealed class Match
                 Ball.Place(new Vector2(2f, goal.Y - s * 14f));
                 KickBall(shooter, Vec.NormOr(new Vector2(2.2f, goal.Y + s) - Ball.Pos, Vector2.UnitY) * 30f, 2.6f, 0f, null);
                 break;
+            // Mishaps, on demand.
+            case "dog":
+                if (Restart == RestartKind.None && !SceneRunning) StartDog();
+                break;
+            case "burst":
+                _armed = MishapKind.Burst;
+                goto case "shot";
+            case "refko":
+            {
+                if (Restart != RestartKind.None || Referee == null) return;
+                var kicker = near(Teams[0]);
+                Vector2 rp = Referee.W.Pos, back = new(rp.X > 0f ? -1f : 1f, 0f);
+                Ball.Owner = null;
+                Ball.Place(rp + back * 8f);
+                _armed = MishapKind.RefKo;
+                _armedTime = 0f;
+                KickBall(kicker, -back * 17f, 0.8f, 0f, null);
+                break;
+            }
+            case "mower": StartMishap(MishapKind.Mower); break;
+            case "pigeons": StartPigeons(); break;
+            case "bar": StartBarPigeon(); break;
         }
     }
 

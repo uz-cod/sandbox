@@ -29,7 +29,7 @@ public sealed class Game
     /// <summary>0 = main menu, 1 = options, 2 = language choice (first run).</summary>
     public int MenuPage { get; private set; }
     /// <summary>Rows on each menu page.</summary>
-    public static readonly int[] PageRows = [6, 6, 3];
+    public static readonly int[] PageRows = [6, 7, 3];
     /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
     public static readonly bool TwoPlayersEnabled = false;
     /// <summary>Main-page items in row order (item ids as in Activate: 2 = 2 PLAYERS).</summary>
@@ -45,6 +45,7 @@ public sealed class Game
     public bool OptLongPitch { get; set; }
     public bool OptHoles { get; set; }
     public bool OptFireBall { get; set; }
+    public Mishaps OptMishaps { get; set; } = Mishaps.Sometimes;
     public bool Paused { get; private set; }
     public Match? Match { get; private set; }
     /// <summary>CPU vs CPU match that plays behind the menu.</summary>
@@ -102,7 +103,7 @@ public sealed class Game
     }
 
     // Main page:  0 TRAINING, 1 1 PLAYER, 2 2 PLAYERS, 3 MATCH LENGTH, 4 OPTIONS, 5 FEEDBACK
-    // Options:    0 WEATHER, 1 ENDLESS PITCH, 2 HOLES, 3 FIREBALL, 4 LANGUAGE, 5 BACK
+    // Options:    0 WEATHER, 1 ENDLESS PITCH, 2 HOLES, 3 FIREBALL, 4 MISHAPS, 5 LANGUAGE, 6 BACK
     // Language:   0 ITALIANO, 1 ENGLISH, 2 ESPANOL
     private void TickMenu()
     {
@@ -120,7 +121,7 @@ public sealed class Game
         else if (fire) Activate(MenuIndex, 1);
     }
 
-    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] == 3, 1 => row < 5, _ => false };
+    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] == 3, 1 => row < 6, _ => false };
 
     private void OpenPage(int page, int index)
     {
@@ -132,12 +133,13 @@ public sealed class Game
     /// Restores the settings the renderer saved last time (localStorage). Out-of-range values are
     /// ignored, so a stale or edited save cannot break the menu.
     /// </summary>
-    public void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes)
+    public void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps = (int)Mishaps.Sometimes)
     {
         if (weather >= 0 && weather < Enum.GetValues<Weather>().Length) OptWeather = (Weather)weather;
         OptLongPitch = longPitch;
         OptHoles = holes;
         OptFireBall = fireBall;
+        if (mishaps >= 0 && mishaps < Enum.GetValues<Mishaps>().Length) OptMishaps = (Mishaps)mishaps;
         int d = Array.IndexOf(Durations, durationMinutes);
         if (d >= 0) DurationIndex = d;
     }
@@ -176,8 +178,9 @@ public sealed class Game
                     case 1: OptLongPitch = !OptLongPitch; break;
                     case 2: OptHoles = !OptHoles; break;
                     case 3: OptFireBall = !OptFireBall; break;
-                    case 4: Language = Step(Language, LanguageCount, side); break;
-                    case 5: OpenPage(0, MainRow(4)); break;
+                    case 4: OptMishaps = (Mishaps)Step((int)OptMishaps, Enum.GetValues<Mishaps>().Length, side); break;
+                    case 5: Language = Step(Language, LanguageCount, side); break;
+                    case 6: OpenPage(0, MainRow(4)); break;
                 }
                 break;
             default:
@@ -238,6 +241,7 @@ public sealed class Game
             LongPitch = OptLongPitch,
             Holes = OptHoles,
             FireBall = OptFireBall,
+            Mishaps = training ? Mishaps.Off : OptMishaps,
             Traits = !training,
         };
         Match = new Match(half, humans, seed, options);
@@ -253,7 +257,7 @@ public sealed class Game
         var ball = m.Ball;
         Vector2 target = ball.Owner?.Pos ?? ball.Pos + ball.Vel * 0.35f;
         // A stretcher or an arrest on: the camera goes to watch it.
-        if (m.Scenes.FirstOrDefault(sc => sc.Blocking) is { } scene) target = scene.Focus;
+        if (m.SceneFocus is { } focus) target = focus;
         Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
         const float margin = 6f;
         // A view wider than the pitch (phone layout) just stays centred on that axis.
@@ -282,6 +286,7 @@ public sealed class Game
         buf[RenderLayout.OptLong] = OptLongPitch ? 1 : 0;
         buf[RenderLayout.OptHoles] = OptHoles ? 1 : 0;
         buf[RenderLayout.OptFire] = OptFireBall ? 1 : 0;
+        buf[RenderLayout.OptMishaps] = (int)OptMishaps;
 
         var m = Screen == GameScreen.Menu ? Demo : Match!;
         HalfLength = m.PitchHalfLength;
@@ -294,7 +299,7 @@ public sealed class Game
         buf[RenderLayout.Phase] = (int)m.Phase;
         buf[RenderLayout.BallX] = m.Ball.Pos.X;
         buf[RenderLayout.BallY] = m.Ball.Pos.Y;
-        buf[RenderLayout.BallZ] = m.Ball.Z;
+        buf[RenderLayout.BallZ] = m.BallHidden ? -1 : m.Ball.Z;
         buf[RenderLayout.Power1] = m.Teams[0].Human?.Power ?? 0;
         buf[RenderLayout.Power2] = m.Teams[1].Human?.Power ?? 0;
         buf[RenderLayout.Events] = (int)m.Events;
@@ -381,13 +386,38 @@ public sealed class Game
                 if (!sc.PrisonerInside) Actor(buf, ref i, ref n, sc, sc.B, sc.FacingB, sc.WalkB, RenderLayout.ActorArrested, who.Team.Id, who.Number);
             }
         }
+        _sprites.Clear();
+        if (m.Referee is { } r)
+            _sprites.Add(new Sprite(r.W.Pos, r.W.Facing, r.W.FrameWalk, RenderLayout.ActorReferee,
+                Number: (int)m.Card, Flag: m.Card != CardKind.None && r.State == RefereeState.Normal, Phase: (int)r.State));
+        foreach (var c in m.Coaches)
+            _sprites.Add(new Sprite(c.W.Pos, c.W.Facing, c.W.FrameWalk, RenderLayout.ActorCoach, Team: c.Team.Id, Phase: (int)c.Mood));
+        foreach (var g in m.Gags) g.Sprites(_sprites);
+        foreach (var sp in _sprites) Put(buf, ref i, ref n, sp);
         buf[RenderLayout.PlayerCount] = n;
         return i;
     }
 
+    private readonly List<Sprite> _sprites = new();
+
+    private static void Put(Span<double> buf, ref int i, ref int n, in Sprite s)
+    {
+        if (n >= RenderLayout.MaxSprites) return;
+        buf[i + 0] = s.Pos.X;
+        buf[i + 1] = s.Pos.Y;
+        buf[i + 2] = s.Team;
+        buf[i + 3] = Vec.Dir8(s.Facing);
+        buf[i + 4] = (int)(s.Walk * 2.2f) & 3;
+        buf[i + 5] = RenderLayout.FlagActor;
+        buf[i + 6] = s.Number;
+        buf[i + 7] = s.Kind + (s.Flag ? 16 : 0) + 32 * s.Phase + 256 * s.Stage;
+        i += RenderLayout.PlayerStride;
+        n++;
+    }
+
     private static void Actor(Span<double> buf, ref int i, ref int n, Scene sc, Vector2 pos, Vector2 facing, float walk, int kind, int team = 0, int number = 0)
     {
-        if (n >= 32) return;
+        if (n >= RenderLayout.MaxSprites) return;
         buf[i + 0] = pos.X;
         buf[i + 1] = pos.Y;
         buf[i + 2] = team;
