@@ -17,7 +17,8 @@ const L = {
   PlayersStart: 72, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Cuffed: 1024 };
-const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5 };
+const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6 };
+const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3 };   // Scene.StretcherStage
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
 
@@ -271,6 +272,7 @@ const GLYPHS = {
   ')': '010001001001010', '?': '110001010000010',
   'Ñ': '111000110101101', '¡': '010000010010010',
   '#': '0101011111010101111101010',   // 5 px wide: glyph width = length / 5
+  '@': '01101001101110000111',        // 4 px wide
 
 };
 
@@ -677,7 +679,7 @@ function drawMonkey(sx, sy, dir, frameNo, grip, time) {
 
 function drawActor(f, o, time) {
   const sx = SX(f[o]), sy = SY(f[o + 1]), team = f[o + 2], dir = f[o + 3], frameNo = f[o + 4], number = f[o + 6];
-  const kind = f[o + 7] & 15, loaded = (f[o + 7] & 16) !== 0, phase = f[o + 7] >> 5;
+  const kind = f[o + 7] & 15, loaded = (f[o + 7] & 16) !== 0, phase = (f[o + 7] >> 5) & 7, stage = f[o + 7] >> 8;
   const skin = SKINS[(number * 7 + team * 3) % SKINS.length];
   const hair = HAIRS[(number * 5 + team * 2) % HAIRS.length];
   switch (kind) {
@@ -692,6 +694,9 @@ function drawActor(f, o, time) {
         if (d < best && d < 30) { best = d; grip = Math.sign(dx); }
       }
       drawMonkey(sx, sy, dir, frameNo, grip, time);
+      // They turn round and see him getting up: uh-oh!
+      if (phase === 2 && (stage === STAGE.GetUp || (stage === STAGE.Chase && Math.floor(time * 6) % 2)))
+        text('!', sx, sy - 22, '#ffe14d', 1, '#000');
       break;
     }
     case ACTOR.Stretcher: {
@@ -726,6 +731,18 @@ function drawActor(f, o, time) {
         const a = time * 5 + k * 2.1;
         rectPx(Math.round(sx - 4 + Math.cos(a) * 4), Math.round(sy - 4 + Math.sin(a) * 1.5), 1, 1, '#ffe14d');
       }
+      break;
+    }
+    case ACTOR.Chaser: {
+      // Back on his feet and furious: fist in the air, cursing, after the monkeys.
+      shadow(sx, sy);
+      const running = stage === STAGE.Chase;
+      drawStanding(sx, sy, dir, running ? frameNo : 0, 0, KITS[team], skin, hair);
+      const shake = Math.floor(time * 10) % 2;
+      const fx = dir >= 3 && dir <= 5 ? sx + 2 : sx - 3;   // the arm away from where he looks
+      rectPx(fx, sy - 12 - shake, 1, 4, skin);
+      rectPx(fx - (fx < sx ? 1 : 0), sy - 13 - shake, 2, 2, skin);
+      if (Math.floor(time * 4) % 2) text('#@!', sx - 6, sy - 22, '#ffffff', 1, '#000');
       break;
     }
     case ACTOR.Cop: {

@@ -253,7 +253,7 @@ public sealed class Game
         var ball = m.Ball;
         Vector2 target = ball.Owner?.Pos ?? ball.Pos + ball.Vel * 0.35f;
         // A stretcher or an arrest on: the camera goes to watch it.
-        if (m.Scenes.FirstOrDefault(sc => sc.Blocking) is { } scene) target = scene.Phase == 0 ? (scene.A + scene.Spot) * 0.5f : scene.Spot;
+        if (m.Scenes.FirstOrDefault(sc => sc.Blocking) is { } scene) target = scene.Focus;
         Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
         const float margin = 6f;
         // A view wider than the pitch (phone layout) just stays centred on that axis.
@@ -368,7 +368,9 @@ public sealed class Game
                 Actor(buf, ref i, ref n, sc, sc.A, sc.FacingA, sc.WalkA, RenderLayout.ActorMonkey);
                 Actor(buf, ref i, ref n, sc, sc.B, sc.FacingB, sc.WalkB, RenderLayout.ActorMonkey);
                 Actor(buf, ref i, ref n, sc, (sc.A + sc.B) * 0.5f + new Vector2(0f, 0.02f), sc.ToExit, 0f, RenderLayout.ActorStretcher, who.Team.Id, who.Number);
-                if (!sc.Loaded) Actor(buf, ref i, ref n, sc, sc.Spot, Vector2.UnitX, 0f, RenderLayout.ActorInjured, who.Team.Id, who.Number);
+                if (sc.Phase < 2) { if (!sc.Loaded) Actor(buf, ref i, ref n, sc, sc.Spot, Vector2.UnitX, 0f, RenderLayout.ActorInjured, who.Team.Id, who.Number); }
+                else if (sc.Stage == StretcherStage.Fallen) Actor(buf, ref i, ref n, sc, sc.C, Vector2.UnitX, 0f, RenderLayout.ActorInjured, who.Team.Id, who.Number);
+                else if (sc.Stage != StretcherStage.Carry) Actor(buf, ref i, ref n, sc, sc.C, sc.FacingC, sc.WalkC, RenderLayout.ActorChaser, who.Team.Id, who.Number);
             }
             else
             {
@@ -390,7 +392,7 @@ public sealed class Game
         buf[i + 4] = (int)(walk * 2.2f) & 3;
         buf[i + 5] = RenderLayout.FlagActor;
         buf[i + 6] = number;
-        buf[i + 7] = kind + (sc.Loaded ? 16 : 0) + 32 * sc.Phase;
+        buf[i + 7] = kind + (sc.Loaded ? 16 : 0) + 32 * sc.Phase + 256 * (int)sc.Stage;
         i += RenderLayout.PlayerStride;
         n++;
     }

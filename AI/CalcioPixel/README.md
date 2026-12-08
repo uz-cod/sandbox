@@ -209,11 +209,14 @@ Always on in matches (not in training):
   of them gets the ball a coloured tag with number and speciality appears over his head (at most
   once every 25 s per player).
 * **Stretcher**: after a nasty foul (from behind and carded, about once a match) the victim stays
-  down with stars round his head. Two monkeys come in with a stretcher from the nearest touchline,
-  load him and carry him off: his team plays a man down (never fewer than seven).
+  down with stars round his head. Two monkeys come in with a stretcher from the nearest touchline
+  and load him; a few steps later he slides off the back and lies there while they walk on with
+  the empty stretcher. Then he gets up shaking his fist ("#@!"), the monkeys turn round ("!") and
+  run for it, and he chases them off the pitch. Play waits for the whole gag and the camera
+  watches it. His team plays a man down (never fewer than seven).
 * **Arrest**: at every sending-off a policeman walks up to the player, cuffs him ("CLICK!") and
   marches him off by the arm, with an "ARRESTED!" sign. The free kick (and the clock) waits until
-  the player is on the stretcher or in cuffs; leaving the pitch happens with play under way. During
+  the player is in cuffs; the march off happens with play under way. During
   the scene the camera goes to watch it and the other players keep 7 m away.
 
 With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot')`

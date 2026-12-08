@@ -331,8 +331,15 @@ public class SceneTests
         var sc = Assert.Single(m.Scenes, s => s.Kind == SceneKind.Stretcher);
         Assert.Same(victim, sc.Who);
         Assert.Equal(MatchMessage.Stretcher, m.Message);
-        for (int i = 0; i < 60 * 30 && m.Scenes.Count > 0; i++) m.Step(Buttons.None, Buttons.None);
+        var stages = new HashSet<StretcherStage>();
+        for (int i = 0; i < 60 * 30 && m.Scenes.Count > 0; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            if (sc.Phase == 2) stages.Add(sc.Stage);
+        }
         Assert.Empty(m.Scenes);
+        // Carried a few steps, dropped, up again, and he chases them off the pitch.
+        Assert.Equal(Enum.GetValues<StretcherStage>(), stages.Order());
         Assert.True(victim.Pos.X < -Pitch.HalfWidth);
         Assert.Equal(10, m.Teams[1].Players.Length);
     }
