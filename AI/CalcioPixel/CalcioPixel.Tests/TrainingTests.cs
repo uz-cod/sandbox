@@ -290,7 +290,7 @@ public class SceneTests
     }
 
     [Fact]
-    public void A_red_card_brings_a_police_van_two_policemen_cuff_him_and_drive_him_off_before_the_free_kick()
+    public void A_red_card_brings_a_police_car_two_cops_cuff_him_and_drive_him_off_before_the_free_kick()
     {
         var m = Open();
         var offender = m.Teams[0].Roster[6];

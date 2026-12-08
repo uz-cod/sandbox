@@ -17,8 +17,8 @@ public enum StretcherStage { Carry, Fallen, GetUp, Chase }
 /// <item><see cref="SceneKind.Stretcher"/>: after a nasty foul two monkeys run on with a stretcher,
 /// load the injured man and carry him a few steps; then he falls off, gets up and chases the
 /// monkeys off the pitch (his side still plays a man short).</item>
-/// <item><see cref="SceneKind.Arrest"/>: after a red card a police van drives on, two policemen
-/// jump out, handcuff the player sent off, bundle him into the van and it drives away.</item>
+/// <item><see cref="SceneKind.Arrest"/>: after a red card an American police car drives on, two cops
+/// jump out, handcuff the player sent off, bundle him into the back seat and it drives away.</item>
 /// </list>
 /// Pure choreography: positions only, no physics. The player is already off his team's list.
 /// </summary>
@@ -56,16 +56,16 @@ public sealed class Scene
         }
     }
 
-    /// <summary>Arrest: the police van (centre of its footprint) and where it parks.</summary>
+    /// <summary>Arrest: the police car (centre of its footprint) and where it parks.</summary>
     public Vector2 V, FacingV;
     public Vector2 Park { get; }
-    /// <summary>The van's side door, on the side towards the camera.</summary>
+    /// <summary>The car's back door, on the side towards the camera.</summary>
     public Vector2 Door => V + new Vector2(0f, 1.3f);
-    /// <summary>Arrest: who is inside the van (not drawn).</summary>
+    /// <summary>Arrest: who is inside the car (not drawn).</summary>
     public bool CopAInside => Kind == SceneKind.Arrest && (Phase == VanIn || (Phase == Boarding && PhaseTime > 0.75f) || Phase >= VanOut);
     public bool CopCInside => Kind == SceneKind.Arrest && (Phase == VanIn || (Phase == Boarding && PhaseTime > 0.95f) || Phase >= VanOut);
     public bool PrisonerInside => Kind == SceneKind.Arrest && ((Phase == Boarding && PhaseTime > 0.4f) || Phase >= VanOut);
-    /// <summary>Arrest: the van's door is open (while the policemen get out and the prisoner gets in).</summary>
+    /// <summary>Arrest: the car's back door is open (while the policemen get out and the prisoner gets in).</summary>
     public bool DoorOpen => Kind == SceneKind.Arrest && Phase >= CopsOut && Phase <= Boarding && !(Phase == Boarding && PhaseTime > BoardTime - 0.1f);
 
     private const float Half = 1.1f;   // half the stretcher's length

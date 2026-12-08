@@ -214,10 +214,12 @@ Always on in matches (not in training):
   the empty stretcher. Then he gets up shaking his fist ("#@!"), the monkeys turn round ("!") and
   run for it, and he chases them off the pitch. Play waits for the whole gag and the camera
   watches it. His team plays a man down (never fewer than seven).
-* **Arrest**: at every sending-off a police van (no words on it: dark blue, a chequered band, a
-  star on the roof and a flashing light bar, police in any language) drives on from the nearest touchline and parks beside the player. Two policemen jump
-  out, cuff him ("CLICK!"), frog-march him to the side door under an "ARRESTED!" sign, bundle him
-  in, climb in after him, the door slams and the van drives off. Like the stretcher, it is a big
+* **Arrest**: at every sending-off an American police car (the black-and-white cruiser everyone
+  knows from the films: white doors and roof, a gold star on the door, a red and blue light bar,
+  a push bar, no words) drives on from the nearest touchline and parks beside the player. Two
+  American cops (navy uniform, peaked cap, badge, sunglasses) jump out, cuff him ("CLICK!"),
+  frog-march him to the back door under an "ARRESTED!" sign, bundle him
+in, climb in after him, the door slams and the car drives off. Like the stretcher, it is a big
   moment: play (and the clock) waits for the whole scene, the camera watches it and the other
   players keep 7 m away.
 

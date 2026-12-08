@@ -606,7 +606,8 @@ function drawHoles(f, time) {
 
 // ---------------------------------------------------------------- scene actors (stretcher, arrest)
 
-const COP = { shirt: '#22337a', shade: '#16214f', trim: '#e8c547', shorts: '#22337a', shortsShade: '#16214f', socks: '#111111' };
+// American police: dark navy shirt and trousers, black shoes (the legs are trousers, not bare).
+const COP = { shirt: '#1f3160', shade: '#131f40', trim: '#1f3160', shorts: '#131f40', shortsShade: '#0b1428', socks: '#0a0a0a', legs: '#131f40' };
 
 function shadow(sx, sy) {
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -614,53 +615,75 @@ function shadow(sx, sy) {
   ctx.fillRect(sx + 1, sy + 1, 4, 1);
 }
 
-// The police van, in the same cheap 3D as the goals: (sx, sy) is the middle of its side towards the
-// camera, at ground level. 6 m long, 2.2 m wide, 1.9 m tall; nose towards dir (0 right, 4 left).
+// The police car: an American black-and-white cruiser, known all over the world from the films.
+// Same cheap 3D as the goals: (sx, sy) is the middle of its side towards the camera, at ground level.
+// Black bonnet, boot and wings, white doors and roof, a gold star on the front door, a red and blue
+// light bar across the roof and a push bar on the nose. Nose towards dir (0 right, 4 left).
 function drawVan(sx, sy, dir, doorOpen, phase, time) {
-  const len = Math.round(6 * S), half = len >> 1, hgt = Math.round(1.9 * S), depth = Math.round(2.2 * S);
   const nose = dir >= 3 && dir <= 5 ? -1 : 1;
-  const x0 = sx - half, top = sy - hgt;               // side face: x0..x0+len, top..sy
-  const BODY = '#1d3f8f', SHADE = '#14306e', ROOF = '#2d5bc4', WHITE = '#f2f2f2', GLASS = '#9fc4e8', DARK = '#0b1020';
-  // Shadow on the grass, then the roof (seen from above, behind the side) and the side.
+  const len = 34, x0 = sx - (len >> 1);
+  // R(x, ...) measures x from the tail, so the same drawing works facing either way.
+  const R = (x, y, w, h, c) => rectPx(nose > 0 ? x0 + x : x0 + len - x - w, y, w, h, c);
+  const BLACK = '#15171c', BLACK_HI = '#3a3f4a', WHITE = '#f4f4f4', WHITE_SH = '#c9ced8';
+  const GLASS = '#8fb6dc', GLASS_HI = '#c8e0f5', DARK = '#06080d', GOLD = '#f2c200';
+  // A low saloon: the side up to bodyTop, the bonnet and boot seen from above behind it, the cabin
+  // (side windows, then the white roof seen from above) standing in the middle.
+  const bodyTop = sy - 8, cabTop = bodyTop - 4, dep = 5;
+  const C0 = 9, CW = 17;                                     // cabin from the tail, and its length
+
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.fillRect(x0 + 3, sy - 1, len, 4);
-  rectPx(x0, top - depth, len, depth, ROOF);
-  rectPx(x0, top - depth, len, 1, '#4b78dc');
-  // Bonnet: the nose end of the roof is lower (a windscreen slope).
-  const nx = nose > 0 ? x0 + len - 7 : x0;
-  rectPx(nx, top - depth, 7, depth, BODY);
-  rectPx(nose > 0 ? nx : nx + 5, top - depth + 1, 2, depth - 2, GLASS);   // windscreen
-  rectPx(x0, top, len, hgt, BODY);
-  rectPx(x0, sy - 4, len, 1, SHADE);
-  // Chequered band along the side, white and yellow: police anywhere, no words needed.
-  for (let x = 0; x < len; x += 2)
-    for (let r = 0; r < 2; r++) rectPx(x0 + x, top + 5 + r, 1, 1, ((x >> 1) + r) % 2 ? WHITE : '#f2c200');
-  // Cab window and the side door (open: a dark hole).
-  rectPx(nose > 0 ? x0 + len - 7 : x0 + 2, top + 1, 5, 3, GLASS);
-  const dx = sx - 4;
-  if (doorOpen) rectPx(dx, top + 1, 8, hgt - 3, DARK);
-  else {
-    rectPx(dx, top + 1, 1, hgt - 3, SHADE);
-    rectPx(dx + 8, top + 1, 1, hgt - 3, SHADE);
-    rectPx(dx + 6, top + 6, 1, 1, '#c8ccd4');            // handle
+  ctx.fillRect(x0 + 3, sy - 2, len, 4);
+  // Boot and bonnet from above (rounded ends).
+  R(1, bodyTop - dep, len - 2, dep, BLACK);
+  R(0, bodyTop - dep + 1, 1, dep - 1, BLACK);
+  R(len - 1, bodyTop - dep + 1, 1, dep - 1, BLACK);
+  R(2, bodyTop - dep, len - 4, 1, BLACK_HI);
+  // Cabin: white roof from above, glass at the front and back, side windows below it.
+  R(C0 + 2, cabTop - dep, CW - 4, dep, WHITE);
+  R(C0 + 2, cabTop - dep, CW - 4, 1, '#ffffff');
+  R(C0, cabTop - dep + 1, 2, dep - 1, GLASS);                // rear window
+  R(C0 + CW - 2, cabTop - dep + 1, 2, dep - 1, GLASS);       // windscreen
+  R(C0 + CW - 2, cabTop - dep + 1, 1, dep - 2, GLASS_HI);
+  R(C0, cabTop, CW, 4, WHITE);                               // window frame
+  R(C0 + 1, cabTop + 1, CW - 2, 3, GLASS);                   // side windows
+  R(C0 + 2, cabTop + 1, 3, 1, GLASS_HI);
+  R(C0 + 8, cabTop, 1, 4, WHITE);                            // pillar between the doors
+  // The side: black wings, two white doors.
+  R(0, bodyTop, len, 5, BLACK);
+  R(0, bodyTop, len, 1, BLACK_HI);
+  R(C0, bodyTop, CW, 5, WHITE);
+  R(C0, bodyTop + 4, CW, 1, WHITE_SH);
+  R(C0 + 8, bodyTop, 1, 5, WHITE_SH);                        // the gap between the doors
+  R(C0 + 6, bodyTop + 1, 1, 1, '#8a8f99');                   // handles
+  R(C0 + 15, bodyTop + 1, 1, 1, '#8a8f99');
+  // Gold star on the front door: law and order, in any language.
+  const STAR = ['00100', '11111', '01110', '01010'];
+  STAR.forEach((row, r) => [...row].forEach((c, k) => c === '1' && R(C0 + 10 + k, bodyTop + r, 1, 1, GOLD)));
+  // Rear door open: a dark gap, the door swung out towards the tail.
+  if (doorOpen) {
+    R(C0 + 1, cabTop + 1, 7, 8, DARK);
+    R(C0 - 5, cabTop + 2, 4, 3, GLASS);
+    R(C0 - 5, cabTop + 5, 4, 5, WHITE);
+    R(C0 - 5, cabTop + 9, 4, 1, WHITE_SH);
   }
-  // A big sheriff's star on the roof, behind the cab: law and order, in any language.
-  const cx = nose > 0 ? x0 + Math.round((len - 7) / 2) : x0 + 7 + Math.round((len - 7) / 2);
-  const cy = top - depth + Math.round(depth / 2);
-  const STAR = ['00100', '00100', '11111', '01110', '01010', '10001'];
-  STAR.forEach((row, r) => [...row].forEach((c, k) => c === '1' && rectPx(cx - 2 + k, cy - 3 + r, 1, 1, '#f2c200')));
-  rectPx(cx, cy - 1, 1, 1, '#fff6c0');
-  // Wheels and lights.
-  for (const wx of [x0 + 5, x0 + len - 9]) { rectPx(wx, sy - 2, 5, 3, '#111111'); rectPx(wx + 2, sy - 1, 1, 1, '#777777'); }
-  rectPx(nose > 0 ? x0 + len - 1 : x0, sy - 6, 1, 2, '#ffe9a0');   // headlight
-  rectPx(nose > 0 ? x0 : x0 + len - 1, sy - 6, 1, 2, '#d0202a');   // tail light
-  // Siren on the roof: blue and red, flashing while it drives.
-  const blink = Math.floor(time * 8) % 2, moving = phase === ARREST.VanIn || phase === ARREST.VanOut;
-  // Light bar across the cab roof.
-  const ly = top - depth + Math.round(depth / 2) - 3, lb = nose > 0 ? x0 + len - 6 : x0 + 3;
-  rectPx(lb, ly, 3, 3, moving && blink ? '#ff3030' : '#7a1010');
-  rectPx(lb, ly + 3, 3, 3, moving && !blink ? '#3aa0ff' : '#10307a');
-  if (moving) { ctx.fillStyle = blink ? 'rgba(255,60,60,0.28)' : 'rgba(60,160,255,0.28)'; ctx.fillRect(lb - 3, ly - 3, 9, 12); }
+  // Wheels under arches, push bar on the nose, lights.
+  for (const wx of [3, len - 9]) {
+    R(wx - 1, sy - 4, 8, 1, DARK);
+    R(wx, sy - 4, 6, 4, '#0b0b0b');
+    R(wx + 2, sy - 3, 2, 2, '#9a9a9a');
+  }
+  R(len, bodyTop, 2, 5, '#2a2d33');                          // push bar
+  R(len, bodyTop + 1, 2, 1, '#555a63');
+  R(len - 1, bodyTop + 1, 1, 1, '#fff1b0');                  // headlight
+  R(0, bodyTop + 1, 1, 1, '#d0202a');                        // tail light
+  // Light bar across the roof: red on the far side, blue on the near side, always flashing at a scene.
+  const blink = Math.floor(time * 8) % 2, ly = cabTop - dep - 1;
+  const lx = C0 + (CW >> 1) - 1;
+  R(lx, ly, 3, 3, blink ? '#ff3030' : '#7a1010');
+  R(lx, ly + 3, 3, 3, blink ? '#10307a' : '#3aa0ff');
+  const moving = phase === ARREST.VanIn || phase === ARREST.VanOut;
+  ctx.fillStyle = blink ? `rgba(255,60,60,${moving ? 0.3 : 0.2})` : `rgba(60,160,255,${moving ? 0.3 : 0.2})`;
+  ctx.fillRect(nose > 0 ? x0 + lx - 3 : x0 + len - lx - 6, ly - 3, 9, 12);
 }
 
 // A monkey, not a man in a brown kit: big round head with a pale heart-shaped face and big ears,
@@ -801,10 +824,18 @@ function drawActor(f, o, time) {
     case ACTOR.Cop: {
       shadow(sx, sy);
       drawStanding(sx, sy, dir, frameNo, 0, COP, '#f1c27d', '#2b1b0e');
-      rectPx(sx - 2, sy - 12, 4, 2, '#16214f');               // cap
-      rectPx(dir === 4 ? sx - 3 : sx + (dir === 0 ? 1 : -1), sy - 10, 3, 1, '#0c1430');   // peak
-      rectPx(sx, sy - 12, 1, 1, '#e8c547');                    // cap badge
-      rectPx(sx - 3, sy - 6, 1, 3, '#111111');                 // truncheon
+      const up = dir >= 5 && dir <= 7;
+      rectPx(sx - 2, sy - 5, 4, 1, '#0a0a0a');                 // duty belt
+      rectPx(sx - 3, sy - 6, 1, 3, '#111111');                 // night stick
+      if (!up) {
+        rectPx(sx - 1, sy - 7, 1, 1, '#f2c200');               // badge on the chest
+        rectPx(sx - 1, sy - 10, 2, 1, '#0a0a0a');              // sunglasses
+      }
+      // Peaked cap with a gold badge.
+      rectPx(sx - 2, sy - 13, 4, 2, '#131f40');
+      rectPx(sx - 2, sy - 13, 4, 1, '#1f3160');
+      if (!up) rectPx(dir === 4 ? sx - 3 : dir === 0 ? sx : sx - 2, sy - 11, dir === 0 || dir === 4 ? 3 : 4, 1, '#06080d');   // peak
+      if (!up) rectPx(sx, sy - 13, 1, 1, '#f2c200');
       break;
     }
     case ACTOR.Arrested: {
@@ -1025,7 +1056,7 @@ function drawStanding(sx, sy, dir, frameNo, flags, kit, skin, hair) {
     if (frameNo === 3) liftR = 1;
   }
   for (const [x, lift] of [[xl, liftL], [xr, liftR]]) {
-    rectPx(x, sy - 3 - lift, 1, 2, skin);
+    rectPx(x, sy - 3 - lift, 1, 2, kit.legs || skin);
     rectPx(x, sy - 1 - lift, 1, 1, kit.socks);
   }
 
