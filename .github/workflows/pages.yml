@@ -2,7 +2,7 @@
 # (a Pages deployment replaces the whole site, so everything must be in each one):
 #   /               redirect to /lecco-3d/ (.github/pages/index.html; old links keep working)
 #   /lecco-3d/      Lecco 3D (AI/lecco-3d/dist, prebuilt and committed, no build step)
-#   /calcio-pixel/  Calcio Pixel (AI/CalcioPixel, Blazor WebAssembly, built and tested here)
+#   /calcio-pixel/  UZ Soccer (AI/CalcioPixel, Blazor WebAssembly, built and tested here)
 # One-time setup: repository Settings -> Pages -> Source: GitHub Actions.
 # Site: https://uz-cod.github.io/sandbox/lecco-3d/  and  https://uz-cod.github.io/sandbox/calcio-pixel/
 name: Deploy to GitHub Pages
@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Full history: Calcio Pixel's version line counts the commits touching its folder.
+          # Full history: UZ Soccer's version line counts the commits touching its folder.
           fetch-depth: 0
           sparse-checkout: |
             AI/lecco-3d/dist
@@ -47,10 +47,10 @@ jobs:
           dotnet-version: '10.0.x'
 
       # A broken game is not deployed: the tests gate the publish.
-      - name: Test Calcio Pixel
+      - name: Test UZ Soccer
         run: dotnet test AI/CalcioPixel/CalcioPixel.Tests -c Release
 
-      - name: Publish Calcio Pixel
+      - name: Publish UZ Soccer
         run: dotnet publish AI/CalcioPixel/CalcioPixel.Web -c Release -o build/calcio-pixel
 
       - name: Assemble site

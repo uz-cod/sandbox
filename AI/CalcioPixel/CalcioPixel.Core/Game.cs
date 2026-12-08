@@ -26,9 +26,13 @@ public sealed class Game
     public int MenuIndex { get; private set; }
     public int DurationIndex { get; private set; } = 1;
     public int Humans { get; private set; } = 1;
-    /// <summary>0 = main menu, 1 = OPZIONI.</summary>
+    /// <summary>0 = main menu, 1 = options, 2 = language choice (first run).</summary>
     public int MenuPage { get; private set; }
-    public const int MenuRows = 5;
+    /// <summary>Rows on each menu page.</summary>
+    public static readonly int[] PageRows = [5, 6, 3];
+    public int MenuRows => PageRows[MenuPage];
+    public const int LanguageCount = 3;   // Italian, English, Spanish (the texts live in the renderer)
+    public int Language { get; private set; } = 1;
     public Weather OptWeather { get; set; } = Weather.Random;
     public bool OptLongPitch { get; set; }
     public bool OptHoles { get; set; }
@@ -89,12 +93,14 @@ public sealed class Game
             Screen = GameScreen.Menu;
     }
 
-    // Main page:  0 ALLENAMENTO, 1 1 GIOCATORE, 2 2 GIOCATORI, 3 DURATA, 4 OPZIONI
-    // OPZIONI:    0 METEO, 1 CAMPO LUNGHISSIMO, 2 BUCHE, 3 PALLA DI FUOCO, 4 INDIETRO
+    // Main page:  0 TRAINING, 1 1 PLAYER, 2 2 PLAYERS, 3 MATCH LENGTH, 4 OPTIONS
+    // Options:    0 WEATHER, 1 ENDLESS PITCH, 2 HOLES, 3 FIREBALL, 4 LANGUAGE, 5 BACK
+    // Language:   0 ITALIANO, 1 ENGLISH, 2 ESPANOL
     private void TickMenu()
     {
         if (_menuPad.Pressed(Buttons.Up)) MenuIndex = (MenuIndex + MenuRows - 1) % MenuRows;
         if (_menuPad.Pressed(Buttons.Down)) MenuIndex = (MenuIndex + 1) % MenuRows;
+        if (MenuPage == 2) Language = MenuIndex;   // the texts follow the cursor
         int side = _menuPad.Pressed(Buttons.Left) ? -1 : _menuPad.Pressed(Buttons.Right) ? 1 : 0;
         bool fire = _menuPad.Pressed(Buttons.Fire);
         if (MenuPage == 1 && _menuPad.Pressed(Buttons.Menu))
@@ -106,7 +112,7 @@ public sealed class Game
         else if (fire) Activate(MenuIndex, 1);
     }
 
-    private bool IsSetting(int item) => MenuPage == 0 ? item == 3 : item < 4;
+    private bool IsSetting(int item) => MenuPage switch { 0 => item == 3, 1 => item < 5, _ => false };
 
     private void OpenPage(int page, int index)
     {
@@ -114,29 +120,61 @@ public sealed class Game
         MenuIndex = index;
     }
 
+    /// <summary>
+    /// Restores the settings the renderer saved last time (localStorage). Out-of-range values are
+    /// ignored, so a stale or edited save cannot break the menu.
+    /// </summary>
+    public void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes)
+    {
+        if (weather >= 0 && weather < Enum.GetValues<Weather>().Length) OptWeather = (Weather)weather;
+        OptLongPitch = longPitch;
+        OptHoles = holes;
+        OptFireBall = fireBall;
+        int d = Array.IndexOf(Durations, durationMinutes);
+        if (d >= 0) DurationIndex = d;
+    }
+
+    /// <summary>
+    /// First run: the renderer found no saved language and opens the language page on its best
+    /// guess (the browser's language). With a saved one it just sets it.
+    /// </summary>
+    public void SetLanguage(int language, bool ask)
+    {
+        Language = Math.Clamp(language, 0, LanguageCount - 1);
+        if (ask && Screen == GameScreen.Menu) OpenPage(2, Language);
+    }
+
     /// <summary>Selects a row: starts a match, opens a page or steps a setting by <paramref name="side"/>.</summary>
     private void Activate(int item, int side)
     {
         MenuIndex = item;
-        if (MenuPage == 0)
+        switch (MenuPage)
         {
-            switch (item)
-            {
-                case 0: StartTraining(); break;
-                case 1: StartMatch(1); break;
-                case 2: StartMatch(2); break;
-                case 3: DurationIndex = Step(DurationIndex, Durations.Length, side); break;
-                case 4: OpenPage(1, 0); break;
-            }
-            return;
-        }
-        switch (item)
-        {
-            case 0: OptWeather = (Weather)Step((int)OptWeather, Enum.GetValues<Weather>().Length, side); break;
-            case 1: OptLongPitch = !OptLongPitch; break;
-            case 2: OptHoles = !OptHoles; break;
-            case 3: OptFireBall = !OptFireBall; break;
-            case 4: OpenPage(0, 4); break;
+            case 0:
+                switch (item)
+                {
+                    case 0: StartTraining(); break;
+                    case 1: StartMatch(1); break;
+                    case 2: StartMatch(2); break;
+                    case 3: DurationIndex = Step(DurationIndex, Durations.Length, side); break;
+                    case 4: OpenPage(1, 0); break;
+                }
+                break;
+            case 1:
+                switch (item)
+                {
+                    case 0: OptWeather = (Weather)Step((int)OptWeather, Enum.GetValues<Weather>().Length, side); break;
+                    case 1: OptLongPitch = !OptLongPitch; break;
+                    case 2: OptHoles = !OptHoles; break;
+                    case 3: OptFireBall = !OptFireBall; break;
+                    case 4: Language = Step(Language, LanguageCount, side); break;
+                    case 5: OpenPage(0, 4); break;
+                }
+                break;
+            default:
+                Language = item;
+                OpenPage(0, 0);
+                break;
         }
     }
 
@@ -155,6 +193,8 @@ public sealed class Game
     public void MenuTouch(int item, int side)
     {
         if (Screen != GameScreen.Menu || item < 0 || item >= MenuRows) return;
+        // On the language page a row is chosen by moving onto it first, so the texts change as you go.
+        if (MenuPage == 2 && item != MenuIndex) { MenuIndex = item; Language = item; return; }
         Activate(item, side < 0 ? -1 : 1);
     }
 
@@ -226,6 +266,7 @@ public sealed class Game
         buf[RenderLayout.Paused] = Paused ? 1 : 0;
         buf[RenderLayout.Time] = _time;
         buf[RenderLayout.MenuPage] = MenuPage;
+        buf[RenderLayout.Language] = Language;
         buf[RenderLayout.OptWeather] = (int)OptWeather;
         buf[RenderLayout.OptLong] = OptLongPitch ? 1 : 0;
         buf[RenderLayout.OptHoles] = OptHoles ? 1 : 0;

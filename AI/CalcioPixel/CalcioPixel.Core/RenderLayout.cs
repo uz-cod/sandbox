@@ -33,7 +33,7 @@ public static class RenderLayout
     public const int Card = 23;          // 0 none, 1 yellow, 2 red (shown for a few seconds)
     public const int CardTeam = 24;
     public const int CardNumber = 25;
-    public const int MenuPage = 26;      // 0 main, 1 OPZIONI
+    public const int MenuPage = 26;      // 0 main, 1 options, 2 language
     public const int OptWeather = 27;    // Weather enum chosen in the options (0 = random)
     public const int OptLong = 28;
     public const int OptHoles = 29;
@@ -53,6 +53,7 @@ public static class RenderLayout
     public const int TraitKind = 64;     // Trait of the player who just got the ball (0 none)
     public const int TraitTeam = 65;
     public const int TraitNumber = 66;
+    public const int Language = 67;      // 0 Italian, 1 English, 2 Spanish
 
     public const int PlayersStart = 72;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)

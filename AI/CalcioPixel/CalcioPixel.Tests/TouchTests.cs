@@ -113,6 +113,8 @@ public class TouchTests
         g.MenuTouch(2, 1);
         Assert.True(g.OptHoles);
         g.MenuTouch(4, 1);
+        Assert.Equal(2, g.Language);          // English -> Spanish
+        g.MenuTouch(5, 1);
         Assert.Equal(0, g.MenuPage);
 
         g.MenuTouch(1, 0);
@@ -133,5 +135,33 @@ public class TouchTests
         for (int i = 0; i < 120; i++) g.Update(1f / 60f, Buttons.None, Buttons.None);
         Assert.Equal(0f, g.Camera.X);
         Assert.True(g.Camera.Y < -20f);      // still follows the play up and down
+    }
+
+    [Fact]
+    public void First_run_asks_for_the_language_and_the_choice_sticks()
+    {
+        var g = new Game();
+        g.SetLanguage(0, ask: true);          // the browser says Italian
+        Assert.Equal(2, g.MenuPage);
+        Assert.Equal(0, g.MenuIndex);
+        g.MenuTouch(2, 0);                    // move onto ESPANOL: the texts follow
+        Assert.Equal(2, g.Language);
+        Assert.Equal(2, g.MenuPage);
+        g.MenuTouch(2, 0);                    // tap it again: chosen
+        Assert.Equal(0, g.MenuPage);
+        Assert.Equal(2, g.Language);
+    }
+
+    [Fact]
+    public void Saved_options_are_restored_and_bad_values_ignored()
+    {
+        var g = new Game();
+        g.SetOptions((int)Weather.Snow, true, true, false, 6);
+        Assert.Equal(Weather.Snow, g.OptWeather);
+        Assert.True(g.OptLongPitch && g.OptHoles && !g.OptFireBall);
+        Assert.Equal(6, Game.Durations[g.DurationIndex]);
+        g.SetOptions(99, false, false, false, 7);
+        Assert.Equal(Weather.Snow, g.OptWeather);
+        Assert.Equal(6, Game.Durations[g.DurationIndex]);
     }
 }

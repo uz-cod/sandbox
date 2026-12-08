@@ -1,259 +1,275 @@
-# Calcio Pixel
+# UZ Soccer
 
-Calcio dall'alto in stile anni '90 (visuale larga, omini di pochi pixel, controllo a un pulsante,
-**aftertouch** sul tiro) scritto in **C# / .NET 10**, che gira nel browser via **Blazor WebAssembly**.
-Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasia).
+A top-down football game in the spirit of the old 8/16-bit arcade and home-computer classics (wide
+view, players a few pixels tall, one-button control, **aftertouch** on shots), written in **C# / .NET 10**
+and running in the browser through **Blazor WebAssembly**. Simple on purpose: a game for people who
+remember those days, and for kids who never played games this simple.
 
-**Gioca online:** https://uz-cod.github.io/sandbox/calcio-pixel/ (GitHub Pages)
+Teams, graphics, font, sounds and names are all original (REDS v BLUES, made-up teams); the sound is
+synthesised at run time with WebAudio. The UI speaks **Italian, English and Spanish**.
+
+**Play online:** https://uz-cod.github.io/sandbox/calcio-pixel/ (GitHub Pages)
 
 ```
-dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
-dotnet test                               # 56 test: fisica, regole, falli, controlli, opzioni, partite CPU vs CPU
-dotnet publish CalcioPixel.Web -c Release -o out   # sito statico in out/wwwroot
+dotnet run --project CalcioPixel.Web      # then open the URL it prints (usually http://localhost:5000)
+dotnet test                               # 58 tests: physics, rules, fouls, controls, options, CPU v CPU matches
+dotnet publish CalcioPixel.Web -c Release -o out   # static site in out/wwwroot
 ```
 
-Serve l'SDK .NET 10. Su Ubuntu 24.04 basta `sudo apt install dotnet-sdk-10.0`; il pacchetto del
-runtime WebAssembly viene scaricato da NuGet al primo restore, non serve il workload `wasm-tools`
-(niente AOT). L'output di `publish` è un sito statico: va bene qualsiasi hosting (GitHub Pages,
-Netlify, un bucket). `index.html` usa `<base href="./">`, quindi funziona anche sotto una sottocartella.
+You need the .NET 10 SDK. On Ubuntu 24.04 `sudo apt install dotnet-sdk-10.0` is enough; the
+WebAssembly runtime pack comes from NuGet on the first restore, no `wasm-tools` workload needed
+(no AOT). The `publish` output is a static site, so any hosting works (GitHub Pages, Netlify, a
+bucket). `index.html` uses `<base href="./">`, so it also works under a sub-folder.
+
+The folders, namespaces and the `/calcio-pixel/` URL keep the project's working name, so existing
+links keep working; the game itself is called UZ Soccer everywhere the player can see.
 
 ## Deploy
 
-**Regola di lavoro:** si fa commit in locale e si pusha solo quando Davide scrive "pusha". Ogni
-"pusha" porta i commit sia sul ramo di lavoro sia su `main` (fast-forward), così il workflow qui
-sotto pubblica subito la nuova versione online.
+**Working rule:** commits stay local and are pushed only when Davide says "pusha". Each push takes
+the commits to the work branch and to `main` (fast-forward), so the workflow below publishes the new
+version straight away.
 
-`.github/workflows/pages.yml` pubblica a ogni push su `main` che tocca `AI/CalcioPixel/**`,
-`AI/lecco-3d/dist/**`, `.github/pages/**` o il workflow stesso. GitHub Pages ha un solo sito per
-repository e ogni deploy lo sostituisce per intero, quindi il workflow assembla sempre tutto:
+`.github/workflows/pages.yml` publishes on every push to `main` that touches `AI/CalcioPixel/**`,
+`AI/lecco-3d/dist/**`, `.github/pages/**` or the workflow itself. GitHub Pages has one site per
+repository and each deploy replaces it entirely, so the workflow always assembles everything:
 
-| Percorso | Contenuto |
+| Path | Content |
 |---|---|
-| `/sandbox/` | redirect a `/sandbox/lecco-3d/` (`.github/pages/index.html`), mantiene `?query` e `#hash` |
+| `/sandbox/` | redirect to `/sandbox/lecco-3d/` (`.github/pages/index.html`), keeps `?query` and `#hash` |
 | `/sandbox/lecco-3d/` | Lecco 3D (`AI/lecco-3d/dist`) |
-| `/sandbox/calcio-pixel/` | questo gioco |
+| `/sandbox/calcio-pixel/` | this game |
 
-**Versione.** In basso a destra nel menu c'è `V1.0.<revisione>  <data di build>`: la revisione è il
-numero di commit che toccano `AI/CalcioPixel` (contando anche quelli di prima dello spostamento, in
-`Games/CalcioPixel`), +1 se ci sono modifiche non committate. La calcola un target MSBuild nel
-csproj del progetto Web (`git rev-list --count`), che genera `BuildInfo.g.cs` in `obj/`; per questo il
-workflow fa il checkout con tutta la history (`fetch-depth: 0`). Se online vedi lo stesso numero di
-`git log --oneline -- AI/CalcioPixel Games/CalcioPixel | wc -l`, stai giocando l'ultima versione.
+**Version.** Bottom right of the menu shows `V1.0.<revision>  <build date>`: the revision is the
+number of commits touching `AI/CalcioPixel` (including those from before the move, in
+`Games/CalcioPixel`), +1 with uncommitted changes. An MSBuild target in the Web csproj computes it
+(`git rev-list --count`) and generates `BuildInfo.g.cs` in `obj/`; that is why the workflow checks
+out the whole history (`fetch-depth: 0`). If the online number matches
+`git log --oneline -- AI/CalcioPixel Games/CalcioPixel | wc -l`, you are playing the latest build.
 
-Prima del publish esegue i test: se falliscono, non pubblica nulla. Le copie precompresse `.br`/`.gz`
-vengono tolte, perché Pages comprime da sé.
+The tests run before publishing: if they fail nothing is published. The precompressed `.br`/`.gz`
+copies are removed, because Pages compresses by itself.
 
-## Comandi
+## Languages and saved settings
 
-| | Tastiera | Gamepad |
+On the first visit the game opens a language page (ITALIANO / ENGLISH / ESPAÑOL) with the cursor
+on the browser's language; the texts change as you move the cursor, and fire (or a second tap)
+chooses. The language can be changed later under OPTIONS.
+
+The language and the options (weather, endless pitch, holes, fireball, match length) are saved in
+the browser's `localStorage` (`uzsoccer.settings`) and restored on the next visit
+(`GameHost.SetLanguage` / `GameHost.SetOptions`). Nothing else is stored and nothing leaves the device.
+
+C# only knows the language index (`RenderLayout.Language`); all texts live in
+`wwwroot/js/i18n.js`, one table per language. The 3x5 pixel font has no accents, so texts are
+written in plain capitals; `Ñ` and `¡` have glyphs of their own. Adding a language means adding a
+table there and raising `Game.LanguageCount`.
+
+## Controls
+
+| | Keyboard | Gamepad |
 |---|---|---|
-| Muovi (8 direzioni) | frecce o WASD | levetta o croce |
-| Fuoco | Spazio, Shift sinistro, Invio, Shift destro, 0 del tastierino | qualsiasi tasto frontale |
-| Pausa / Menu | P / Esc | Start / Select |
+| Move (8 directions) | arrows or WASD | stick or d-pad |
+| Fire | Space, left Shift, Enter, right Shift, numpad 0 | any face button |
+| Pause / Menu | P / Esc | Start / Select |
 
-A due giocatori: G1 usa WASD + Spazio (o Shift sinistro), G2 usa le frecce + Invio (o Shift destro,
-0 del tastierino), oppure due gamepad. A un giocatore valgono tutti.
+Two players: P1 uses WASD + Space (or left Shift), P2 the arrows + Enter (or right Shift, numpad 0),
+or two gamepads. With one player all of them work.
 
-**Prova tasti.** Molte tastiere (soprattutto dei portatili) non riescono a leggere certe combinazioni
-di tre tasti, per esempio Giù + Sinistra + Spazio: il tasto di tiro semplicemente non arriva al
-browser, e sembra che il passaggio "non vada". In pausa (P) c'è una riga che mostra in tempo reale
-le direzioni e il FUOCO che il gioco riceve: se tenendo direzione + fuoco FUOCO non si accende, è la
-tastiera. Basta usare un altro tasto di tiro (su un'altra zona della tastiera) o un gamepad.
+**Key test.** Many keyboards (laptops especially) cannot read some three-key combinations, e.g.
+Down + Left + Space: the fire key simply never reaches the browser and it looks as if passing "does
+not work". The pause screen (P) has a line showing live which directions and FIRE the game receives:
+if holding a direction + fire does not light FIRE, it is the keyboard. Use another fire key (in
+another area of the keyboard) or a gamepad.
 
-* **Con la palla**: tocco breve (meno di 0,2 s) = passaggio al compagno nella direzione della leva,
-  portiere compreso (il retropassaggio quando arretri); se nessuno è entro ~53° dalla leva cerca
-  entro ~75°, altrimenti calcia nello spazio. Tieni premuto = tiro, più a lungo tieni più è forte e
-  alto (a 0,65 s parte da solo alla massima potenza).
-* **Aftertouch**: per mezzo secondo dopo ogni calcio la leva modifica il pallone. Di lato dà effetto
-  (il tiro a giro), all'indietro lo alza (pallonetto), in avanti lo tiene basso. L'effetto è forte:
-  su un tiro da 25 m un tocco di leva di lato (~0,15 s) lo piega di 6-7 m, la leva tenuta per tutta
-  la finestra di 9-12 m, abbastanza da mirare fuori dal palo e farlo rientrare. Lo spin massimo è
-  1,2 rad/s di rotazione della traiettoria e si smorza lentamente, quindi la curva continua per
-  tutto il volo.
-* **Palla al piede**: resta incollata alla scarpa. Quando cambi direzione gira attorno ai piedi
-  (in un'inversione a U ci mette 7-8 tick, circa 0,13 s) e mentre corri saltella di qualche
-  centimetro a ogni tocco.
-* **Controllo "calamitato"**: un pallone che passa vicino viene stoppato senza doverci girare
-  intorno. Raggio di controllo: 1,4 m per il destinatario del passaggio, 1,3 m per il giocatore che
-  controlli, 1,0 m per i compagni di chi ha passato, 0,8 m per gli avversari (0,7 m per tutti se il
-  pallone arriva a più di 20 m/s rispetto al giocatore). Il pallone viene poi richiamato ai piedi in
-  circa un decimo di secondo.
-* **Ricezione assistita**: dopo un passaggio il controllo passa al ricevitore. Finché la leva resta
-  com'era al momento del passaggio (o la lasci), il ricevitore va da solo incontro al pallone sulla
-  sua traiettoria; appena la sposti altrove lo guidi tu. Prima si fermava di colpo, o correva via
-  nella stessa direzione del pallone, e il passaggio laterale andava quasi sempre perso.
-* **Senza palla**: se il pallone ti arriva addosso (anche alto), fuoco = tiro al volo o colpo di
-  testa nella direzione della leva; entro 6 m dal pallone fuoco = scivolata; più lontano fuoco =
-  **cambio giocatore**, prendi il compagno più vicino al pallone.
-* **Scivolata e falli**: se prendi l'uomo prima del pallone (il pallone non è a portata della
-  scarpa) è fallo; se prendi il pallone ma entri da dietro, l'arbitro fischia una volta su tre.
-  Un fallo da dietro rischia molto di più il cartellino (giallo 45%, rosso diretto 7%) di uno
-  laterale o frontale (giallo 15%). Al secondo giallo scatta il rosso e la squadra resta in
-  inferiorità (mai sotto i sette giocatori).
-* **Punizione**: si batte dal punto del fallo. Entro 32 m dalla porta c'è la barriera a 9,15 m
-  (3 uomini, 4 entro 22 m). Tocco = passaggio; tenendo premuto entro 35 m tiri direttamente,
-  alto per scavalcare la barriera, e con l'aftertouch lo pieghi attorno o lo abbassi.
-* **Rigore**: fallo nella propria area. La leva sceglie il lato (dritta = centrale, sinistra o
-  destra = verso quel palo). Tocco = piatto rasoterra, tenuto = tiro forte. Il portiere sceglie al
-  momento del tiro: tuffo a sinistra, tuffo a destra o fermo al centro.
-* **Chi controlli** (freccia sopra la testa e anello ai piedi, gialli per G1, azzurri per G2):
-  1. chi ha la palla, chi batte un calcio piazzato o chi riceve il tuo passaggio, subito;
-  2. altrimenti il giocatore di movimento più vicino a dove sta andando il pallone (punto di caduta
-     se è in aria, punto in cui rallenta se rotola), ma solo se è più vicino di almeno 2,5 m rispetto
-     a quello attuale e non prima di mezzo secondo dall'ultimo cambio, e mai durante una scivolata;
-  3. oppure quando lo chiedi tu con fuoco lontano dal pallone.
-* I portieri sono guidati dalla CPU. Il portiere prevede la traiettoria **senza** l'effetto: i tiri
-  a giro sono il modo migliore per batterlo.
+* **With the ball**: a short tap (under 0.2 s) = pass to the team-mate in the stick's direction,
+  keeper included (the back-pass when you retreat); if nobody is within ~53° of the stick it looks
+  within ~75°, otherwise it kicks into space. Hold = shot, the longer the harder and higher (at
+  0.65 s it goes by itself at full power).
+* **Aftertouch**: for half a second after every kick the stick changes the ball. Sideways adds spin
+  (the bending shot), back lifts it (chip), forward keeps it low. It is strong: on a 25 m shot a
+  sideways flick (~0.15 s) bends it 6-7 m, holding it for the whole window 9-12 m, enough to aim
+  outside the post and bring it back in. Maximum spin turns the path at 1.2 rad/s and fades slowly,
+  so the curve lasts the whole flight.
+* **Dribbling**: the ball sticks to the boot. When you turn it goes round your feet (a U-turn takes
+  7-8 ticks, about 0.13 s) and while running it hops a few centimetres at every touch.
+* **"Magnetic" control**: a ball passing close is trapped without having to run round it. Control
+  radius: 1.4 m for the pass receiver, 1.3 m for the player you control, 1.0 m for the passer's
+  team-mates, 0.8 m for opponents (0.7 m for everyone if the ball arrives at over 20 m/s relative to
+  the player). The ball is then pulled to the feet in about a tenth of a second.
+* **Assisted receiving**: after a pass, control goes to the receiver. While the stick stays as it
+  was at the pass (or you let go), the receiver runs onto the ball's path by himself; move it
+  elsewhere and you steer him.
+* **Without the ball**: if the ball comes at you (even high), fire = volley or header in the stick's
+  direction; within 6 m of the ball fire = slide tackle; further away fire = **switch player**, to
+  the team-mate nearest the ball.
+* **Slide tackles and fouls**: take the man before the ball (ball not within reach of the boot) and
+  it is a foul; take the ball but from behind and the referee blows one time in three. A tackle from
+  behind risks a card much more (yellow 45%, straight red 7%) than one from the side or front
+  (yellow 15%). A second yellow is a red and the team plays a man down (never fewer than seven).
+* **Free kick**: taken where the foul was. Within 32 m of goal there is a wall at 9.15 m (3 men, 4
+  within 22 m). Tap = pass; hold within 35 m to shoot directly, high to clear the wall, and bend it
+  round or dip it with aftertouch.
+* **Penalty**: a foul in your own box. The stick picks the side (centred = middle, left or right =
+  that post). Tap = low side-foot, hold = hard shot. The keeper chooses when you shoot: dive left,
+  dive right or stay in the middle.
+* **Who you control** (arrow over the head and ring at the feet, yellow for P1, cyan for P2):
+  1. whoever has the ball, takes a set piece or receives your pass, at once;
+  2. otherwise the outfield player nearest to where the ball is going (landing point if it is in
+     the air, where it slows down if it rolls), but only if at least 2.5 m nearer than the current
+     one, not within half a second of the last switch, and never during a slide;
+  3. or when you ask with fire away from the ball.
+* Keepers are CPU-controlled. The keeper predicts the path **without** spin: bending shots are the
+  best way to beat him.
 
-## Da smartphone (touch)
+## On a phone (touch)
 
-Comandi pensati per il telefono in orizzontale (`wwwroot/js/touch.js`), attivi al primo tocco:
+Controls designed for a phone held sideways (`wwwroot/js/touch.js`), active from the first touch:
 
-* **Pollice sinistro, joystick mobile**: compare dove appoggi il dito, ovunque nella metà sinistra
-  dello schermo; 8 direzioni a settori di 45° (le diagonali sono facili quanto gli assi). Se trascini
-  il dito oltre il bordo, la base lo segue.
-* **Pollice destro, gesti** (metà destra):
-  * **tocco** = come un tocco breve del fuoco: passaggio verso il joystick, scivolata, cambio giocatore;
-  * **swipe** = tiro nella direzione **esatta** dello swipe (non solo le 8 della leva). La potenza è
-    la migliore tra velocità (piena a 1,8 lati corti dello schermo al secondo: un colpo deciso) e
-    lunghezza (piena a mezzo lato corto: uno swipe lungo anche se lento). La scia passa dal giallo
-    al rosso con la potenza;
-  * **swipe curvo** = tiro a giro: il pallone parte verso l'esterno della curva e lo spin lo fa
-    rientrare, come il dito. Effetto pieno quando la curva si allontana dalla corda del 18% della
-    sua lunghezza; sotto il 4% è ignorata (il pollice che ruota disegna sempre un arco leggero);
-  * **senza palla** lo swipe è un "fuoco" nella sua direzione: scivolata, tiro al volo o colpo di testa;
-  * sui calci piazzati vale lo stesso (rigore: lo swipe sceglie il punto, anche fuori).
-* **Menu**: si toccano le voci (sulla durata, metà sinistra = meno, destra = più). In partita c'è il
-  pulsante pausa in alto a destra, in pausa RIPRENDI e MENU.
-* Al primo tocco chiede lo schermo intero e blocca l'orizzontale dove il browser lo permette
-  (Android); in verticale mostra "RUOTA IL TELEFONO". Vibrazione breve al tiro (Android).
+* **Left thumb, floating joystick**: it appears wherever you put your finger on the left half of the
+  screen; 8 directions in 45° sectors (diagonals as easy as the axes). Drag past the edge and the
+  base follows.
+* **Right thumb, gestures** (right half):
+  * **tap** = like a short fire tap: pass towards the joystick, slide tackle, switch player;
+  * **swipe** = shot in the swipe's **exact** direction (not just the stick's 8). Power is the better
+    of speed (full at 1.8 short sides of the screen per second: a firm flick) and length (full at
+    half a short side: a long swipe even if slow). The trail goes from yellow to red with power;
+  * **curved swipe** = bending shot: the ball starts out wide and the spin brings it back in, like
+    the finger did. Full spin when the curve bulges 18% of its length from the chord; under 4% it is
+    ignored (a rotating thumb always draws a slight arc);
+  * **without the ball** a swipe is a "fire" in its direction: slide tackle, volley or header;
+  * set pieces work the same (penalty: the swipe picks the spot, even off target).
+* **Menu**: tap the rows (on the length row, left half = shorter, right half = longer). In a match
+  there is a pause button at the top; in pause RESUME and MENU.
+* The first touch asks for full screen and locks landscape where the browser allows (Android);
+  held upright it shows "TURN YOUR PHONE". A short vibration on shots (Android).
 
-**PC o smartphone, in automatico.** Su un PC la visuale è 384×288 (4:3, 48 m di campo in altezza)
-con scala intera, pixel nitidi, e si gioca da tastiera o gamepad. Su un telefono (schermo touch col lato
-corto sotto i 600 px) in orizzontale, durante la partita la visuale prende la forma dello schermo:
-492 px di larghezza, cioè tutta la larghezza del campo più un metro di tribuna per lato (non si
-scorre di lato, solo avanti e indietro), e l'altezza in proporzione (circa 34-37 m), così gli omini
-vengono circa il 40% più grandi. Il menu resta 4:3 ma riempie lo schermo; il radar va in alto a
-destra (sotto il pollice destro non si vedrebbe) e il pulsante pausa in alto al centro. La telecamera
-in C# riceve la dimensione della visuale con `GameHost.SetView`.
+**PC or phone, automatically.** On a PC the view is 384×288 (4:3, 48 m of pitch tall) at a whole
+scale, crisp pixels, played with keyboard or gamepad. On a phone (touch screen with the short side
+under 600 px) held sideways, during a match the view takes the screen's shape: 492 px wide, i.e. the
+whole width of the pitch plus a metre of stand either side (no sideways scrolling, only up and
+down), and the height in proportion (about 34-37 m), so the players come out about 40% bigger. The
+menu stays 4:3 but fills the screen; the radar goes top right (under the right thumb it would be
+hidden) and the pause button top centre. The C# camera gets the view size through `GameHost.SetView`.
 
-Lato C#: i tocchi diventano il bit Fire per qualche frame; lo swipe passa da `GameHost.TouchSwipe`
-→ `Match.QueueSwipe(direzione, potenza, effetto)` e viene usato al tick successivo (o scartato dopo
-0,25 s se il giocatore è a terra). Con `?debug` nell'URL la pagina espone l'ultimo frame
-(`globalThis.__calcio`) per i test automatici nel browser.
+C# side: taps become the Fire bit for a few frames; a swipe goes through `GameHost.TouchSwipe` →
+`Match.QueueSwipe(direction, power, curl)` and is used on the next tick (or dropped after 0.25 s if
+the player is on the ground). With `?debug` in the URL the page exposes the last frame
+(`globalThis.__calcio`) for automated browser tests.
 
-## Modalità e opzioni
+## Modes and options
 
-Il menu ha cinque voci: **ALLENAMENTO**, **1 GIOCATORE CONTRO CPU**, **2 GIOCATORI**, **DURATA** e
-**OPZIONI** (frecce + fuoco, oppure tocco; nelle opzioni sinistra/destra cambia il valore, ESC torna
-indietro). Le opzioni valgono per le partite e per l'allenamento.
+The main menu has five rows: **TRAINING**, **1 PLAYER VS CPU**, **2 PLAYERS**, **MATCH LENGTH** and
+**OPTIONS** (arrows + fire, or touch; in the options left/right changes the value, Esc goes back).
+Options apply to matches and to training.
 
-* **Allenamento**: tu contro dieci birilli e un portiere vero, senza cronometro. I birilli sono fissi:
-  uno slalom al centro, due "difensori" al limite dell'area, due sulle fasce e uno sul primo palo
-  per i cross. La palla rimbalza sui birilli, e se ci entri in dribbling la perdi. Le rimesse sono
-  sempre tue: un tiro fuori torna come punizione da 25 m, e il portiere ti ridà sempre il pallone.
-  In basso scorrono i consigli (diversi per tastiera e touch).
-* **Meteo** (casuale di default, scelto a inizio partita):
-  * *pioggia*: la palla scivola (attrito 2,6 invece di 4 m/s²) e rimbalza bassa; il portiere trattiene
-    meno tiri e il pallone bagnato gli sfugge davanti, buono per la ribattuta;
-  * *neve*: campo bianco con linee blu, palla arancione, tutti più lenti del 10%, palla che si ferma prima;
-  * *fango*: chiazze in area e a centrocampo, la palla si pianta (attrito 7,5) e quasi non rimbalza;
-  * *vento*: 4-7 m/s a raffiche, sposta i palloni alti (più sono alti più deviano, fino a 3-4 m su
-    un lancio lungo) e lascia stare quelli rasoterra; la freccia in alto a sinistra dice da dove soffia.
-  I passaggi della CPU tengono conto dell'attrito del campo.
-* **Campo lunghissimo**: 525 m, cinque volte un campo vero, come nei cartoni. Tutto il resto è
-  identico a una partita normale: stesse strisce del prato, stesse aree, stesso radar (in scala,
-  scorre con la telecamera), stesso schieramento al calcio d'inizio. Le squadre restano un blocco
-  di 105 m che si sposta con il pallone: cambia solo quanta strada c'è da fare per arrivare in porta.
-* **Buche nel campo**: ogni 10-18 s si apre una buca nera (prima lampeggia due secondi con un "!",
-  poi resta aperta 14 s e si richiude). Il pallone le evita per magia, girandoci attorno; il
-  giocatore che controlli, se ci passa sopra, ci cade dentro (spunta solo la testa con le braccia che
-  si agitano) ed è **gol per gli avversari**. I giocatori della CPU le aggirano.
-* **Palla di fuoco**: ogni 20-35 s il pallone fuma per un secondo e mezzo (avviso grigio in alto)
-  e poi prende fuoco per 6 s (fiamme, scia di fumo, avviso rosso "NON TOCCARLA"). Chi lo tocca
-  mentre brucia (controllo, colpo di testa, parata, o ce l'ha ancora tra i piedi quando si accende)
-  non lo controlla: il pallone gli schizza via e lui viene **ammonito** (seconda gialla = rosso).
-  La CPU, quando fuma, se ne libera subito e, quando brucia, gli sta alla larga, portiere compreso.
+* **Training**: you against ten cones and a real keeper, no clock. The cones are fixed: a slalom in
+  the middle, two "defenders" at the edge of the box, two on the wings and one at the near post for
+  crosses. The ball bounces off the cones, and dribble into one and you lose it. Restarts are always
+  yours: a shot wide comes back as a free kick from 25 m, and the keeper always gives you the ball
+  back. Tips scroll at the bottom (different for keyboard and touch).
+* **Weather** (random by default, picked at kick-off):
+  * *rain*: the ball skids (friction 2.6 instead of 4 m/s²) and bounces low; the keeper holds fewer
+    shots and the wet ball squirms out in front of him, good for the rebound;
+  * *snow*: white pitch with blue lines, orange ball, everyone 10% slower, ball stops sooner;
+  * *mud*: patches in the boxes and midfield, the ball sticks (friction 7.5) and hardly bounces;
+  * *wind*: 4-7 m/s in gusts, pushes high balls (the higher the more, up to 3-4 m on a long ball)
+    and leaves ground passes alone; the arrow top left shows where it blows.
+  CPU passes take the pitch's friction into account.
+* **Endless pitch**: 525 m, five times a real pitch, like in the cartoons. Everything else is the
+  same as a normal match: same grass stripes, same boxes, same radar (to scale, scrolling with the
+  camera), same kick-off line-up. The teams stay a 105 m block moving with the ball: only the
+  distance to goal changes.
+* **Holes in the pitch**: every 10-18 s a black hole opens (it flashes for two seconds with a "!"
+  first, then stays open 14 s and closes). The ball magically steers round them; the player you
+  control falls in if he runs over one (only his head and waving arms stick out) and it is a **goal
+  for the other team**. CPU players go round them.
+* **Fireball**: every 20-35 s the ball smokes for a second and a half (grey warning at the top) then
+  catches fire for 6 s (flames, smoke trail, red "DON'T TOUCH IT" warning). Whoever touches it while
+  it burns (trap, header, save, or still on his feet when it lights up) cannot control it: the ball
+  flies off and he is **booked** (second yellow = red). The CPU gets rid of it as soon as it smokes
+  and keeps away while it burns, keeper included.
 
-Sempre attivi nelle partite (non in allenamento):
+Always on in matches (not in training):
 
-* **Specialità dei giocatori**: ogni squadra ha un *BOMBER* (tiri +12%), un'*ALA VELOCE* (+10% di
-  velocità) e un *MACELLAIO* (scivola tre volte più spesso, vince più contrasti, viene ammonito più
-  facilmente); a volte il portiere è una *SAPONETTA* (trattiene meno tiri e se li lascia scappare).
-  Quando uno di loro prende palla gli compare sopra la testa un cartellino colorato con numero e
-  specialità (al massimo una volta ogni 25 s per giocatore).
-* **Barella**: dopo un fallo cattivo (da dietro e sanzionato con un cartellino, circa una volta a
-  partita) chi lo subisce resta a terra con le stelline intorno alla testa. Entrano due scimmie con
-  una barella dalla linea laterale più vicina, lo caricano e lo portano fuori: la sua squadra gioca
-  con un uomo in meno (mai sotto i sette).
-* **Arresto**: a ogni espulsione entra un poliziotto che si avvicina al giocatore, lo ammanetta
-  ("CLICK!") e lo porta via tenendolo per il braccio, con il cartello "ARRESTATO!".
-  La punizione (e il cronometro) aspetta finché il giocatore non è sulla barella o in manette;
-  l'uscita dal campo avviene a gioco ripreso. Durante la scena la telecamera va a guardarla e gli
-  altri giocatori stanno a 7 m di distanza.
+* **Player specialities**: each team has a *GOAL MACHINE* (shots +12%), a *SPEEDY WINGER* (+10%
+  speed) and a *HATCHET MAN* (slides three times as often, wins more tackles, gets booked more
+  easily); sometimes the keeper is a *BUTTERFINGERS* (holds fewer shots and lets them slip). When one
+  of them gets the ball a coloured tag with number and speciality appears over his head (at most
+  once every 25 s per player).
+* **Stretcher**: after a nasty foul (from behind and carded, about once a match) the victim stays
+  down with stars round his head. Two monkeys come in with a stretcher from the nearest touchline,
+  load him and carry him off: his team plays a man down (never fewer than seven).
+* **Arrest**: at every sending-off a policeman walks up to the player, cuffs him ("CLICK!") and
+  marches him off by the arm, with an "ARRESTED!" sign. The free kick (and the clock) waits until
+  the player is on the stretcher or in cuffs; leaving the pitch happens with play under way. During
+  the scene the camera goes to watch it and the other players keep 7 m away.
 
-Con `?debug` nell'URL la console del browser ha `__calcio.debug('hole' | 'fire' | 'foul' | 'red')`
-per far comparire subito una buca davanti al tuo giocatore, la palla di fuoco, un fallo con barella
-o un'espulsione con arresto.
+With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red')`
+to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher
+or a sending-off with arrest.
 
-## Architettura
+## Architecture
 
 ```
-CalcioPixel.Core    logica di gioco pura (nessuna dipendenza dal browser), deterministica dato il seed
-CalcioPixel.Web     host Blazor WASM: un componente con il <canvas> e GameHost ([JSExport]/[JSImport])
-  wwwroot/js/game.js  renderer, input, audio: il lato JavaScript, volutamente sottile
-CalcioPixel.Tests   xUnit sul Core
+CalcioPixel.Core    pure game logic (no browser dependency), deterministic for a given seed
+CalcioPixel.Web     Blazor WASM host: one component with the <canvas>, and GameHost ([JSExport]/[JSImport])
+  wwwroot/js/game.js  renderer, input, audio: the JavaScript side, deliberately thin
+  wwwroot/js/i18n.js  every text the player sees, per language
+  wwwroot/js/touch.js touch controls
+CalcioPixel.Tests   xUnit on the Core
 ```
 
-**Il confine C# ↔ JS.** JavaScript tiene il ciclo `requestAnimationFrame` e a ogni frame chiama
-`GameHost.Frame(dt, p1, p2)` (`[JSExport]`), passando i tasti come bitmask. C# avanza la simulazione e
-riempie un unico `double[]` (layout in `RenderLayout.cs`: telecamera, punteggio, palla, meteo, buche,
-fuoco, fino a 32 sprite × 8 valori tra giocatori, birilli e attori delle scenette), che consegna con **una sola** chiamata `[JSImport] Render(Span<double>)` marshalata come
-`JSType.MemoryView`: è una vista sulla memoria WASM, niente copie per sprite né serializzazione. JS ne
-fa uno `slice()` e disegna. Così le chiamate di interop per frame sono due, qualunque sia il numero di
-oggetti in campo.
+**The C# ↔ JS boundary.** JavaScript keeps the `requestAnimationFrame` loop and calls
+`GameHost.Frame(dt, p1, p2)` (`[JSExport]`) every frame, passing the keys as a bitmask. C# advances
+the simulation and fills a single `double[]` (layout in `RenderLayout.cs`: camera, score, ball,
+weather, holes, fire, language, up to 32 sprites × 8 values for players, cones and scene actors),
+handed over with **one** `[JSImport] Render(Span<double>)` call marshalled as `JSType.MemoryView`:
+a view on WASM memory, no per-sprite copies or serialisation. JS takes a `slice()` and draws. So
+there are two interop calls per frame, whatever the number of objects on the pitch.
 
-**Timestep fisso.** `Game.Update` accumula il tempo reale e fa avanzare `Match` a 60 Hz esatti
-(`Match.Dt`), quindi la fisica è la stessa a 60, 120 o 144 Hz. Una pressione più corta di un tick
-viene trattenuta finché almeno un tick l'ha vista (altrimenti sui monitor a 120 Hz si perderebbero i
-tocchi brevi).
+**Fixed timestep.** `Game.Update` accumulates real time and steps `Match` at exactly 60 Hz
+(`Match.Dt`), so the physics is the same at 60, 120 or 144 Hz. A press shorter than a tick is held
+until at least one tick has seen it (otherwise short taps would be lost on 120 Hz monitors).
 
-**Pallone.** Posizione 2D sul piano più quota `Z`; gravità, rimbalzo con coefficiente di restituzione,
-attrito volvente costante a terra, resistenza dell'aria. L'effetto (`Spin`, rad/s) ruota il vettore
-velocità a ogni passo (`v += Perp(v) · spin · dt`): un Magnus semplificato che dà la curva a banana.
-In volo il pallone è integrato in 4 sottopassi per tick, così a 30 m/s non "salta" i pali (raggio 6 cm).
+**Ball.** 2D position on the ground plus height `Z`; gravity, bounce with a restitution coefficient,
+constant rolling friction on the ground, air drag. Spin (`Spin`, rad/s) rotates the velocity vector
+every step (`v += Perp(v) · spin · dt`): a simplified Magnus effect that gives the banana curve. In
+flight the ball is integrated in 4 substeps per tick, so at 30 m/s it does not "jump" the posts
+(6 cm radius).
 
-**Regole.** Gol (palla oltre la linea tra i pali e sotto la traversa), pali e traversa, rimesse
-laterali, calci d'angolo, rinvii dal fondo, calcio d'inizio, due tempi con cambio di campo, cartelloni
-a bordo campo, falli in scivolata con punizioni (barriera), rigori, gialli e rossi. Niente
-fuorigioco, come nei giochi arcade dell'epoca.
+**Rules.** Goals (ball over the line between the posts and under the bar), posts and bar,
+throw-ins, corners, goal kicks, kick-off, two halves with change of ends, advertising boards, sliding
+fouls with free kicks (wall), penalties, yellow and red cards. No offside, as in the arcade games of
+the time.
 
-**Ritmo.** Volutamente nervoso: accelerazione del giocatore controllato 140 m/s² (si gira e scatta
-quasi all'istante), CPU 55 m/s², corsa 8 m/s, tiri fino a 36 m/s, passaggi più tesi, telecamera
-più reattiva, calci piazzati battuti subito.
+**Pace.** Deliberately twitchy: the controlled player accelerates at 140 m/s² (turns and sprints
+almost instantly), CPU 55 m/s², running 8 m/s, shots up to 36 m/s, firmer passes, a responsive
+camera, set pieces taken at once.
 
-**IA.** Modulo 4-4-2: ogni giocatore ha una posizione "di casa" in coordinate relative alla squadra
-(X in [-1, 1], profondità 0-1) che si sposta col pallone e col possesso; i difensori restano tra palla
-e porta. Uno o due "inseguitori" per squadra vanno sul pallone (sul punto di atterraggio se è in aria,
-o sul punto di intercetto se rotola). Chi ha palla valuta a intervalli: tiro (probabilità crescente
-con la vicinanza), passaggio (punteggio = avanzamento + spazio del ricevente + linea di passaggio
-libera) o dribbling verso la porta schivando gli avversari davanti. Passaggi rasoterra con velocità
-calcolata perché arrivino a circa 8 m/s (`v0² = v1² + 2ad`), palloni alti quando la linea è chiusa.
-Il portiere si mette sulla bisettrice palla-porta, si tuffa sulla traiettoria prevista e para con una
-probabilità che cala con la velocità del tiro (una sola estrazione per calcio, via `Ball.KickId`).
+**AI.** 4-4-2: every player has a "home" position in team-relative coordinates (X in [-1, 1], depth
+0-1) that shifts with the ball and possession; defenders stay between ball and goal. One or two
+"chasers" per team go for the ball (its landing point if in the air, the intercept point if it
+rolls). The player on the ball decides at intervals: shot (more likely the closer), pass (score =
+progress + receiver's space + clear passing lane) or dribble towards goal, dodging the opponents in
+front. Ground passes are given the speed to arrive at about 8 m/s (`v0² = v1² + 2ad`), lofted balls
+when the lane is closed. The keeper stands on the ball-goal bisector, dives on the predicted path and
+saves with a probability that drops with shot speed (one draw per kick, via `Ball.KickId`).
 
-**Bilanciamento.** I test `Cpu_versus_cpu_plays_a_whole_match` giocano partite intere senza nessuno ai
-comandi. Su 20 partite da 2×4 minuti (con le specialità) la CPU fa in media circa 6 gol (5-6 con neve,
-fango e vento, 7-8 con la pioggia), 5 falli, 2 gialli, 0,4 rossi e 0,7 barelle a partita. Sul campo
-lunghissimo i gol scendono a meno di 2: c'è tanta strada da fare. Le buche non toccano le partite CPU contro CPU (ci
-cade solo il giocatore che controlli), la palla di fuoco quasi nessuna ammonizione alla CPU, che la evita. Su 40 rigori ne segna tra la metà e il 90% (test).
+**Balance.** The `Cpu_versus_cpu_plays_a_whole_match` tests play whole matches with nobody at the
+controls. Over 20 matches of 2×4 minutes (with specialities) the CPU averages about 6 goals (5-6 in
+snow, mud and wind, 7-8 in rain), 5 fouls, 2 yellows, 0.4 reds and 0.7 stretchers a match. On the
+endless pitch goals drop below 2: it is a long way to goal. Holes do not affect CPU v CPU matches
+(only the player you control falls in), and the fireball books the CPU almost never, since it keeps
+away. Out of 40 penalties it scores between half and 90% (test).
 
-**Grafica.** Omini disegnati a mano nel codice (`drawStanding`/`drawLying`), con luce da in alto a
-sinistra: ombra proiettata in diagonale verso il basso a destra (quella del pallone si allontana
-quando sale), lato destro di maglia, pantaloncini e braccio in ombra. Il pallone è volutamente
-fuori scala (4×4 pixel smussati, 5×5 quando è alto, contro omini di 11 pixel), perché si legga.
+**Graphics.** Players hand-drawn in code (`drawStanding`/`drawLying`), lit from the top left: a
+diagonal shadow down to the right (the ball's moves away as it rises), the right side of shirt,
+shorts and arm in shade. The ball is deliberately oversized (4×4 rounded pixels, 5×5 when high,
+against 11-pixel players) so it reads. The icon (`icon-192.png`, `icon-512.png`) is an original
+pixel ball with "UZ" on striped grass, drawn for this game.
 
 ## Download
 
-Release con trimming e `InvariantGlobalization`: circa 2,0 MB compressi Brotli (6,3 MB non compressi),
-quasi tutti runtime .NET. La logica di gioco (`CalcioPixel.Core.wasm`) pesa poche decine di KB.
+Release build with trimming and `InvariantGlobalization`: about 2.0 MB Brotli-compressed (6.3 MB
+uncompressed), almost all .NET runtime. The game logic (`CalcioPixel.Core.wasm`) is a few tens of KB.

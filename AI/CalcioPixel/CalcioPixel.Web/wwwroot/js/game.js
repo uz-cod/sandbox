@@ -1,8 +1,9 @@
-// Calcio Pixel: the thin JavaScript side.
+// UZ Soccer: the thin JavaScript side.
 // C# (WebAssembly) owns the game; this module only reads input, keeps the requestAnimationFrame
 // loop, and draws the frame buffer that C# hands over once per frame (see RenderLayout.cs).
 
 import { initTouch, touchButtons, drawTouch, touchEnabled, MENU_Y0, MENU_DY } from './touch.js';
+import { T, setLang, langNames, guessLang } from './i18n.js';
 
 // ---------------------------------------------------------------- layout (keep in sync with RenderLayout.cs)
 const L = {
@@ -12,12 +13,11 @@ const L = {
   Card: 23, CardTeam: 24, CardNumber: 25,
   MenuPage: 26, OptWeather: 27, OptLong: 28, OptHoles: 29, OptFire: 30, Training: 31, PitchHalfLength: 32,
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
-  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66,
+  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67,
   PlayersStart: 72, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Cuffed: 1024 };
 const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5 };
-const WEATHER_NAMES = ['CASUALE', 'SERENO', 'PIOGGIA', 'NEVE', 'FANGO', 'VENTO'];
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
 
@@ -34,7 +34,6 @@ let pitchKey = '52.5|1';
 const MARGIN = 8;             // metres of stadium drawn around the lines
 const GOAL_HW = 3.66, GOAL_H = 2.44, GOAL_D = 2;
 
-const TEAMS = ['ROSSI', 'AZZURRI'];
 const KITS = [
   { shirt: '#d62828', shade: '#8f1a1a', trim: '#ffffff', shorts: '#ffffff', shortsShade: '#c4c4c4', socks: '#d62828', dot: '#ff4d4d' },
   { shirt: '#4aa3df', shade: '#2b6f9e', trim: '#1d3557', shorts: '#1d3557', shortsShade: '#0f1e33', socks: '#4aa3df', dot: '#7cc8ff' },
@@ -47,9 +46,7 @@ const SKINS = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#f6d3b3'];
 const HAIRS = ['#2b1b0e', '#5a3a1a', '#111111', '#c9a227', '#7a3b12'];
 const MARKERS = ['', '#ffe14d', '#4dd9ff'];
 
-const MESSAGES = ['', "CALCIO D'INIZIO", 'GOL!', 'RIMESSA LATERALE', "CALCIO D'ANGOLO",
-  'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!',
-  'PUNIZIONE', 'RIGORE!', 'CADUTO NELLA BUCA! GOL', 'SCOTTA!', 'ESCE IN BARELLA!'];
+const MSG = { Goal: 2, FullTime: 7 };   // MatchMessage values that get their own layout
 
 let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '', lastInput = 0;
 
@@ -76,10 +73,39 @@ export async function start() {
   const exports = await runtime.getAssemblyExports('CalcioPixel.Web.dll');
   host = exports.CalcioPixel.Web.GameHost;
   try { version = host.Version(); } catch { version = ''; }
+  restoreSettings();
   resize();   // now C# can be told the view size
   // Test hook for automated browser checks: ?debug exposes the last frame buffer (read-only use).
   if (new URLSearchParams(location.search).has('debug')) globalThis.__calcio = { frame: () => frame, L, debug: cmd => host?.Debug(cmd) };
   requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- saved settings (localStorage)
+// Language and options survive a reload. First visit: no saved language, so the game opens the
+// language page on the browser's language.
+const SAVE_KEY = 'uzsoccer.settings';
+let savedJson = '';
+
+function restoreSettings() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { s = null; }
+  if (s && Number.isInteger(s.lang)) {
+    host.SetLanguage(s.lang, false);
+    host.SetOptions(s.weather ?? 0, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4);
+  } else {
+    host.SetLanguage(guessLang(), true);
+  }
+}
+
+function saveSettings(f) {
+  if (f[L.Screen] !== 0 || f[L.MenuPage] === 2) return;   // the language page is a choice in progress
+  const json = JSON.stringify({
+    lang: f[L.Language], weather: f[L.OptWeather], long: !!f[L.OptLong], holes: !!f[L.OptHoles],
+    fire: !!f[L.OptFire], minutes: f[L.Duration],
+  });
+  if (json === savedJson) return;
+  savedJson = json;
+  try { localStorage.setItem(SAVE_KEY, json); } catch { /* private mode: just not saved */ }
 }
 
 /** Called by C# from inside Frame(): copy the MemoryView, it is only valid during the call. */
@@ -94,6 +120,8 @@ function loop(ts) {
   host.Frame(dt, p1, p2);
   layout();   // cheap unless the screen, the window or the input mode changed
   if (frame) {
+    setLang(frame[L.Language]);
+    saveSettings(frame);
     draw(frame);
     sound(frame);
   }
@@ -217,6 +245,7 @@ const GLYPHS = {
   "'": '010010000000000', '/': '001001010100100', '>': '100010001010100', '<': '001010100010001',
   '+': '000010111010000', '=': '000111000111000', ',': '000000000010100', '(': '010100100100010',
   ')': '010001001001010', '?': '110001010000010',
+  'Ñ': '111000110101101', '¡': '010000010010010',
   '#': '0101011111010101111101010',   // 5 px wide: glyph width = length / 5
 
 };
@@ -562,9 +591,9 @@ function drawActor(f, o, time) {
       drawStanding(sx, sy, dir, frameNo, loaded ? F.Cuffed : 0, KITS[team], skin, hair);
       if (phase === 1 && !loaded) {
         // Being handcuffed: CLICK!
-        if (Math.floor(time * 8) % 2) text('CLICK!', sx - 12, sy - 22, '#ffffff', 1, '#000');
+        if (Math.floor(time * 8) % 2) text(T().click, sx - 12, sy - 22, '#ffffff', 1, '#000');
       } else if (loaded && Math.floor(time * 3) % 2) {
-        const label = 'ARRESTATO!';
+        const label = T().arrested;
         const w = textWidth(label, 1) + 4, x = sx - (w >> 1), y = sy - 24;
         rectPx(x - 1, y - 1, w + 2, 11, '#000000');
         rectPx(x, y, w, 9, '#e3262b');
@@ -588,19 +617,16 @@ function drawInHole(sx, sy, team, number, time) {
 }
 
 // A player's speciality, in a tag over his head when he gets the ball.
-const TRAITS = [null,
-  { name: 'BOMBER', color: '#ff5a3c' },
-  { name: 'ALA VELOCE', color: '#4dd2ff' },
-  { name: 'MACELLAIO', color: '#c08bff' },
-  { name: 'SAPONETTA', color: '#ffe14d' }];
+const TRAIT_COLORS = [null, '#ff5a3c', '#4dd2ff', '#c08bff', '#ffe14d'];
 
 function drawTraitTag(f, time) {
-  const tr = TRAITS[f[L.TraitKind]];
-  if (!tr) return;
+  const kind = f[L.TraitKind];
+  if (!TRAIT_COLORS[kind]) return;
+  const tr = { name: T().traits[kind - 1], color: TRAIT_COLORS[kind] };
   for (let i = 0; i < f[L.PlayerCount]; i++) {
     const o = L.PlayersStart + i * L.Stride;
     if (f[o + 2] !== f[L.TraitTeam] || f[o + 6] !== f[L.TraitNumber] || (f[o + 5] & (F.Cone | F.Actor))) continue;
-    const label = `N.${f[o + 6]} ${tr.name}`;
+    const label = `${T().number(f[o + 6])} ${tr.name}`;
     const w = textWidth(label, 1) + 4, x = SX(f[o]) - (w >> 1), y = SY(f[o + 1]) - 24 - (Math.floor(time * 4) & 1);
     rectPx(x - 1, y - 1, w + 2, 11, '#000000');
     rectPx(x, y, w, 9, tr.color);
@@ -651,8 +677,8 @@ function drawWeather(f, weather, time) {
 function drawWindSock(f, x, y) {
   const wx = f[L.WindX], wy = f[L.WindY], len = Math.hypot(wx, wy);
   if (len < 0.1) return;
-  text('VENTO', x, y, '#cfe8ff', 1, null);
-  const cx = x + textWidth('VENTO ') + 8, cy = y + 3, ux = wx / len, uy = wy / len, l = 3 + len;
+  text(T().wind, x, y, '#cfe8ff', 1, null);
+  const cx = x + textWidth(T().wind + ' ') + 8, cy = y + 3, ux = wx / len, uy = wy / len, l = 3 + len;
   ctx.fillStyle = '#ffffff';
   for (let k = -l; k <= l; k++) ctx.fillRect(Math.round(cx + ux * k), Math.round(cy + uy * k), 1, 1);
   for (const side of [-1, 1]) {
@@ -862,32 +888,13 @@ function drawCone(sx, sy) {
   rectPx(sx - 2, sy - 3, 1, 2, '#c95300');
 }
 
-const TRAINING_TIPS_KEYS = [
-  'SLALOM TRA I BIRILLI: SE LI TOCCHI PERDI PALLA',
-  'TOCCO BREVE DI FUOCO = PASSAGGIO A UN COMPAGNO',
-  'TIENI PREMUTO FUOCO PER TIRARE: PIU A LUNGO, PIU FORTE',
-  'DOPO IL TIRO: LEVA DI LATO = EFFETTO A GIRO',
-  'DOPO IL TIRO: LEVA AVANTI = PALLA BASSA, INDIETRO = ALTA',
-  'IL PORTIERE TI RIDA SEMPRE LA PALLA',
-  'SENZA PALLA: FUOCO = SCIVOLATA O CAMBIO GIOCATORE',
-];
-const TRAINING_TIPS_TOUCH = [
-  'SLALOM TRA I BIRILLI: SE LI TOCCHI PERDI PALLA',
-  'TOCCO A DESTRA = PASSAGGIO A UN COMPAGNO',
-  'SWIPE = TIRO NELLA DIREZIONE DEL DITO',
-  'SWIPE VELOCE = TIRO FORTE',
-  'SWIPE CURVO = TIRO A GIRO, LA PALLA SEGUE LA CURVA',
-  'IL PORTIERE TI RIDA SEMPRE LA PALLA',
-  'SENZA PALLA: SWIPE = SCIVOLATA',
-];
-
 function drawTrainingHud(f, time) {
   rectPx(0, 0, VW, 9, 'rgba(0,0,0,0.6)');
   rectPx(3, 2, 5, 5, '#ff7a1a');
-  text('ALLENAMENTO', 10, 2, '#ffffff', 1, null);
-  const goals = `GOL ${f[L.ScoreA]}`;
+  text(T().training, 10, 2, '#ffffff', 1, null);
+  const goals = T().goals(f[L.ScoreA]);
   text(goals, VW - textWidth(goals) - 4, 2, '#ffe14d', 1, null);
-  const tips = touchEnabled() ? TRAINING_TIPS_TOUCH : TRAINING_TIPS_KEYS;
+  const tips = touchEnabled() ? T().tipsTouch : T().tipsKeys;
   const tip = tips[Math.floor(time / 6) % tips.length];
   // Under the scoreboard on a PC (the radar is bottom right), at the bottom on a phone (radar top right).
   const y = phone ? VH - 14 : 13;
@@ -899,14 +906,14 @@ function drawHud(f, time) {
   if (f[L.Training]) { drawTrainingHud(f, time); drawHudCommon(f, time); return; }
   // Scoreboard.
   rectPx(0, 0, VW, 9, 'rgba(0,0,0,0.6)');
-  const sa = String(f[L.ScoreA]), sb = String(f[L.ScoreB]);
+  const sa = String(f[L.ScoreA]), sb = String(f[L.ScoreB]), TEAMS = T().teams;
   rectPx(3, 2, 5, 5, KITS[0].shirt);
   text(`${TEAMS[0]} ${sa}`, 10, 2, '#ffffff', 1, null);
   const mid = 10 + textWidth(`${TEAMS[0]} ${sa}`) + 4;
   text('-', mid, 2, '#aaaaaa', 1, null);
   text(`${sb} ${TEAMS[1]}`, mid + 8, 2, '#ffffff', 1, null);
   rectPx(mid + 8 + textWidth(`${sb} ${TEAMS[1]}`) + 3, 2, 5, 5, KITS[1].shirt);
-  const clock = `${f[L.Half] === 1 ? '1T' : '2T'} ${String(f[L.Minute]).padStart(2, '0')}'`;
+  const clock = `${T().half(f[L.Half])} ${String(f[L.Minute]).padStart(2, '0')}'`;
   text(clock, VW - textWidth(clock) - 4, 2, '#ffe14d', 1, null);
   drawHudCommon(f, time);
 }
@@ -915,7 +922,7 @@ function drawHud(f, time) {
 function drawHudCommon(f, time) {
   const fire = f[L.FireState];
   if (fire && Math.floor(time * 4) % 2 === 0) {
-    const label = fire === 2 ? 'PALLA DI FUOCO! NON TOCCARLA' : 'ATTENZIONE: LA PALLA FUMA!';
+    const label = fire === 2 ? T().fireBurning : T().fireSmoking;
     const y = phone ? 34 : 26;   // on a phone, clear of the pause button
     rectPx(0, y - 3, VW, 13, fire === 2 ? 'rgba(160,20,0,0.75)' : 'rgba(60,60,60,0.7)');
     textCentered(label, y, fire === 2 ? '#ffe14d' : '#ffffff', 1, null);
@@ -923,27 +930,28 @@ function drawHudCommon(f, time) {
   if (f[L.Weather] === W.Wind) drawWindSock(f, 4, f[L.Training] && !phone ? 26 : 13);
 
   // Big messages.
-  const msg = MESSAGES[f[L.Message]] ?? '';
-  if (msg === 'GOL!') {
+  const tx = T(), TEAMS = tx.teams;
+  const msgId = f[L.Message], msg = tx.messages[msgId] ?? '';
+  if (msgId === MSG.Goal) {
     const colors = ['#ffe14d', '#ffffff', '#ff4d4d'];
-    textCentered('GOL!', 96, colors[Math.floor(time * 8) % colors.length], 6, '#000');
+    textCentered(msg, 96, colors[Math.floor(time * 8) % colors.length], 6, '#000');
   } else if (msg) {
-    const isFull = msg === 'FINALE';
+    const isFull = msgId === MSG.FullTime;
     if (f[L.Weather] === W.Snow) rectPx(0, (isFull ? 100 : 40) - 4, VW, isFull ? 28 : 18, 'rgba(0,0,0,0.35)');   // white on snow
     textCentered(msg, isFull ? 100 : 40, '#ffffff', isFull ? 4 : 2, '#000');
     if (isFull) {
       const a = f[L.ScoreA], b = f[L.ScoreB];
-      const verdict = a === b ? 'PAREGGIO' : `VINCONO GLI ${a > b ? TEAMS[0] : TEAMS[1]}`;
+      const verdict = a === b ? tx.draw : tx.wins(a > b ? TEAMS[0] : TEAMS[1]);
       textCentered(`${TEAMS[0]} ${a} - ${b} ${TEAMS[1]}`, 128, '#ffe14d', 2);
       textCentered(verdict, 146, '#ffffff', 1);
-      if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? 'TOCCA PER IL MENU' : 'PREMI FUOCO PER IL MENU', 170, '#ffffff', 1);
+      if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? tx.tapForMenu : tx.fireForMenu, 170, '#ffffff', 1);
     }
   }
 
   const card = f[L.Card];
   if (card) {
     // The referee's card, held up, with who it is for.
-    const label = `${card === 2 ? 'ESPULSO' : 'AMMONITO'} ${TEAMS[f[L.CardTeam]]} N.${f[L.CardNumber]}`;
+    const label = `${card === 2 ? tx.sentOff : tx.booked} ${TEAMS[f[L.CardTeam]]} ${tx.number(f[L.CardNumber])}`;
     const w = textWidth(label, 1) + 16, x0 = Math.round((VW - w) / 2), y0 = 62;
     rectPx(x0 - 1, y0 - 1, w + 2, 13, '#000000');
     rectPx(x0, y0, w, 11, 'rgba(20,20,20,0.85)');
@@ -954,14 +962,14 @@ function drawHudCommon(f, time) {
 
   const waiting = f[L.WaitingTaker];
   if (waiting && !msg && Math.floor(time * 2.5) % 2 === 0) {
-    const who = f[L.Humans] === 2 ? `G${waiting}: ` : '';
-    textCentered(touchEnabled() ? 'TOCCA O FAI SWIPE PER BATTERE' : `${who}PREMI FUOCO PER BATTERE`, 228, MARKERS[waiting], 2);
+    const who = f[L.Humans] === 2 ? tx.player(waiting) : '';
+    textCentered(touchEnabled() ? tx.tapToTake : tx.fireToTake(who), 228, MARKERS[waiting], 2);
   }
 
   if (f[L.Paused]) {
     rectPx(0, 0, VW, VH, 'rgba(0,0,0,0.5)');
-    textCentered('PAUSA', 120, '#ffffff', 4);
-    if (!touchEnabled()) textCentered('P PER RIPRENDERE   ESC MENU', 150, '#cccccc', 1);
+    textCentered(tx.paused, 120, '#ffffff', 4);
+    if (!touchEnabled()) textCentered(tx.pauseKeys, 150, '#cccccc', 1);
     if (!touchEnabled()) drawKeyTest(180);
 
   }
@@ -972,17 +980,17 @@ function drawHudCommon(f, time) {
 // Key test for the pause screen: what the game actually receives, live. If a direction + fire chord
 // does not light FUOCO, the keyboard is dropping the key (ghosting), not the game.
 function drawKeyTest(y) {
-  const keyTest = [['SU', BTN.Up], ['GIU', BTN.Down], ['SIN', BTN.Left], ['DES', BTN.Right], ['FUOCO', BTN.Fire]];
-  const line = 'PROVA TASTI: ' + keyTest.map(k => k[0]).join(' ');
+  const tx = T(), bits = [BTN.Up, BTN.Down, BTN.Left, BTN.Right, BTN.Fire];
+  const keyTest = tx.keyNames.map((k, i) => [k, bits[i]]);
+  const line = tx.keyTest + ' ' + tx.keyNames.join(' ');
   let kx = Math.round((VW - textWidth(line)) / 2);
-  text('PROVA TASTI:', kx, y, '#cccccc', 1, null);
-  kx += textWidth('PROVA TASTI: ');
+  text(tx.keyTest, kx, y, '#cccccc', 1, null);
+  kx += textWidth(tx.keyTest + ' ');
   for (const [label, bit] of keyTest) {
     text(label, kx, y, lastInput & bit ? '#ffe14d' : '#55657a', 1, null);
     kx += textWidth(label + ' ');
   }
-  textCentered('TIENI PREMUTI DIREZIONE E FUOCO: SE FUOCO NON SI ACCENDE', y + 12, '#999999', 1, null);
-  textCentered('LA TASTIERA PERDE IL TASTO. PROVA INVIO, SHIFT O IL GAMEPAD', y + 22, '#999999', 1, null);
+  tx.keyTestHelp.forEach((s, i) => textCentered(s, y + 12 + i * 10, '#999999', 1, null));
 }
 
 function drawRadar(f, time) {
@@ -1014,42 +1022,32 @@ function drawRadar(f, time) {
   if (inRadar(f[L.BallY]) && Math.floor(time * 6) % 2 === 0) rectPx(RX(f[L.BallX]), RY(f[L.BallY]), f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? '#ff5a1a' : '#ffffff');
 }
 
-const OPTION_HELP = [
-  ['PIOGGIA: LA PALLA SCIVOLA E RIMBALZA BASSA', 'NEVE: PALLA ARANCIONE, CAMPO LENTO', 'FANGO: LA PALLA SI FERMA PRIMA', 'VENTO: DEVIA I PALLONI ALTI'],
-  ['UN CAMPO CHE NON FINISCE MAI, COME NEI CARTONI ANIMATI', 'TUTTO UGUALE, MA LUNGO CINQUE VOLTE: 525 METRI', 'TANTA CORSA PRIMA DI ARRIVARE IN PORTA'],
-  ['OGNI TANTO SI APRE UNA BUCA NERA: PRIMA LAMPEGGIA', 'SE CI PASSI SOPRA CI CADI DENTRO E GOL PER GLI AVVERSARI', 'LA PALLA INVECE LE EVITA PER MAGIA'],
-  ['OGNI TANTO IL PALLONE FUMA E POI PRENDE FUOCO', 'CHI LO TOCCA MENTRE BRUCIA VIENE AMMONITO', 'LA SECONDA GIALLA E ESPULSIONE: STAGLI LONTANO!'],
-];
-
 function drawOptionsHelp(f, sel) {
   rectPx(0, 196, VW, 70, 'rgba(0,0,0,0.5)');
-  textCentered('LE OPZIONI VALGONO PER PARTITE E ALLENAMENTO', 201, '#ffe14d', 1);
-  const lines = OPTION_HELP[sel] ?? [touchEnabled() ? 'TOCCA PER TORNARE AL MENU' : 'FUOCO O ESC PER TORNARE AL MENU'];
+  const tx = T();
+  textCentered(tx.optionsApply, 201, '#ffe14d', 1);
+  const lines = tx.optionHelp[sel] ?? [touchEnabled() ? tx.tapBack : tx.fireBack];
   lines.forEach((s, i) => textCentered(s, 215 + i * 10, '#dddddd', 1));
-  textCentered(touchEnabled() ? 'TOCCA A SINISTRA O A DESTRA DI UNA VOCE PER CAMBIARLA' : 'SINISTRA / DESTRA O FUOCO PER CAMBIARE', 256, '#8b98a9', 1);
+  textCentered(touchEnabled() ? tx.tapChange : tx.keysChange, 256, '#8b98a9', 1);
 }
 
 function drawMenu(f, time) {
   rectPx(0, 0, VW, VH, 'rgba(5,10,20,0.55)');
+  const tx = T(), page = f[L.MenuPage];
 
-  textCentered('CALCIO PIXEL', 26, '#ffe14d', 5, '#b3261e');
-  textCentered(f[L.MenuPage] === 1 ? 'OPZIONI' : 'CALCIO ANNI 90 IN C# E WEBASSEMBLY', 60, '#cfe8ff', 1);
+  textCentered('UZ SOCCER', 26, '#ffe14d', 5, '#b3261e');
+  const subtitle = page === 1 ? tx.options : page === 2 ? 'LINGUA - LANGUAGE - IDIOMA' : tx.subtitle;
+  textCentered(subtitle, 60, '#cfe8ff', 1);
 
-  const page = f[L.MenuPage];
-  const yes = v => v ? 'SI' : 'NO';
-  const items = page === 0 ? [
-    'ALLENAMENTO',
-    '1 GIOCATORE CONTRO CPU',
-    '2 GIOCATORI',
-    `DURATA PARTITA: < ${f[L.Duration]} MIN >`,
-    'OPZIONI',
-  ] : [
-    `METEO: < ${WEATHER_NAMES[f[L.OptWeather]]} >`,
-    `CAMPO LUNGHISSIMO: ${yes(f[L.OptLong])}`,
-    `BUCHE NEL CAMPO: ${yes(f[L.OptHoles])}`,
-    `PALLA DI FUOCO: ${yes(f[L.OptFire])}`,
-    'INDIETRO',
-  ];
+  const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
+  const items = page === 0 ? tx.main(f[L.Duration]) : page === 1 ? [
+    `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
+    `${rows[1]}: ${yesNo(f[L.OptLong])}`,
+    `${rows[2]}: ${yesNo(f[L.OptHoles])}`,
+    `${rows[3]}: ${yesNo(f[L.OptFire])}`,
+    `${rows[4]}: < ${tx.langName} >`,
+    rows[5],
+  ] : langNames;
   const sel = f[L.MenuIndex];
   items.forEach((s, i) => {
     const y = MENU_Y0 + i * MENU_DY;
@@ -1064,27 +1062,33 @@ function drawMenu(f, time) {
     drawOptionsHelp(f, sel);
     return;
   }
+  if (page === 2) {
+    // Arcade-style blinking prompt, in the language under the cursor.
+    if (Math.floor(time * 2) % 2 === 0)
+      textCentered(touchEnabled() ? tx.languageHelpTouch : tx.languageHelpKeys, 150, '#ffe14d', 1);
+    drawLogoBall(VW / 2, 222, time);
+    return;
+  }
 
-  const help = touchEnabled() ? [
-    'TOCCA UNA VOCE PER SCEGLIERE',
-    'POLLICE SINISTRO: JOYSTICK, APPARE DOVE APPOGGI IL DITO',
-    'POLLICE DESTRO: TOCCO = PASSAGGIO   SWIPE = TIRO',
-    'SWIPE VELOCE = TIRO FORTE   SWIPE CURVO = TIRO A GIRO',
-    'SENZA PALLA: SWIPE = SCIVOLATA IN QUELLA DIREZIONE',
-    'TIENI IL TELEFONO IN ORIZZONTALE',
-  ] : [
-    'MUOVI: FRECCE O WASD     FUOCO: SPAZIO O INVIO',
-    '2 GIOCATORI: G1 WASD + SPAZIO   G2 FRECCE + INVIO',
-    'TOCCO BREVE = PASSAGGIO     TIENI PREMUTO = TIRO',
-    'SUBITO DOPO IL TIRO LA LEVA DA EFFETTO E ALZA/ABBASSA',
-    'SENZA PALLA: FUOCO = SCIVOLATA   P PAUSA   ESC MENU',
-    'GAMEPAD SUPPORTATI  -  CLICCA QUI SE I TASTI NON RISPONDONO',
-  ];
+  const help = touchEnabled() ? tx.helpTouch : tx.helpKeys;
   rectPx(0, 196, VW, 70, 'rgba(0,0,0,0.5)');
   help.forEach((s, i) => textCentered(s, 201 + i * 10, i === 3 ? '#ffe14d' : '#dddddd', 1));
-  textCentered('ROSSI E AZZURRI SONO SQUADRE DI FANTASIA', 274, '#6e7d91', 1, null);
+  textCentered(tx.footer, 274, '#6e7d91', 1, null);
   // Which build is this? Lets testers see at a glance that the new version has loaded.
   if (version) text(version, VW - textWidth(version) - 3, 281, '#6e7d91', 1, null);
+}
+
+// The game's emblem, as in the icon: a big pixel ball with UZ on it, bouncing.
+function drawLogoBall(cx, cy, time) {
+  const r = 14, bob = Math.round(Math.abs(Math.sin(time * 3)) * -8);
+  const x0 = Math.round(cx), y0 = Math.round(cy) + bob;
+  rectPx(x0 - r + 3, Math.round(cy) + r + 1, 2 * r - 6, 3, 'rgba(0,0,0,0.4)');
+  for (let y = -r; y <= r; y++) {
+    const w = Math.round(Math.sqrt(r * r - y * y));
+    rectPx(x0 - w, y0 + y, 2 * w + 1, 1, y > r * 0.55 ? '#c9c9c9' : '#ffffff');
+  }
+  for (const [px, py] of [[-9, -7], [7, -9], [-10, 6], [9, 5], [-1, 10]]) rectPx(x0 + px - 1, y0 + py - 1, 3, 3, '#1b1b1b');
+  text('UZ', x0 - 7, y0 - 4, '#e3262b', 2, null);
 }
 
 // ---------------------------------------------------------------- sound (WebAudio, synthesised)

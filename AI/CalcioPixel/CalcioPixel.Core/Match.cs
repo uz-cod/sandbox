@@ -66,7 +66,7 @@ public sealed class Match
         HalfLength = PitchHalfLength;
         HalfDuration = Options.Training ? 1e9f : halfDurationSeconds;
 
-        Teams = [new Team(0, "ROSSI", attacksUp: true), new Team(1, "AZZURRI", attacksUp: false)];
+        Teams = [new Team(0, "REDS", attacksUp: true), new Team(1, "BLUES", attacksUp: false)];
         Teams[0].Opponent = Teams[1];
         Teams[1].Opponent = Teams[0];
         if (humans >= 1) Teams[0].Human = new HumanController(0);

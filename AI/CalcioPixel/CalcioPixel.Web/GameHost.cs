@@ -41,6 +41,15 @@ public static partial class GameHost
     [JSExport]
     internal static void MenuTouch(int item, int side) => TheGame.MenuTouch(item, side);
 
+    /// <summary>Language 0 Italian, 1 English, 2 Spanish; ask = first run, show the language page.</summary>
+    [JSExport]
+    internal static void SetLanguage(int language, bool ask) => TheGame.SetLanguage(language, ask);
+
+    /// <summary>Settings saved by the browser on a previous visit.</summary>
+    [JSExport]
+    internal static void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes) =>
+        TheGame.SetOptions(weather, longPitch, holes, fireBall, durationMinutes);
+
     /// <summary>Developer shortcuts for the ?debug page: "hole", "fire", "foul", "red".</summary>
     [JSExport]
     internal static void Debug(string command) => TheGame.Debug(command);

@@ -1,4 +1,4 @@
-// Calcio Pixel: touch controls designed for a phone held in landscape.
+// UZ Soccer: touch controls designed for a phone held in landscape.
 //
 //   Left thumb  - floating joystick: it appears wherever the thumb lands on the left half, so there is
 //                 nothing to find; 8 directions, like the stick.
@@ -8,10 +8,12 @@
 //                 curved swipe = banana shot: the ball starts out wide and bends back like the finger did;
 //                 without the ball a swipe is a slide (or volley/header) in that direction.
 //   Menu        - tap the rows; the duration row is left half shorter, right half longer.
-//   Match       - pause button top right; in pause, RIPRENDI / MENU.
+//   Match       - pause button top right; in pause, RESUME / MENU (in the player's language).
 //
 // The game logic is in C#: taps become the Fire bit for a few frames, swipes go to
 // GameHost.TouchSwipe(dx, dy, power, curl) with a free direction, power and curl.
+
+import { T } from './i18n.js';
 
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16 };
 
@@ -35,8 +37,8 @@ export function initTouch(d) {
 
   ui = document.createElement('div');
   ui.id = 'touch-ui';
-  ui.innerHTML = '<button id="t-pause" aria-label="Pausa">II</button>' +
-    '<div id="t-paused"><button id="t-resume">RIPRENDI</button><button id="t-menu">MENU</button></div>';
+  ui.innerHTML = '<button id="t-pause">II</button>' +
+    '<div id="t-paused"><button id="t-resume"></button><button id="t-menu"></button></div>';
   document.body.appendChild(ui);
   pauseBtn = ui.querySelector('#t-pause');
   resumeBtn = ui.querySelector('#t-resume');
@@ -48,7 +50,6 @@ export function initTouch(d) {
 
   const rotate = document.createElement('div');
   rotate.id = 'rotate';
-  rotate.textContent = 'RUOTA IL TELEFONO';
   document.body.appendChild(rotate);
 
   if (matchMedia('(pointer: coarse)').matches) enable();
@@ -177,7 +178,8 @@ function finishGesture(pts) {
 }
 
 // Menu rows, shared with drawMenu in game.js.
-export const MENU_Y0 = 82, MENU_DY = 18, MENU_ROWS = 5;
+export const MENU_Y0 = 82, MENU_DY = 18;
+const MENU_ROWS = [5, 6, 3];   // per page: main, options, language (Game.PageRows)
 
 function menuTap(x, y) {
   const host = deps.getHost(), f = deps.getFrame();
@@ -186,7 +188,7 @@ function menuTap(x, y) {
   const [VW, VH] = deps.view();
   const vx = (x - r.left) / r.width * VW, vy = (y - r.top) / r.height * VH;
   // Rows as drawn by drawMenu: y = MENU_Y0 + i * MENU_DY, text 10 px high at scale 2.
-  for (let i = 0; i < MENU_ROWS; i++) {
+  for (let i = 0; i < MENU_ROWS[f[deps.L.MenuPage]]; i++) {
     const top = MENU_Y0 + i * MENU_DY - 4;
     if (vy >= top && vy < top + MENU_DY) {
       host.MenuTouch(i, vx < VW / 2 ? -1 : 1);
@@ -214,8 +216,21 @@ export function touchButtons() {
 }
 
 /** Called once per animation frame after the game is drawn. */
+let textLang = null;
+/** The HTML labels (pause buttons, rotate notice) follow the game's language. */
+function updateLabels() {
+  const tx = T();
+  if (textLang === tx) return;
+  textLang = tx;
+  pauseBtn.setAttribute('aria-label', tx.pause);
+  resumeBtn.textContent = tx.resume;
+  menuBtn.textContent = tx.menu;
+  document.getElementById('rotate').textContent = tx.rotate;
+}
+
 export function drawTouch() {
   if (!enabled) return;
+  updateLabels();
   const w = innerWidth, h = innerHeight;
   octx.clearRect(0, 0, w, h);
 
@@ -232,9 +247,9 @@ export function drawTouch() {
     octx.fillStyle = 'rgba(255,225,77,0.55)';
     octx.beginPath(); octx.arc(joy.x, joy.y, r * 0.42, 0, Math.PI * 2); octx.fill();
   } else {
-    hint(w * 0.13, h * 0.78, r, 'MUOVI');
+    hint(w * 0.13, h * 0.78, r, T().move);
   }
-  if (swipe.id === -1 && !trail) hint(w * 0.87, h * 0.78, r, 'TOCCA = PASSA', 'SWIPE = TIRA');
+  if (swipe.id === -1 && !trail) hint(w * 0.87, h * 0.78, r, T().tapPass, T().swipeShoot);
 
   // The finger's path: while drawing it, and fading out after the shot.
   const now = performance.now();
