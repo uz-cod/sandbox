@@ -915,7 +915,7 @@ function drawHudCommon(f, time) {
   const fire = f[L.FireState];
   if (fire && Math.floor(time * 4) % 2 === 0) {
     const label = fire === 2 ? 'PALLA DI FUOCO! NON TOCCARLA' : 'ATTENZIONE: LA PALLA FUMA!';
-    const y = phone ? 12 : 26;
+    const y = phone ? 34 : 26;   // on a phone, clear of the pause button
     rectPx(0, y - 3, VW, 13, fire === 2 ? 'rgba(160,20,0,0.75)' : 'rgba(60,60,60,0.7)');
     textCentered(label, y, fire === 2 ? '#ffe14d' : '#ffffff', 1, null);
   }
