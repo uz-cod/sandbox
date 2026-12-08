@@ -194,9 +194,9 @@ public class TraitTests
 public class OptionTests
 {
     [Fact]
-    public void Holes_open_after_a_warning_and_a_ball_that_drops_in_is_a_goal_for_the_other_side()
+    public void Holes_open_after_a_warning_the_ball_rolls_round_them_and_you_fall_in_for_a_goal_against()
     {
-        var m = new Match(600f, 0, 11, new MatchOptions { Holes = true });
+        var m = new Match(600f, 1, 11, new MatchOptions { Holes = true });
         m.ForceOpenPlay();
         Hole? hole = null;
         for (int i = 0; i < 60 * 30 && hole == null; i++)
@@ -206,20 +206,34 @@ public class OptionTests
         }
         Assert.NotNull(hole);
         Assert.False(hole!.Open);
-
-        // Wait for it to open, then roll the ball in off a blue player.
         while (!hole.Open) m.Step(Buttons.None, Buttons.None);
-        Assert.Equal(MatchPhase.Play, m.Phase);          // seed chosen so no real goal gets in the way
+        Assert.Equal(MatchPhase.Play, m.Phase);
+
+        // A ball rolled straight at it goes round.
         m.ForceOpenPlay();
         foreach (var p in m.AllPlayers) p.Pos = new Vector2(-30f, 0f);
-        int red = m.Teams[0].Score, blue = m.Teams[1].Score;
-        m.Ball.Place(hole.Pos + new Vector2(3f, 0f));
-        m.Ball.Vel = new Vector2(-6f, 0f);
+        m.Ball.Place(hole.Pos + new Vector2(4f, 0.2f));
+        m.Ball.Vel = new Vector2(-9f, 0f);
         m.Ball.LastTouch = m.Teams[1].Roster[6];
-        for (int i = 0; i < 60; i++) m.Step(Buttons.None, Buttons.None);
+        float minD = 99f;
+        for (int i = 0; i < 60; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            minD = MathF.Min(minD, Vector2.Distance(m.Ball.Pos, hole.Pos));
+        }
+        Assert.Equal(MatchPhase.Play, m.Phase);
+        Assert.True(minD >= hole.Radius, $"closest {minD}");
+
+        // You run over it: down you go, a goal for blue.
+        var you = m.Teams[0].Roster[6];
+        m.Teams[0].Human!.Controlled = you;
+        you.Pos = hole.Pos + new Vector2(0f, 3f);
+        you.Stun = 0f;
+        int blue = m.Teams[1].Score;
+        for (int i = 0; i < 60 && m.Phase == MatchPhase.Play; i++) m.Step(Buttons.Up, Buttons.None);
+        Assert.True(you.InHole);
         Assert.Equal(MatchPhase.GoalScored, m.Phase);
-        Assert.Equal(red + 1, m.Teams[0].Score);
-        Assert.Equal(blue, m.Teams[1].Score);
+        Assert.Equal(blue + 1, m.Teams[1].Score);
         Assert.Equal(MatchMessage.HoleGoal, m.Message);
     }
 
@@ -233,5 +247,104 @@ public class OptionTests
         var n = new Match(120f, 1, 3);
         Assert.Equal(Pitch.NormalHalfLength, Pitch.HalfLength);
         Assert.Equal(-Pitch.NormalHalfLength, n.Teams[0].OppGoal.Y);
+    }
+
+    [Fact]
+    public void The_ball_smokes_then_burns_and_whoever_touches_it_is_booked()
+    {
+        var m = new Match(900f, 0, 13, new MatchOptions { FireBall = true });
+        bool smoked = false;
+        for (int i = 0; i < 60 * 120 && m.Fire != FireState.Burning; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            smoked |= m.Fire == FireState.Smoking;
+        }
+        Assert.True(smoked);
+        Assert.Equal(FireState.Burning, m.Fire);
+
+        // Throw the burning ball at a player standing still.
+        m.ForceOpenPlay();
+        Assert.Equal(FireState.Burning, m.Fire);
+        foreach (var p in m.AllPlayers) p.Pos = new Vector2(-30f, 40f);
+        var victim = m.Teams[1].Roster[7];
+        victim.Pos = new Vector2(0f, 0f);
+        victim.Stun = victim.NoTouch = 0f;
+        int yellows = victim.Yellows;
+        m.Ball.Place(new Vector2(2f, 0f));
+        m.Ball.Vel = new Vector2(-14f, 0f);
+        for (int i = 0; i < 20; i++) m.Step(Buttons.None, Buttons.None);
+        Assert.Equal(yellows + 1, victim.Yellows);
+        Assert.Same(victim, m.CardPlayer);
+        Assert.Null(m.Ball.Owner);
+        Assert.True(m.Ball.Pos.X > 0.3f, $"ball {m.Ball.Pos}");
+    }
+}
+
+public class SceneTests
+{
+    private static Match Open()
+    {
+        var m = new Match(600f, 0, 21);
+        m.ForceOpenPlay();
+        return m;
+    }
+
+    [Fact]
+    public void A_red_card_sends_a_policeman_on_who_cuffs_the_player_and_marches_him_off_before_the_free_kick()
+    {
+        var m = Open();
+        var offender = m.Teams[0].Roster[6];
+        var victim = m.Teams[1].Roster[9];
+        victim.Pos = new Vector2(5f, 0f);
+        offender.Pos = new Vector2(5f, 1.2f);
+        m.CommitFoul(offender, victim, fromBehind: false, CardKind.Red);
+
+        Assert.DoesNotContain(offender, m.Teams[0].Players);
+        var sc = Assert.Single(m.Scenes);
+        Assert.Equal(SceneKind.Arrest, sc.Kind);
+
+        bool cuffed = false, taken = false;
+        for (int i = 0; i < 60 * 30 && m.Scenes.Count > 0; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            Assert.False(m.RestartLocked && !sc.Loaded);   // the free kick waits for the handcuffs
+            cuffed |= sc.Loaded;
+            taken |= m.RestartLocked || m.Restart == RestartKind.None;
+        }
+        Assert.True(cuffed);
+        Assert.True(taken);                                   // and play went on while he was marched off
+        Assert.Empty(m.Scenes);
+        Assert.True(MathF.Abs(offender.Pos.X) > Pitch.HalfWidth);   // marched off the pitch
+    }
+
+    [Fact]
+    public void After_a_nasty_foul_two_monkeys_carry_the_victim_off_and_his_side_plays_a_man_short()
+    {
+        var m = Open();
+        var offender = m.Teams[0].Roster[3];
+        var victim = m.Teams[1].Roster[9];
+        victim.Pos = new Vector2(-8f, 10f);
+        offender.Pos = new Vector2(-8f, 11.2f);
+        m.CommitFoul(offender, victim, fromBehind: true, CardKind.Yellow);
+
+        Assert.Equal(10, m.Teams[1].Players.Length);
+        var sc = Assert.Single(m.Scenes, s => s.Kind == SceneKind.Stretcher);
+        Assert.Same(victim, sc.Who);
+        Assert.Equal(MatchMessage.Stretcher, m.Message);
+        for (int i = 0; i < 60 * 30 && m.Scenes.Count > 0; i++) m.Step(Buttons.None, Buttons.None);
+        Assert.Empty(m.Scenes);
+        Assert.True(victim.Pos.X < -Pitch.HalfWidth);
+        Assert.Equal(10, m.Teams[1].Players.Length);
+    }
+
+    [Fact]
+    public void Debug_commands_trigger_the_oddities()
+    {
+        var g = new Game();
+        g.StartMatch(1, seed: 4);
+        for (int i = 0; i < 60 * 3; i++) g.Update(Match.Dt, Buttons.None, Buttons.None);
+        g.Match!.ForceOpenPlay();
+        g.Debug("red");
+        Assert.Contains(g.Match.Scenes, s => s.Kind == SceneKind.Arrest);
     }
 }

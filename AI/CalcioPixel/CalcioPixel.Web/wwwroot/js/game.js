@@ -15,7 +15,8 @@ const L = {
   HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66,
   PlayersStart: 72, Stride: 8,
 };
-const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64 };
+const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Cuffed: 1024 };
+const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5 };
 const WEATHER_NAMES = ['CASUALE', 'SERENO', 'PIOGGIA', 'NEVE', 'FANGO', 'VENTO'];
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
@@ -48,7 +49,7 @@ const MARKERS = ['', '#ffe14d', '#4dd9ff'];
 
 const MESSAGES = ['', "CALCIO D'INIZIO", 'GOL!', 'RIMESSA LATERALE', "CALCIO D'ANGOLO",
   'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!',
-  'PUNIZIONE', 'RIGORE!', 'NELLA BUCA! GOL'];
+  'PUNIZIONE', 'RIGORE!', 'CADUTO NELLA BUCA! GOL', 'SCOTTA!', 'ESCE IN BARELLA!'];
 
 let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '', lastInput = 0;
 
@@ -77,7 +78,7 @@ export async function start() {
   try { version = host.Version(); } catch { version = ''; }
   resize();   // now C# can be told the view size
   // Test hook for automated browser checks: ?debug exposes the last frame buffer (read-only use).
-  if (new URLSearchParams(location.search).has('debug')) globalThis.__calcio = { frame: () => frame, L };
+  if (new URLSearchParams(location.search).has('debug')) globalThis.__calcio = { frame: () => frame, L, debug: cmd => host?.Debug(cmd) };
   requestAnimationFrame(loop);
 }
 
@@ -392,8 +393,10 @@ function draw(f) {
   sprites.sort((a, b) => a.y - b.y);
 
   for (const s of sprites) {
-    if (s.kind === 1) { if (f[L.BallZ] > -0.5) drawBall(f[L.BallX], ballY, f[L.BallZ], time, weather === W.Snow); }
+    if (s.kind === 1) { if (f[L.BallZ] > -0.5) drawBall(f[L.BallX], ballY, f[L.BallZ], time, weather === W.Snow, f[L.FireState]); }
     else if (f[s.o + 5] & F.Cone) drawCone(SX(f[s.o]), SY(f[s.o + 1]));
+    else if (f[s.o + 5] & F.Actor) drawActor(f, s.o, time);
+    else if (f[s.o + 5] & F.InHole) drawInHole(SX(f[s.o]), SY(f[s.o + 1]), f[s.o + 2], f[s.o + 6], time);
     else {
       const o = s.o;
       drawPlayer(SX(f[o]), SY(f[o + 1]), f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7],
@@ -446,7 +449,16 @@ function drawGoal(side) {
   }
 }
 
-// Holes: a flashing warning ring (with a "!") before they open, then a dark pit with an earth rim.
+// Holes: a flashing round warning (with a "!") before they open, then a round black pit with an
+// earth rim, impossible to miss.
+function disc(cx, cy, r, color) {
+  ctx.fillStyle = color;
+  for (let y = -Math.floor(r); y <= r; y++) {
+    const w = Math.round(Math.sqrt(Math.max(0, r * r - y * y)));
+    ctx.fillRect(cx - w, cy + y, 2 * w + 1, 1);
+  }
+}
+
 function drawHoles(f, time) {
   for (let i = 0; i < f[L.HoleCount]; i++) {
     const o = L.HolesStart + i * L.HoleStride;
@@ -455,27 +467,123 @@ function drawHoles(f, time) {
     if (state < 1) {
       if (Math.floor(time * 8) % 2 === 0) {
         ctx.fillStyle = '#ffe14d';
-        for (let a = 0; a < 24; a += 2) {
-          const t = a / 24 * Math.PI * 2;
-          ctx.fillRect(Math.round(cx + Math.cos(t) * r), Math.round(cy + Math.sin(t) * r * 0.7), 2, 1);
+        const n = 28;
+        for (let a = 0; a < n; a += 2) {
+          const t = a / n * Math.PI * 2;
+          ctx.fillRect(Math.round(cx + Math.cos(t) * r), Math.round(cy + Math.sin(t) * r), 2, 2);
         }
         text('!', cx - 2, cy - 4, '#ffe14d', 1, '#000');
       }
       continue;
     }
-    const ell = (rx, ry, color) => {
-      ctx.fillStyle = color;
-      for (let y = -Math.floor(ry); y <= ry; y++) {
-        const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))));
-        ctx.fillRect(cx - w, cy + y, 2 * w + 1, 1);
-      }
-    };
-    ell(r + 2, r * 0.7 + 1.5, '#6b4a2b');
-    ell(r, r * 0.7, '#140c06');
-    ell(r - 1.5, r * 0.7 - 2, '#000000');
-    ctx.fillStyle = '#8a6440';
-    ctx.fillRect(cx - Math.round(r), cy - Math.round(r * 0.7) - 1, Math.round(2 * r), 1);
+    disc(cx + 1, cy + 1, r + 2, 'rgba(0,0,0,0.35)');
+    disc(cx, cy, r + 2, '#7a5530');
+    disc(cx, cy, r + 0.5, '#2a1a0c');
+    disc(cx, cy, r - 1, '#000000');
+    ctx.fillStyle = '#a07448';
+    ctx.fillRect(cx - Math.round(r * 0.6), cy - Math.round(r) - 2, Math.round(r * 1.2), 1);
   }
+}
+
+// ---------------------------------------------------------------- scene actors (stretcher, arrest)
+
+const MONKEY = { shirt: '#7a4a24', shade: '#5a3418', trim: '#e0b48a', shorts: '#6a3f1e', shortsShade: '#4f2e15', socks: '#6a3f1e' };
+const COP = { shirt: '#22337a', shade: '#16214f', trim: '#e8c547', shorts: '#22337a', shortsShade: '#16214f', socks: '#111111' };
+
+function shadow(sx, sy) {
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(sx - 1, sy, 4, 1);
+  ctx.fillRect(sx + 1, sy + 1, 4, 1);
+}
+
+function drawActor(f, o, time) {
+  const sx = SX(f[o]), sy = SY(f[o + 1]), team = f[o + 2], dir = f[o + 3], frameNo = f[o + 4], number = f[o + 6];
+  const kind = f[o + 7] & 15, loaded = (f[o + 7] & 16) !== 0, phase = f[o + 7] >> 5;
+  const skin = SKINS[(number * 7 + team * 3) % SKINS.length];
+  const hair = HAIRS[(number * 5 + team * 2) % HAIRS.length];
+  switch (kind) {
+    case ACTOR.Monkey: {
+      shadow(sx, sy);
+      drawStanding(sx, sy, dir, frameNo, 0, MONKEY, '#e0b48a', '#5a3418');
+      rectPx(sx - 2, sy - 10, 1, 1, '#5a3418');           // ears
+      rectPx(sx + 1, sy - 10, 1, 1, '#5a3418');
+      const wag = Math.floor(time * 6) % 2;                 // curly tail
+      rectPx(sx + 2, sy - 4, 1, 1, '#5a3418');
+      rectPx(sx + 3, sy - 5 - wag, 1, 2, '#5a3418');
+      rectPx(sx + 2, sy - 7 - wag, 2, 1, '#5a3418');
+      break;
+    }
+    case ACTOR.Stretcher: {
+      // Carried at hand height between the two monkeys, lengthwise towards the touchline (dir 0 or 4).
+      const side = dir === 4 ? -1 : 1, y0 = sy - 8;
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(sx - 5, sy, 13, 2);
+      rectPx(sx - 8, y0, 17, 1, '#8a5a2b');                  // poles, sticking out at both ends
+      rectPx(sx - 8, y0 + 4, 17, 1, '#8a5a2b');
+      rectPx(sx - 6, y0 + 1, 13, 3, '#eeeeee');               // canvas
+      if (loaded) {
+        // Lying along it, head at the front end: x offsets for side +1, mirrored for -1.
+        const kit = KITS[team];
+        const r = (x, y, w, h, c) => rectPx(side > 0 ? sx + x : sx - x - w + 1, y, w, h, c);
+        r(4, y0, 3, 3, skin);
+        r(6, y0, 1, 3, hair);
+        r(0, y0 + 1, 4, 3, kit.shirt);
+        r(-2, y0 + 1, 2, 3, kit.shorts);
+        r(-5, y0 + 1, 3, 1, skin);
+        r(-5, y0 + 3, 3, 1, skin);
+        if (Math.floor(time * 2) % 2) r(7, y0 - 3, 1, 2, '#ffffff');   // "ahi"
+      } else {
+        rectPx(sx, y0 + 1, 1, 3, '#e3262b');                  // red cross
+        rectPx(sx - 1, y0 + 2, 3, 1, '#e3262b');
+      }
+      break;
+    }
+    case ACTOR.Injured: {
+      drawPlayer(sx, sy, team, dir, 0, F.Down, number, 0, 0);
+      // Stars going round his head.
+      for (let k = 0; k < 3; k++) {
+        const a = time * 5 + k * 2.1;
+        rectPx(Math.round(sx - 4 + Math.cos(a) * 4), Math.round(sy - 4 + Math.sin(a) * 1.5), 1, 1, '#ffe14d');
+      }
+      break;
+    }
+    case ACTOR.Cop: {
+      shadow(sx, sy);
+      drawStanding(sx, sy, dir, frameNo, 0, COP, '#f1c27d', '#2b1b0e');
+      rectPx(sx - 2, sy - 12, 4, 2, '#16214f');               // cap
+      rectPx(dir === 4 ? sx - 3 : sx + (dir === 0 ? 1 : -1), sy - 10, 3, 1, '#0c1430');   // peak
+      rectPx(sx, sy - 12, 1, 1, '#e8c547');                    // cap badge
+      rectPx(sx - 3, sy - 6, 1, 3, '#111111');                 // truncheon
+      break;
+    }
+    case ACTOR.Arrested: {
+      shadow(sx, sy);
+      drawStanding(sx, sy, dir, frameNo, loaded ? F.Cuffed : 0, KITS[team], skin, hair);
+      if (phase === 1 && !loaded) {
+        // Being handcuffed: CLICK!
+        if (Math.floor(time * 8) % 2) text('CLICK!', sx - 12, sy - 22, '#ffffff', 1, '#000');
+      } else if (loaded && Math.floor(time * 3) % 2) {
+        const label = 'ARRESTATO!';
+        const w = textWidth(label, 1) + 4, x = sx - (w >> 1), y = sy - 24;
+        rectPx(x - 1, y - 1, w + 2, 11, '#000000');
+        rectPx(x, y, w, 9, '#e3262b');
+        text(label, x + 2, y + 2, '#ffffff', 1, null);
+      }
+      break;
+    }
+  }
+}
+
+// Fell in a hole: just his head and arms waving out of it.
+function drawInHole(sx, sy, team, number, time) {
+  const skin = SKINS[(number * 7 + team * 3) % SKINS.length];
+  const hair = HAIRS[(number * 5 + team * 2) % HAIRS.length];
+  const up = Math.floor(time * 6) % 2;
+  rectPx(sx - 1, sy - 3, 3, 3, skin);
+  rectPx(sx - 1, sy - 4, 3, 1, hair);
+  rectPx(sx - 3, sy - 4 - up, 1, 3, skin);
+  rectPx(sx + 3, sy - 3 - (1 - up), 1, 3, skin);
+  rectPx(sx - 2, sy, 5, 1, KITS[team].shirt);
 }
 
 // A player's speciality, in a tag over his head when he gets the ball.
@@ -490,7 +598,7 @@ function drawTraitTag(f, time) {
   if (!tr) return;
   for (let i = 0; i < f[L.PlayerCount]; i++) {
     const o = L.PlayersStart + i * L.Stride;
-    if (f[o + 2] !== f[L.TraitTeam] || f[o + 6] !== f[L.TraitNumber] || (f[o + 5] & F.Cone)) continue;
+    if (f[o + 2] !== f[L.TraitTeam] || f[o + 6] !== f[L.TraitNumber] || (f[o + 5] & (F.Cone | F.Actor))) continue;
     const label = `N.${f[o + 6]} ${tr.name}`;
     const w = textWidth(label, 1) + 4, x = SX(f[o]) - (w >> 1), y = SY(f[o + 1]) - 24 - (Math.floor(time * 4) & 1);
     rectPx(x - 1, y - 1, w + 2, 11, '#000000');
@@ -552,7 +660,32 @@ function drawWindSock(f, x, y) {
   }
 }
 
-function drawBall(x, y, z, time, orange = false) {
+// Smoke trail and flames for the fire ball. Puffs are remembered in world space so they trail behind.
+const puffs = [];
+function drawFire(sx, top, state, time, x, y) {
+  if (state === 0) { puffs.length = 0; return; }
+  if (puffs.length === 0 || Math.hypot(puffs[puffs.length - 1].x - x, puffs[puffs.length - 1].y - y) > 0.4 || Math.random() < 0.3)
+    puffs.push({ x, y, t: time, dy: top - SY(y) });
+  while (puffs.length && time - puffs[0].t > (state === 2 ? 0.9 : 0.6)) puffs.shift();
+  for (const p of puffs) {
+    const age = time - p.t, px = SX(p.x), py = SY(p.y) + p.dy - Math.round(age * 14);
+    const c = Math.round(age * 4) % 2 ? '#6a6a6a' : '#9a9a9a';
+    ctx.fillStyle = state === 2 ? (age < 0.25 ? '#ff9a1a' : c) : c;
+    const sz = 1 + Math.floor(age * 4);
+    ctx.fillRect(px - (sz >> 1), py, sz, sz);
+  }
+  if (state === 2) {
+    // Flames licking up off the ball.
+    const cols = ['#ffef5a', '#ffb21a', '#ff5a1a', '#e3262b'];
+    for (let i = 0; i < 7; i++) {
+      const h = 2 + Math.floor(hash(i + Math.floor(time * 15) * 7) * 6);
+      const fx = sx - 3 + i;
+      for (let k = 0; k < h; k++) rectPx(fx, top - 1 - k, 1, 1, cols[Math.min(3, Math.floor(k / h * 4))]);
+    }
+  }
+}
+
+function drawBall(x, y, z, time, orange = false, fire = 0) {
   const sx = SX(x), sy = SY(y);
   const lift = Math.round(z * S);
   // The shadow slides away to the bottom right as the ball climbs (light from the top left).
@@ -573,6 +706,12 @@ function drawBall(x, y, z, time, orange = false) {
   rectPx(left + d - 1, top + d - 2, 1, 1, shade);
   const t = Math.floor(time * 12) & 3;
   rectPx(left + 1 + (t & 1), top + 1 + (t >> 1), big ? 2 : 1, 1, '#333333');
+  if (fire === 2) {
+    rectPx(left + 1, top, d - 2, d, Math.floor(time * 10) % 2 ? '#ff6a00' : '#ffb000');
+    rectPx(left, top + 1, d, d - 2, Math.floor(time * 10) % 2 ? '#ff6a00' : '#ffb000');
+    rectPx(left + 1, top + 1, 1, 1, '#ffff9a');
+  }
+  drawFire(sx, top, fire, time, x, y);
 }
 
 function drawPlayer(sx, sy, team, dir, frameNo, flags, number, marker, power) {
@@ -649,8 +788,13 @@ function drawStanding(sx, sy, dir, frameNo, flags, kit, skin, hair) {
   rectPx(sx - 2, sy - 6, 3, 1, kit.shade);
   if (!facingUp) rectPx(sx - 1, sy - 8, 2, 1, kit.trim);
 
-  // Arms swing with the stride, or go up in celebration.
-  if (flags & F.Celebrating) {
+  // Arms swing with the stride, go up in celebration, or are cuffed behind the back.
+  if (flags & F.Cuffed) {
+    rectPx(sx - 2, sy - 7, 1, 1, kit.shade);
+    rectPx(sx + 1, sy - 7, 1, 1, kit.shade);
+    if (!facingUp) rectPx(sx - 1, sy - 5, 2, 1, '#d8dde6');   // the handcuffs, glinting at the back
+    else rectPx(sx - 1, sy - 6, 2, 1, '#d8dde6');
+  } else if (flags & F.Celebrating) {
     rectPx(sx - 3, sy - 11, 1, 3, skin);
     rectPx(sx + 2, sy - 11, 1, 3, skin);
   } else {
@@ -768,6 +912,13 @@ function drawHud(f, time) {
 
 // Messages, cards, prompts, pause and radar: the same in a match and in practice.
 function drawHudCommon(f, time) {
+  const fire = f[L.FireState];
+  if (fire && Math.floor(time * 4) % 2 === 0) {
+    const label = fire === 2 ? 'PALLA DI FUOCO! NON TOCCARLA' : 'ATTENZIONE: LA PALLA FUMA!';
+    const y = phone ? 12 : 26;
+    rectPx(0, y - 3, VW, 13, fire === 2 ? 'rgba(160,20,0,0.75)' : 'rgba(60,60,60,0.7)');
+    textCentered(label, y, fire === 2 ? '#ffe14d' : '#ffffff', 1, null);
+  }
   if (f[L.Weather] === W.Wind) drawWindSock(f, 4, f[L.Training] && !phone ? 26 : 13);
 
   // Big messages.
@@ -856,14 +1007,14 @@ function drawRadar(f, time) {
     const dot = (f[o + 5] & F.Cone) ? '#ff7a1a' : f[o + 7] ? MARKERS[f[o + 7]] : kit.dot;
     rectPx(RX(f[o]), RY(f[o + 1]), 1, 1, dot);
   }
-  if (Math.floor(time * 6) % 2 === 0) rectPx(RX(f[L.BallX]), RY(f[L.BallY]), 1, 1, '#ffffff');
+  if (Math.floor(time * 6) % 2 === 0) rectPx(RX(f[L.BallX]), RY(f[L.BallY]), f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? '#ff5a1a' : '#ffffff');
 }
 
 const OPTION_HELP = [
   ['PIOGGIA: LA PALLA SCIVOLA E RIMBALZA BASSA', 'NEVE: PALLA ARANCIONE, CAMPO LENTO', 'FANGO: LA PALLA SI FERMA PRIMA', 'VENTO: DEVIA I PALLONI ALTI'],
   ['UN CAMPO CHE NON FINISCE MAI, COME NEI CARTONI ANIMATI', 'TANTA CORSA PRIMA DI ARRIVARE IN PORTA'],
-  ['OGNI TANTO SI APRE UNA BUCA: PRIMA LAMPEGGIA', 'SE LA PALLA CI CADE E GOL PER GLI AVVERSARI', 'DI CHI L HA TOCCATA PER ULTIMO'],
-  ['OGNI TANTO COMPARE UNA PALLA INFUOCATA', 'CHI LA TOCCA VIENE ESPULSO: STALLE LONTANO!'],
+  ['OGNI TANTO SI APRE UNA BUCA NERA: PRIMA LAMPEGGIA', 'SE CI PASSI SOPRA CI CADI DENTRO E GOL PER GLI AVVERSARI', 'LA PALLA INVECE LE EVITA PER MAGIA'],
+  ['OGNI TANTO IL PALLONE FUMA E POI PRENDE FUOCO', 'CHI LO TOCCA MENTRE BRUCIA VIENE AMMONITO', 'LA SECONDA GIALLA E ESPULSIONE: STAGLI LONTANO!'],
 ];
 
 function drawOptionsHelp(f, sel) {

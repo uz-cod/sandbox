@@ -33,6 +33,8 @@ public sealed class Player
     public Trait Trait;
     /// <summary>Match time the trait was last announced (so it is not shown on every touch).</summary>
     internal float TraitShownAt = -99f;
+    /// <summary>Fell down a hole (HOLES option): out of sight until the next kick-off.</summary>
+    public bool InHole;
     public bool IsCone;
     public Vector2 ConePos;
 

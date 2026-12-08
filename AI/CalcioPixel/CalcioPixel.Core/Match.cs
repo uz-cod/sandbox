@@ -7,14 +7,20 @@ public enum MatchPhase { Play, GoalScored, HalfTime, FullTime }
 
 public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Penalty }
 
-public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal }
+public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher }
 
-/// <summary>A hole in the pitch (the HOLES option): it flashes as a warning, opens, then closes over.</summary>
+public enum FireState { None, Smoking, Burning }
+
+/// <summary>
+/// A hole in the pitch (the HOLES option): it flashes as a warning, opens, then closes over. The ball
+/// magically rolls round it; the player you control falls in if he runs over it, and that is a goal
+/// for the other side.
+/// </summary>
 public sealed class Hole
 {
     public const float Warning = 2f, Life = 14f;
     public Vector2 Pos;
-    public float Radius = 1.2f;
+    public float Radius = 1.5f;
     public float Age;
     public bool Open => Age >= Warning;
     /// <summary>Radius right now: it closes over in its last second.</summary>
@@ -134,11 +140,111 @@ public sealed class Match
 
     private static float SpeedFactor(Player p) => p.Trait == Trait.Winger ? 1.1f : 1f;
 
+    // ------------------------------------------------------------------ fire ball
+
+    public const float FireSmoke = 1.6f, FireBurn = 6f;
+    public FireState Fire { get; private set; }
+    private float _fireTimer = 25f;
+
+    private bool Burning => Fire == FireState.Burning;
+
+    /// <summary>Now and then the ball smokes, then catches fire for a few seconds: whoever touches it is booked.</summary>
+    private void UpdateFire()
+    {
+        if (Restart != RestartKind.None)
+        {
+            // Out of play: a new ball comes on.
+            if (Fire != FireState.None) { Fire = FireState.None; _fireTimer = Options.FireBall ? 15f + 15f * _rng.NextSingle() : float.MaxValue; }
+            return;
+        }
+        if ((_fireTimer -= Dt) > 0f) return;
+        switch (Fire)
+        {
+            case FireState.None:
+                Fire = FireState.Smoking;
+                _fireTimer = FireSmoke;
+                break;
+            case FireState.Smoking:
+                Fire = FireState.Burning;
+                _fireTimer = FireBurn;
+                if (Ball.Owner is { } o) Burn(o);   // too slow to get rid of it
+                break;
+            default:
+                Fire = FireState.None;
+                _fireTimer = Options.FireBall ? 18f + 17f * _rng.NextSingle() : float.MaxValue;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="p"/> touched the burning ball: it jumps off him, he hops about, and the referee
+    /// books him (a second yellow is a red; in practice there is no referee).
+    /// </summary>
+    private void Burn(Player p)
+    {
+        Vector2 rel = Ball.Vel - p.Vel;
+        Vector2 away = Vec.NormOr(Ball.Pos - p.Pos, Vec.NormOr(-rel, p.Facing));
+        if (Ball.Owner == p) Ball.Owner = null;
+        Ball.InHands = false;
+        Ball.Vel = away * (4f + 0.3f * rel.Length()) + Vec.Perp(away) * ((_rng.NextSingle() - 0.5f) * 4f);
+        Ball.Vz = 2f;
+        Ball.Spin = 0f;
+        Ball.IntendedReceiver = null;
+        Ball.LastTouch = p;
+        Ball.KickId++;
+        Ball.Pos = p.Pos + away * 0.8f;
+        p.Stun = 0.8f;
+        p.NoTouch = 1.5f;
+        Events |= Sfx.Tackle;
+        ShowMessage(MatchMessage.Burnt, 2f);
+        if (Training) return;
+
+        var card = ++p.Yellows >= 2 ? CardKind.Red : CardKind.Yellow;
+        if (card == CardKind.Red && p.Team.Players.Length <= 7) card = CardKind.Yellow;
+        Card = card;
+        CardPlayer = p;
+        _cardTimer = 3.2f;
+        Events |= Sfx.Whistle;
+        if (card == CardKind.Red) SendOff(p);
+    }
+
+    private void SendOff(Player p)
+    {
+        RemoveFromPlay(p);
+        _scenes.Add(new Scene(SceneKind.Arrest, p));
+    }
+
+    private void RemoveFromPlay(Player p)
+    {
+        if (TraitPlayer == p) TraitPlayer = null;
+        if (p.Team.Human?.Controlled == p) p.Team.Human.Controlled = null;
+        if (Ball.IntendedReceiver == p) Ball.IntendedReceiver = null;
+        if (Ball.Owner == p) Ball.Owner = null;
+        _wall.Remove(p);
+        p.Team.SendOff(p);
+        p.Vel = Vector2.Zero;
+    }
+
+    /// <summary>CPU players keep away from a burning ball (the keeper included: better a goal than a card).</summary>
+    private bool AvoidFire(Player p)
+    {
+        if (!Burning) return false;
+        Vector2 d = p.Pos - Ball.Pos;
+        float dist = d.Length();
+        if (dist > 5f)
+        {
+            if (p.IsKeeper) return false;
+            AiPosition(p);
+            return true;
+        }
+        RunTo(p, Ball.Pos + Vec.NormOr(d, Vec.Perp(Vec.NormOr(Ball.Vel, Vector2.UnitY))) * 6f, Player.AiRunSpeed);
+        return true;
+    }
+
     // ------------------------------------------------------------------ holes
 
     private readonly List<Hole> _holes = new();
     private float _holeTimer = 8f;
-    private bool _ballInHole;
     public IReadOnlyList<Hole> Holes => _holes;
 
     private void UpdateHoles()
@@ -146,29 +252,66 @@ public sealed class Match
         for (int i = _holes.Count - 1; i >= 0; i--)
             if ((_holes[i].Age += Dt) >= Hole.Life) _holes.RemoveAt(i);
 
-        if ((_holeTimer -= Dt) <= 0f)
+        if (Options.Holes && (_holeTimer -= Dt) <= 0f)
         {
             _holeTimer = 10f + 8f * _rng.NextSingle();
             if (_holes.Count < 3) SpawnHole();
         }
 
-        if (Restart != RestartKind.None || Ball.InHands || Ball.Z > 0.15f || Ball.LastTouch == null) return;
         foreach (var h in _holes)
         {
-            if (!h.Open || Vector2.Distance(Ball.Pos, h.Pos) > h.CurrentRadius - 0.1f) continue;
-            // In it goes: a goal for the side that did not touch it last.
-            var loser = Ball.LastTouch.Team;
-            Ball.Owner = null;
-            Ball.Pos = h.Pos;
-            Ball.Vel = Vector2.Zero;
-            Ball.Z = -1f;
-            Ball.Vz = 0f;
-            _ballInHole = true;
-            Ball.LastTouch = null;
-            ScoreGoal(loser.Opponent);
-            ShowMessage(MatchMessage.HoleGoal, 3.0f);
-            return;
+            if (!h.Open) continue;
+            float r = h.CurrentRadius;
+            foreach (var p in AllPlayers)
+            {
+                if (p.State is PlayerState.Down) continue;
+                Vector2 d = p.Pos - h.Pos;
+                float dist = d.Length();
+                if (dist > r + 0.3f) continue;
+                if (IsHumanControlled(p) && Restart == RestartKind.None && dist < r - 0.25f)
+                {
+                    FallInHole(p, h);
+                    return;
+                }
+                // Everyone else walks round the rim.
+                if (!IsHumanControlled(p)) p.Pos = h.Pos + Vec.NormOr(d, Vector2.UnitX) * (r + 0.3f);
+            }
         }
+    }
+
+    /// <summary>The ball rolls round the holes as if the rim pushed it away (magic, it is a cartoon).</summary>
+    private void DeflectBallFromHoles()
+    {
+        if (Ball.Owner != null || Ball.Z > 0.4f) return;
+        foreach (var h in _holes)
+        {
+            if (!h.Open) continue;
+            float r = h.CurrentRadius + 0.25f;
+            Vector2 d = Ball.Pos - h.Pos;
+            float dist = d.Length();
+            if (dist >= r) continue;
+            Vector2 n = Vec.NormOr(d, Vec.Perp(Vec.NormOr(Ball.Vel, Vector2.UnitY)));
+            Ball.Pos = h.Pos + n * r;
+            float vn = Vector2.Dot(Ball.Vel, n);
+            if (vn < 0f) Ball.Vel -= vn * n;   // keep only the speed along the rim: it curls round
+        }
+    }
+
+    private void FallInHole(Player p, Hole h)
+    {
+        p.InHole = true;
+        p.Pos = h.Pos;
+        p.Vel = Vector2.Zero;
+        p.SetState(PlayerState.Down);
+        if (Ball.Owner == p)
+        {
+            Ball.Owner = null;
+            Ball.Pos = h.Pos + Vec.NormOr(p.Facing, Vector2.UnitY) * (h.CurrentRadius + 0.4f);
+            Ball.Vel = Vec.NormOr(p.Facing, Vector2.UnitY) * 3f;
+        }
+        Ball.LastTouch = null;
+        ScoreGoal(p.Team.Opponent);
+        ShowMessage(MatchMessage.HoleGoal, 3.0f);
     }
 
     private void SpawnHole()
@@ -183,7 +326,7 @@ public sealed class Match
         }
     }
 
-    /// <summary>A CPU player dribbling steers round the holes (it does not want to give a goal away).</summary>
+    /// <summary>CPU players steer round the holes rather than bump along the rim.</summary>
     private void AvoidHoles(Player p)
     {
         foreach (var h in _holes)
@@ -295,6 +438,7 @@ public sealed class Match
 
     private void StepPlay()
     {
+        if (_scenes.Count > 0) UpdateScenes();
         if (_wind != Vector2.Zero) Ball.Wind = _wind * (0.75f + 0.35f * MathF.Sin(Clock * 0.6f) * MathF.Sin(Clock * 0.23f + 1f));
         UpdateRestart();
         UpdateHumanSelection();
@@ -304,7 +448,8 @@ public sealed class Match
         ResolveCollisions();
         UpdateBall();
         if (Training) CollideCones();
-        if (Options.Holes) UpdateHoles();
+        if (Options.Holes || _holes.Count > 0) UpdateHoles();
+        if (Options.FireBall || Fire != FireState.None) UpdateFire();
 
         if (Restart == RestartKind.None)
         {
@@ -313,7 +458,7 @@ public sealed class Match
             CheckBoundaries();
         }
 
-        if (Phase == MatchPhase.Play && Restart != RestartKind.KickOff)
+        if (Phase == MatchPhase.Play && Restart != RestartKind.KickOff && !SceneRunning)
         {
             Clock += Dt;
             if (Clock >= HalfDuration) EndHalf();
@@ -329,6 +474,11 @@ public sealed class Match
 
         // The ball is still rolling out of play: let it go, then place it on the spot.
         if (_restartTimer < 0f) return;
+        if (SceneRunning)
+        {
+            _restartTimer = 0f;   // the referee waits for the stretcher / the police
+            return;
+        }
         if (RestartLocked) return;
 
         if (Ball.Pos != RestartSpot || Ball.Owner != null) Ball.Place(RestartSpot);
@@ -469,7 +619,7 @@ public sealed class Match
     /// A foul: free kick where it happened, or a penalty if it was in the offender's box. A tackle from
     /// behind is likely to be booked and can be a straight red; a second yellow is a red.
     /// </summary>
-    internal void CommitFoul(Player offender, Player victim, bool fromBehind)
+    internal void CommitFoul(Player offender, Player victim, bool fromBehind, CardKind? forceCard = null)
     {
         Fouls++;
         victim.SetState(PlayerState.Down);
@@ -482,6 +632,7 @@ public sealed class Match
         var card = fromBehind
             ? (r < 0.07f ? CardKind.Red : r < 0.07f + 0.45f + extra ? CardKind.Yellow : CardKind.None)
             : (r < 0.15f + extra ? CardKind.Yellow : CardKind.None);
+        if (forceCard is { } forced) card = forced;
         if (card == CardKind.Yellow && ++offender.Yellows >= 2) card = CardKind.Red;
         // Never below seven: the match would be abandoned.
         if (card == CardKind.Red && offender.Team.Players.Length <= 7) card = CardKind.Yellow;
@@ -506,14 +657,47 @@ public sealed class Match
         Ball.Vel *= 0.3f;
         _restartTimer = -RestartDelay;
 
-        if (card == CardKind.Red)
+        if (card == CardKind.Red) SendOff(offender);
+        // A nasty one (from behind and booked): he does not get up. Out on a stretcher, and his side
+        // plays on a man short.
+        // About one in three of those (forced from the debug page): roughly one stretcher a match.
+        if (fromBehind && card != CardKind.None && team.Players.Length > 7 && !Training
+            && (forceCard != null || _rng.NextSingle() < 0.35f)) Injure(victim);
+    }
+
+    // ------------------------------------------------------------------ scenes
+
+    private readonly List<Scene> _scenes = new();
+    public IReadOnlyList<Scene> Scenes => _scenes;
+    /// <summary>A stretcher or an arrest is still on the spot: the set piece (and the clock) wait for it.</summary>
+    public bool SceneRunning => _scenes.Any(s => s.Blocking);
+
+    private void Injure(Player victim)
+    {
+        RemoveFromPlay(victim);
+        _scenes.Add(new Scene(SceneKind.Stretcher, victim));
+        ShowMessage(MatchMessage.Stretcher, 2.5f);
+        if (Taker == victim) Taker = victim.Team.Players.Where(p => !p.IsKeeper).MinBy(p => Vector2.DistanceSquared(p.Pos, RestartSpot)) ?? victim.Team.Keeper;
+    }
+
+    /// <summary>Everyone stands back to let the stretcher / the police through.</summary>
+    private Vector2 KeepOffScenes(Player p, Vector2 pos)
+    {
+        foreach (var sc in _scenes)
         {
-            if (offender.Team.Human?.Controlled == offender) offender.Team.Human.Controlled = null;
-            if (Ball.IntendedReceiver == offender) Ball.IntendedReceiver = null;
-            if (Ball.Owner == offender) Ball.Owner = null;
-            _wall.Remove(offender);
-            offender.Team.SendOff(offender);
-            offender.Vel = Vector2.Zero;
+            if (!sc.Blocking) continue;
+            Vector2 away = pos - sc.Spot;
+            if (away.Length() < 7f) pos = sc.Spot + Vec.NormOr(away, Vec.NormOr(p.Pos - sc.Spot, Vector2.UnitY)) * 7f;
+        }
+        return pos;
+    }
+
+    private void UpdateScenes()
+    {
+        for (int i = _scenes.Count - 1; i >= 0; i--)
+        {
+            _scenes[i].Step(Dt);
+            if (_scenes[i].Done) _scenes.RemoveAt(i);
         }
     }
 
@@ -571,7 +755,7 @@ public sealed class Match
 
     private void SetupKickOff(Team kicking)
     {
-        _ballInHole = false;
+        foreach (var p in AllPlayers) p.InHole = false;
         Phase = MatchPhase.Play;
         PhaseTimer = 0f;
         Ball.Place(Vector2.Zero);
@@ -633,10 +817,12 @@ public sealed class Match
 
     private void StepGoalScored()
     {
+        if (_scenes.Count > 0) UpdateScenes();
         UpdateBallInNet();
         foreach (var p in AllPlayers)
         {
             TickTimers(p);
+            if (p.InHole) continue;
             if (p.Team == _scorer?.Team && !p.IsKeeper)
             {
                 if (p == _scorer)
@@ -780,6 +966,7 @@ public sealed class Match
             Vector2 before = Ball.Pos;
             if (Ball.Integrate(h)) Events |= Sfx.Bounce;
             if (Phase == MatchPhase.Play && Restart == RestartKind.None) CollideGoalFrame(before);
+            if (_holes.Count > 0) DeflectBallFromHoles();
             CollideHoardings();
         }
     }
@@ -845,7 +1032,6 @@ public sealed class Match
 
     private void UpdateBallInNet()
     {
-        if (_ballInHole) return;   // gone down the hole: nothing to bounce about
         float h = Dt / BallSubsteps;
         for (int i = 0; i < BallSubsteps; i++)
         {
@@ -874,6 +1060,11 @@ public sealed class Match
 
     internal void KickBall(Player by, Vector2 vel, float vz, float spin, Player? receiver)
     {
+        if (Burning && Ball.Owner != by)
+        {
+            Burn(by);   // a header or a volley at a burning ball
+            return;
+        }
         if (Ball.InHands) Ball.Z = 1.0f;
         Ball.InHands = false;
         Ball.Owner = null;
@@ -974,6 +1165,7 @@ public sealed class Match
 
             bool keeperHands = p.IsKeeper && p.Team.InOwnBox(Ball.Pos);
             float reach = keeperHands ? (diving ? 1.7f : 1.05f) : ControlReach(p);
+            if (Burning) reach = 0.45f;   // no magnet: only a ball that actually hits you burns you
             float maxZ = keeperHands ? 2.7f : reach > BaseReach ? 1.1f : 0.95f;
             float d = Vector2.Distance(p.Pos, Ball.Pos);
             if (d < reach && Ball.Z < maxZ && d < bestD)
@@ -1010,6 +1202,11 @@ public sealed class Match
 
     private void Gain(Player p)
     {
+        if (Burning)
+        {
+            Burn(p);
+            return;
+        }
         float speed = Ball.Speed;
         if (p.IsKeeper && p.Team.InOwnBox(Ball.Pos))
         {
@@ -1284,7 +1481,7 @@ public sealed class Match
         if (p == Taker && !RestartLocked)
         {
             // Walk to the spot; while the ball is still rolling out, just head there at a jog.
-            RunTo(p, RestartSpot, _restartTimer < 0f ? 6f : 9.5f);
+            RunTo(p, KeepOffScenes(p, RestartSpot), _restartTimer < 0f || SceneRunning ? 6f : 9.5f);
             Integrate(p);
             return;
         }
@@ -1294,7 +1491,7 @@ public sealed class Match
         else
         {
             AiUpdate(p);
-            if (_holes.Count > 0 && Ball.Owner == p) AvoidHoles(p);
+            if (_holes.Count > 0) AvoidHoles(p);
         }
         Integrate(p);
     }
@@ -1616,6 +1813,15 @@ public sealed class Match
 
     private void AiUpdate(Player p)
     {
+        if (Ball.Owner != p && AvoidFire(p)) return;
+        if (Fire == FireState.Smoking && Ball.Owner == p && Restart == RestartKind.None)
+        {
+            // It is smoking: get rid of it!
+            var mate = FindPass(p, null, 40f, out _);
+            if (mate != null) ExecutePass(p, mate, false);
+            else KickBall(p, Vec.NormOr(p.Team.OppGoal - p.Pos, p.Facing) * 16f, 1f, 0f, null);
+            return;
+        }
         if (p.IsKeeper)
         {
             KeeperAi(p);
@@ -1681,6 +1887,8 @@ public sealed class Match
 
         float x = Math.Clamp(t.SideX(p.Home.X * 26f) + ballPos.X * 0.35f, -HalfWidth + 2f, HalfWidth - 2f);
         var pos = new Vector2(x, t.DepthToY(depth));
+
+        pos = KeepOffScenes(p, pos);
 
         if (Restart != RestartKind.None && RestartTeam != t)
         {
@@ -2007,6 +2215,41 @@ public sealed class Match
     // ------------------------------------------------------------------ test hooks
 
     /// <summary>Drops any pending restart and puts the ball in open play (for tests and tooling).</summary>
+    // ------------------------------------------------------------------ debug (the ?debug page)
+
+    /// <summary>
+    /// Developer shortcuts to see the oddities without waiting for them: "hole" opens a hole ahead of
+    /// the player you control, "fire" sets the ball smoking, "foul" is a nasty foul on the nearest blue player (out
+    /// on a stretcher), "red" a straight red for the nearest red player (arrested).
+    /// </summary>
+    public void Debug(string command)
+    {
+        if (Phase != MatchPhase.Play) return;
+        var near = (Team t) => t.Players.Where(p => !p.IsKeeper).MinBy(p => Vector2.DistanceSquared(p.Pos, Ball.Pos))!;
+        switch (command)
+        {
+            case "hole":
+                // In front of the player you control (or of the ball), so you can try falling in.
+                var me = Teams[0].Human?.Controlled;
+                var from = me?.Pos ?? Ball.Pos;
+                var dir = me != null ? Vec.NormOr(me.Facing, -Vector2.UnitY) : Vec.NormOr(Ball.Vel, -Vector2.UnitY);
+                _holes.Add(new Hole { Pos = from + dir * 5f });
+                break;
+            case "fire":
+                Fire = FireState.Smoking;
+                _fireTimer = FireSmoke;
+                break;
+            case "foul":
+            case "red":
+                if (Restart != RestartKind.None) return;
+                var victim = near(Teams[1]);
+                var offender = near(Teams[0]);
+                offender.Pos = victim.Pos + new Vector2(0f, victim.Team.AttacksUp ? 1.2f : -1.2f);
+                CommitFoul(offender, victim, fromBehind: command == "foul", command == "red" ? CardKind.Red : CardKind.Yellow);
+                break;
+        }
+    }
+
     internal void ForceOpenPlay()
     {
         ClearRestart();

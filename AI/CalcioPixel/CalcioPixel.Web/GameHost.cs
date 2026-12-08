@@ -37,9 +37,13 @@ public static partial class GameHost
     [JSExport]
     internal static void SetView(double halfWidth, double halfHeight) => TheGame.SetView((float)halfWidth, (float)halfHeight);
 
-    /// <summary>Tap on a menu row (0-2); side -1/+1 = left/right half of the row.</summary>
+    /// <summary>Tap on a menu row (0-4) of the current page; side -1/+1 = left/right half of the row.</summary>
     [JSExport]
     internal static void MenuTouch(int item, int side) => TheGame.MenuTouch(item, side);
+
+    /// <summary>Developer shortcuts for the ?debug page: "hole", "fire", "foul", "red".</summary>
+    [JSExport]
+    internal static void Debug(string command) => TheGame.Debug(command);
 
     [JSExport]
     internal static void Frame(double dtMs, int p1, int p2)

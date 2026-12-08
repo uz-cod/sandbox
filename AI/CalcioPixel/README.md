@@ -8,7 +8,7 @@ Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasi
 
 ```
 dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
-dotnet test                               # 40 test: fisica, regole, falli, controlli, partite CPU vs CPU
+dotnet test                               # 56 test: fisica, regole, falli, controlli, opzioni, partite CPU vs CPU
 dotnet publish CalcioPixel.Web -c Release -o out   # sito statico in out/wwwroot
 ```
 
@@ -142,6 +142,58 @@ Lato C#: i tocchi diventano il bit Fire per qualche frame; lo swipe passa da `Ga
 0,25 s se il giocatore è a terra). Con `?debug` nell'URL la pagina espone l'ultimo frame
 (`globalThis.__calcio`) per i test automatici nel browser.
 
+## Modalità e opzioni
+
+Il menu ha cinque voci: **ALLENAMENTO**, **1 GIOCATORE CONTRO CPU**, **2 GIOCATORI**, **DURATA** e
+**OPZIONI** (frecce + fuoco, oppure tocco; nelle opzioni sinistra/destra cambia il valore, ESC torna
+indietro). Le opzioni valgono per le partite e per l'allenamento.
+
+* **Allenamento**: tu contro dieci birilli e un portiere vero, senza cronometro. I birilli sono fissi:
+  uno slalom al centro, due "difensori" al limite dell'area, due sulle fasce e uno sul primo palo
+  per i cross. La palla rimbalza sui birilli, e se ci entri in dribbling la perdi. Le rimesse sono
+  sempre tue: un tiro fuori torna come punizione da 25 m, e il portiere ti ridà sempre il pallone.
+  In basso scorrono i consigli (diversi per tastiera e touch).
+* **Meteo** (casuale di default, scelto a inizio partita):
+  * *pioggia*: la palla scivola (attrito 2,6 invece di 4 m/s²) e rimbalza bassa; il portiere trattiene
+    meno tiri e il pallone bagnato gli sfugge davanti, buono per la ribattuta;
+  * *neve*: campo bianco con linee blu, palla arancione, tutti più lenti del 10%, palla che si ferma prima;
+  * *fango*: chiazze in area e a centrocampo, la palla si pianta (attrito 7,5) e quasi non rimbalza;
+  * *vento*: 4-7 m/s a raffiche, sposta i palloni alti (più sono alti più deviano, fino a 3-4 m su
+    un lancio lungo) e lascia stare quelli rasoterra; la freccia in alto a sinistra dice da dove soffia.
+  I passaggi della CPU tengono conto dell'attrito del campo.
+* **Campo lunghissimo**: 315 m, tre volte un campo vero, come nei cartoni. Le squadre restano un
+  blocco di 105 m che si sposta con il pallone; il radar è compresso in lunghezza.
+* **Buche nel campo**: ogni 10-18 s si apre una buca nera (prima lampeggia due secondi con un "!",
+  poi resta aperta 14 s e si richiude). Il pallone le evita per magia, girandoci attorno; il
+  giocatore che controlli, se ci passa sopra, ci cade dentro (spunta solo la testa con le braccia che
+  si agitano) ed è **gol per gli avversari**. I giocatori della CPU le aggirano.
+* **Palla di fuoco**: ogni 20-35 s il pallone fuma per un secondo e mezzo (avviso grigio in alto)
+  e poi prende fuoco per 6 s (fiamme, scia di fumo, avviso rosso "NON TOCCARLA"). Chi lo tocca
+  mentre brucia (controllo, colpo di testa, parata, o ce l'ha ancora tra i piedi quando si accende)
+  non lo controlla: il pallone gli schizza via e lui viene **ammonito** (seconda gialla = rosso).
+  La CPU, quando fuma, se ne libera subito e, quando brucia, gli sta alla larga, portiere compreso.
+
+Sempre attivi nelle partite (non in allenamento):
+
+* **Specialità dei giocatori**: ogni squadra ha un *BOMBER* (tiri +12%), un'*ALA VELOCE* (+10% di
+  velocità) e un *MACELLAIO* (scivola tre volte più spesso, vince più contrasti, viene ammonito più
+  facilmente); a volte il portiere è una *SAPONETTA* (trattiene meno tiri e se li lascia scappare).
+  Quando uno di loro prende palla gli compare sopra la testa un cartellino colorato con numero e
+  specialità (al massimo una volta ogni 25 s per giocatore).
+* **Barella**: dopo un fallo cattivo (da dietro e sanzionato con un cartellino, circa una volta a
+  partita) chi lo subisce resta a terra con le stelline intorno alla testa. Entrano due scimmie con
+  una barella dalla linea laterale più vicina, lo caricano e lo portano fuori: la sua squadra gioca
+  con un uomo in meno (mai sotto i sette).
+* **Arresto**: a ogni espulsione entra un poliziotto che si avvicina al giocatore, lo ammanetta
+  ("CLICK!") e lo porta via tenendolo per il braccio, con il cartello "ARRESTATO!".
+  La punizione (e il cronometro) aspetta finché il giocatore non è sulla barella o in manette;
+  l'uscita dal campo avviene a gioco ripreso. Durante la scena la telecamera va a guardarla e gli
+  altri giocatori stanno a 7 m di distanza.
+
+Con `?debug` nell'URL la console del browser ha `__calcio.debug('hole' | 'fire' | 'foul' | 'red')`
+per far comparire subito una buca davanti al tuo giocatore, la palla di fuoco, un fallo con barella
+o un'espulsione con arresto.
+
 ## Architettura
 
 ```
@@ -153,8 +205,8 @@ CalcioPixel.Tests   xUnit sul Core
 
 **Il confine C# ↔ JS.** JavaScript tiene il ciclo `requestAnimationFrame` e a ogni frame chiama
 `GameHost.Frame(dt, p1, p2)` (`[JSExport]`), passando i tasti come bitmask. C# avanza la simulazione e
-riempie un unico `double[]` (layout in `RenderLayout.cs`: telecamera, punteggio, palla, 22 giocatori
-× 8 valori), che consegna con **una sola** chiamata `[JSImport] Render(Span<double>)` marshalata come
+riempie un unico `double[]` (layout in `RenderLayout.cs`: telecamera, punteggio, palla, meteo, buche,
+fuoco, fino a 32 sprite × 8 valori tra giocatori, birilli e attori delle scenette), che consegna con **una sola** chiamata `[JSImport] Render(Span<double>)` marshalata come
 `JSType.MemoryView`: è una vista sulla memoria WASM, niente copie per sprite né serializzazione. JS ne
 fa uno `slice()` e disegna. Così le chiamate di interop per frame sono due, qualunque sia il numero di
 oggetti in campo.
@@ -189,8 +241,10 @@ Il portiere si mette sulla bisettrice palla-porta, si tuffa sulla traiettoria pr
 probabilità che cala con la velocità del tiro (una sola estrazione per calcio, via `Ball.KickId`).
 
 **Bilanciamento.** I test `Cpu_versus_cpu_plays_a_whole_match` giocano partite intere senza nessuno ai
-comandi. Su 20 partite da 2×4 minuti la CPU fa in media circa 5 gol, 6 falli (mezzo rigore), 2,3
-gialli e 0,5 rossi a partita. Su 40 rigori ne segna tra la metà e il 90% (test).
+comandi. Su 20 partite da 2×4 minuti (con le specialità) la CPU fa in media circa 6 gol (5-6 con neve,
+fango e vento, 7-8 con la pioggia), 5 falli, 2 gialli, 0,4 rossi e 0,7 barelle a partita. Sul campo
+lunghissimo i gol scendono a 2: c'è tanta strada da fare. Le buche non toccano le partite CPU contro CPU (ci
+cade solo il giocatore che controlli), la palla di fuoco quasi nessuna ammonizione alla CPU, che la evita. Su 40 rigori ne segna tra la metà e il 90% (test).
 
 **Grafica.** Omini disegnati a mano nel codice (`drawStanding`/`drawLying`), con luce da in alto a
 sinistra: ombra proiettata in diagonale verso il basso a destra (quella del pallone si allontana

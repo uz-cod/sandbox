@@ -158,6 +158,12 @@ public sealed class Game
         Activate(item, side < 0 ? -1 : 1);
     }
 
+    /// <summary>Developer shortcut (see <see cref="Match.Debug"/>); only the ?debug page calls it.</summary>
+    public void Debug(string command)
+    {
+        if (Screen == GameScreen.Match) Match?.Debug(command);
+    }
+
     /// <summary>The visible area changed (window resized, phone layout on or off).</summary>
     public void SetView(float halfWidth, float halfHeight)
     {
@@ -197,6 +203,8 @@ public sealed class Game
         HalfLength = m.PitchHalfLength;
         var ball = m.Ball;
         Vector2 target = ball.Owner?.Pos ?? ball.Pos + ball.Vel * 0.35f;
+        // A stretcher or an arrest on: the camera goes to watch it.
+        if (m.Scenes.FirstOrDefault(sc => sc.Blocking) is { } scene) target = scene.Phase == 0 ? (scene.A + scene.Spot) * 0.5f : scene.Spot;
         Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
         const float margin = 6f;
         // A view wider than the pitch (phone layout) just stays centred on that axis.
@@ -260,6 +268,7 @@ public sealed class Game
             buf[o + 2] = hole.CurrentRadius;
             buf[o + 3] = Math.Min(1f, hole.Age / Hole.Warning);
         }
+        buf[RenderLayout.FireState] = (int)m.Fire;
         buf[RenderLayout.WindX] = m.Wind.X;
         buf[RenderLayout.WindY] = m.Wind.Y;
         m.Events = Sfx.None;
@@ -274,6 +283,7 @@ public sealed class Game
             if (p.State == PlayerState.Diving) flags |= RenderLayout.FlagDiving;
             if (p.State == PlayerState.Celebrating) flags |= RenderLayout.FlagCelebrating;
             if (m.Ball.Owner == p) flags |= RenderLayout.FlagHasBall;
+            if (p.InHole) flags |= RenderLayout.FlagInHole;
 
             int marker = 0;
             if (p.Team.Human?.Controlled == p) marker = p.Team.Human.Index + 1;
@@ -298,7 +308,38 @@ public sealed class Game
             i += RenderLayout.PlayerStride;
             n++;
         }
+        foreach (var sc in m.Scenes)
+        {
+            var who = sc.Who;
+            if (sc.Kind == SceneKind.Stretcher)
+            {
+                Actor(buf, ref i, ref n, sc, sc.A, sc.FacingA, sc.WalkA, RenderLayout.ActorMonkey);
+                Actor(buf, ref i, ref n, sc, sc.B, sc.FacingB, sc.WalkB, RenderLayout.ActorMonkey);
+                Actor(buf, ref i, ref n, sc, (sc.A + sc.B) * 0.5f + new Vector2(0f, 0.02f), sc.ToExit, 0f, RenderLayout.ActorStretcher, who.Team.Id, who.Number);
+                if (!sc.Loaded) Actor(buf, ref i, ref n, sc, sc.Spot, Vector2.UnitX, 0f, RenderLayout.ActorInjured, who.Team.Id, who.Number);
+            }
+            else
+            {
+                Actor(buf, ref i, ref n, sc, sc.A, sc.FacingA, sc.WalkA, RenderLayout.ActorCop);
+                Actor(buf, ref i, ref n, sc, sc.B, sc.FacingB, sc.WalkB, RenderLayout.ActorArrested, who.Team.Id, who.Number);
+            }
+        }
         buf[RenderLayout.PlayerCount] = n;
         return i;
+    }
+
+    private static void Actor(Span<double> buf, ref int i, ref int n, Scene sc, Vector2 pos, Vector2 facing, float walk, int kind, int team = 0, int number = 0)
+    {
+        if (n >= 32) return;
+        buf[i + 0] = pos.X;
+        buf[i + 1] = pos.Y;
+        buf[i + 2] = team;
+        buf[i + 3] = Vec.Dir8(facing);
+        buf[i + 4] = (int)(walk * 2.2f) & 3;
+        buf[i + 5] = RenderLayout.FlagActor;
+        buf[i + 6] = number;
+        buf[i + 7] = kind + (sc.Loaded ? 16 : 0) + 32 * sc.Phase;
+        i += RenderLayout.PlayerStride;
+        n++;
     }
 }

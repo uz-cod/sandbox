@@ -57,7 +57,7 @@ public static class RenderLayout
     public const int PlayersStart = 72;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
-    public const int Capacity = PlayersStart + 22 * PlayerStride;
+    public const int Capacity = PlayersStart + 32 * PlayerStride;   // 22 players + cones or scene actors
 
     // Player flags
     public const int FlagKeeper = 1;
@@ -67,4 +67,11 @@ public static class RenderLayout
     public const int FlagHasBall = 16;
     public const int FlagCelebrating = 32;
     public const int FlagCone = 64;
+    public const int FlagInHole = 128;
+    /// <summary>
+    /// A scene actor, not a player: the kind is in the marker slot (low 4 bits), plus 16 when the
+    /// injured man is on the stretcher / the player is in handcuffs, plus 32 * the scene phase.
+    /// </summary>
+    public const int FlagActor = 256;
+    public const int ActorMonkey = 1, ActorStretcher = 2, ActorInjured = 3, ActorCop = 4, ActorArrested = 5;
 }
