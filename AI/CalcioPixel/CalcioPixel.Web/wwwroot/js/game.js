@@ -13,7 +13,7 @@ const L = {
   Card: 23, CardTeam: 24, CardNumber: 25,
   MenuPage: 26, OptWeather: 27, OptLong: 28, OptHoles: 29, OptFire: 30, Training: 31, PitchHalfLength: 32,
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
-  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68,
+  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69,
   PlayersStart: 72, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Cuffed: 1024 };
@@ -52,7 +52,9 @@ const MSG = { Goal: 2, FullTime: 7 };
 const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSds7uhNjF4mFjo6vbIlgyvww_qHhmTueQX5mP2a19ygvWIgYg/viewform';
 const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight', 'Numpad0']);
 let feedbackOpenedAt = -1e9, feedbackSeen = 0;
-const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === 5;
+const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === mainRows(frame) - 1;
+/** Main menu rows: 2 PLAYERS (item 2) is hidden unless C# says otherwise. */
+export const mainRows = f => (f[L.TwoPlayers] ? 6 : 5);
 function openFeedback() {
   if (performance.now() - feedbackOpenedAt < 1000) return;
   // Without a user gesture the browser returns null (blocked): only a real opening counts.
@@ -1124,7 +1126,7 @@ function drawMenu(f, time) {
   textCentered(subtitle, 60, '#cfe8ff', 1);
 
   const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
-  const items = page === 0 ? tx.main(f[L.Duration]) : page === 1 ? [
+  const items = page === 0 ? tx.main(f[L.Duration]).filter((_, i) => i !== 2 || f[L.TwoPlayers]) : page === 1 ? [
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
     `${rows[1]}: ${yesNo(f[L.OptLong])}`,
     `${rows[2]}: ${yesNo(f[L.OptHoles])}`,
@@ -1154,9 +1156,10 @@ function drawMenu(f, time) {
     return;
   }
 
-  const help = touchEnabled() ? tx.helpTouch : tx.helpKeys;
+  // Without 2 PLAYERS the line with the second player's keys goes too.
+  const help = touchEnabled() ? tx.helpTouch : tx.helpKeys.filter((_, i) => i !== 1 || f[L.TwoPlayers]);
   rectPx(0, 196, VW, 70, 'rgba(0,0,0,0.5)');
-  help.forEach((s, i) => textCentered(s, 201 + i * 10, i === 3 ? '#ffe14d' : '#dddddd', 1));
+  help.forEach((s, i) => textCentered(s, 201 + i * 10, s === tx.helpKeys[3] ? '#ffe14d' : '#dddddd', 1));
   textCentered(tx.footer, 274, '#6e7d91', 1, null);
   // Which build is this? Lets testers see at a glance that the new version has loaded.
   if (version) text(version, VW - textWidth(version) - 3, 281, '#6e7d91', 1, null);

@@ -55,6 +55,7 @@ public static class RenderLayout
     public const int TraitNumber = 66;
     public const int Language = 67;      // 0 Italian, 1 English, 2 Spanish
     public const int FeedbackRequests = 68;   // bumps when FEEDBACK is chosen in the menu
+    public const int TwoPlayers = 69;    // 1 if the main menu shows 2 PLAYERS
 
     public const int PlayersStart = 72;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)

@@ -164,8 +164,9 @@ the player is on the ground). With `?debug` in the URL the page exposes the last
 
 ## Modes and options
 
-The main menu has six rows: **TRAINING**, **1 PLAYER VS CPU**, **2 PLAYERS**, **MATCH LENGTH**,
-**OPTIONS** and **TELL US WHAT YOU THINK** (arrows + fire, or touch; in the options left/right changes
+The main menu has five rows: **TRAINING**, **1 PLAYER VS CPU**, **MATCH LENGTH**, **OPTIONS** and
+**TELL US WHAT YOU THINK**. **2 PLAYERS** is hidden for now: the code is all there, and
+`Game.TwoPlayersEnabled = true` brings the row back (with its line in the keyboard help) (arrows + fire, or touch; in the options left/right changes
 the value, Esc goes back). Options apply to matches and to training.
 
 The last row opens the testers' feedback form (a Google Form, `FEEDBACK_URL` in `game.js`) in a new

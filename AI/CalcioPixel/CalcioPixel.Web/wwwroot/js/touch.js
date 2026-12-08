@@ -191,10 +191,12 @@ function menuTap(x, y) {
   const [VW, VH] = deps.view();
   const vx = (x - r.left) / r.width * VW, vy = (y - r.top) / r.height * VH;
   // Rows as drawn by drawMenu: y = MENU_Y0 + i * MENU_DY, text 10 px high at scale 2.
-  for (let i = 0; i < MENU_ROWS[f[deps.L.MenuPage]]; i++) {
+  const page = f[deps.L.MenuPage];
+  const rows = page === 0 ? (f[deps.L.TwoPlayers] ? 6 : 5) : MENU_ROWS[page];
+  for (let i = 0; i < rows; i++) {
     const top = MENU_Y0 + i * MENU_DY - 4;
     if (vy >= top && vy < top + MENU_DY) {
-      if (f[deps.L.MenuPage] === 0 && i === 5) feedbackTap = true;
+      if (page === 0 && i === rows - 1) feedbackTap = true;   // the last row: FEEDBACK
       host.MenuTouch(i, vx < VW / 2 ? -1 : 1);
       return;
     }

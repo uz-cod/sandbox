@@ -30,7 +30,13 @@ public sealed class Game
     public int MenuPage { get; private set; }
     /// <summary>Rows on each menu page.</summary>
     public static readonly int[] PageRows = [6, 6, 3];
-    public int MenuRows => PageRows[MenuPage];
+    /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
+    public static readonly bool TwoPlayersEnabled = false;
+    /// <summary>Main-page items in row order (item ids as in Activate: 2 = 2 PLAYERS).</summary>
+    public static readonly int[] MainItems = TwoPlayersEnabled ? [0, 1, 2, 3, 4, 5] : [0, 1, 3, 4, 5];
+    /// <summary>The main-page row that shows <paramref name="item"/>.</summary>
+    public static int MainRow(int item) => Array.IndexOf(MainItems, item);
+    public int MenuRows => MenuPage == 0 ? MainItems.Length : PageRows[MenuPage];
     public const int LanguageCount = 3;   // Italian, English, Spanish (the texts live in the renderer)
     public int Language { get; private set; } = 1;
     /// <summary>Counts FEEDBACK selections: the renderer opens the form when it changes.</summary>
@@ -107,14 +113,14 @@ public sealed class Game
         bool fire = _menuPad.Pressed(Buttons.Fire);
         if (MenuPage == 1 && _menuPad.Pressed(Buttons.Menu))
         {
-            OpenPage(0, 4);
+            OpenPage(0, MainRow(4));
             return;
         }
         if (side != 0 && IsSetting(MenuIndex)) Activate(MenuIndex, side);
         else if (fire) Activate(MenuIndex, 1);
     }
 
-    private bool IsSetting(int item) => MenuPage switch { 0 => item == 3, 1 => item < 5, _ => false };
+    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] == 3, 1 => row < 5, _ => false };
 
     private void OpenPage(int page, int index)
     {
@@ -153,7 +159,7 @@ public sealed class Game
         switch (MenuPage)
         {
             case 0:
-                switch (item)
+                switch (MainItems[item])
                 {
                     case 0: StartTraining(); break;
                     case 1: StartMatch(1); break;
@@ -171,7 +177,7 @@ public sealed class Game
                     case 2: OptHoles = !OptHoles; break;
                     case 3: OptFireBall = !OptFireBall; break;
                     case 4: Language = Step(Language, LanguageCount, side); break;
-                    case 5: OpenPage(0, 4); break;
+                    case 5: OpenPage(0, MainRow(4)); break;
                 }
                 break;
             default:
@@ -270,6 +276,7 @@ public sealed class Game
         buf[RenderLayout.Time] = _time;
         buf[RenderLayout.MenuPage] = MenuPage;
         buf[RenderLayout.Language] = Language;
+        buf[RenderLayout.TwoPlayers] = TwoPlayersEnabled ? 1 : 0;
         buf[RenderLayout.FeedbackRequests] = FeedbackRequests;
         buf[RenderLayout.OptWeather] = (int)OptWeather;
         buf[RenderLayout.OptLong] = OptLongPitch ? 1 : 0;
