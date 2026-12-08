@@ -321,3 +321,11 @@ pixel ball with "UZ" on striped grass, drawn for this game.
 
 Release build with trimming and `InvariantGlobalization`: about 2.0 MB Brotli-compressed (6.3 MB
 uncompressed), almost all .NET runtime. The game logic (`CalcioPixel.Core.wasm`) is a few tens of KB.
+
+## APK Android di prova
+
+`android/build.sh` produce un APK (WebView che serve la build Blazor dagli asset, origine
+`https://appassets.androidplatform.net/`) **senza Android SDK**: stub `android.jar`, `dx` e `apksig`
+da Maven Central; manifest binario e `resources.arsc` scritti da `android/mkapk.py`.
+Android 7+ (minSdk 24, firma v2), orizzontale a schermo intero. La chiave di test `android/uz.p12`
+è generata al primo build e resta fuori da git.
