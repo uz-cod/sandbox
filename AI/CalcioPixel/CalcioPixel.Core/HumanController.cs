@@ -10,6 +10,10 @@ public sealed class HumanController
     public const float MinSwitchInterval = 0.5f;   // automatic changes of player at most this often
     public const float SwitchMargin = 2.5f;        // another player must be this much closer to the ball
     public const float ManualSwitchDistance = 6f;  // fire without the ball farther than this = change player
+    public const float DefendSwitchInterval = 0.25f; // in defence control follows play faster...
+    public const float DefendSwitchMargin = 1.5f;    // ...and needs a smaller edge (in SwitchCost metres)
+    public const float DefendLead = 0.4f;            // aim this many seconds ahead of the carrier
+    public const float TackleLock = 3.5f;            // this close to the ball in defence, no automatic change (even on a turnover)
     public const float AftertouchWindow = 0.5f;
 
     public HumanController(int index) => Index = index;
@@ -26,6 +30,8 @@ public sealed class HumanController
     public float SinceSwitch;
     /// <summary>The stick direction when control last changed (see the assisted first touch in Match).</summary>
     public Vector2 SwitchDir;
+    /// <summary>The last player seen on the ball, to spot the moment it is lost (an instant change).</summary>
+    public Player? LastBallOwner;
 
     internal void SwitchTo(Player p)
     {

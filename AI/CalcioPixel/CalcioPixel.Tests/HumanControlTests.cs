@@ -164,6 +164,71 @@ public class HumanControlTests
         Assert.Same(a, c.Controlled);
     }
 
+    /// <summary>Blue #9 dribbling down at our goal (+Y) from midfield; everyone else out of the way.</summary>
+    private static (Match m, Player carrier, HumanController c) Defence()
+    {
+        var (m, _) = Setup();
+        var carrier = m.Teams[1].Players[9];
+        foreach (var p in m.Teams.SelectMany(t => t.Players)) if (!p.IsKeeper) p.Pos = new Vector2(p.Pos.X < 0 ? -30f : 30f, p.Pos.Y);
+        carrier.Pos = new Vector2(0f, 10f);
+        carrier.Vel = new Vector2(0f, 7f);
+        carrier.Facing = Vector2.UnitY;
+        m.Ball.Place(carrier.Pos + new Vector2(0f, 0.4f));
+        m.Ball.Owner = carrier;
+        return (m, carrier, m.Teams[0].Human!);
+    }
+
+    [Fact]
+    public void In_defence_control_goes_to_the_defender_goal_side_not_to_the_one_chasing_from_behind()
+    {
+        var (m, carrier, c) = Defence();
+        var chaser = m.Teams[0].Players[9];
+        var back = m.Teams[0].Players[3];
+        chaser.Pos = new Vector2(1f, 5f);     // 5 m away, but behind the ball
+        back.Pos = new Vector2(2f, 19f);      // 9 m away, between the ball and our goal
+        c.SwitchTo(chaser);
+        c.LastBallOwner = carrier;            // not a fresh turnover
+        c.SinceSwitch = 1f;
+
+        Hold(m, Buttons.None, 2);
+
+        Assert.Same(back, c.Controlled);
+    }
+
+    [Fact]
+    public void Losing_the_ball_switches_at_once_to_the_best_placed_defender()
+    {
+        var (m, carrier, c) = Defence();
+        var striker = m.Teams[0].Players[9];
+        var back = m.Teams[0].Players[3];
+        striker.Pos = new Vector2(0f, 2f);
+        back.Pos = new Vector2(-3f, 18f);
+        c.SwitchTo(striker);                  // he just had the ball...
+        c.LastBallOwner = striker;
+        c.SinceSwitch = 0f;                   // ...a moment ago: no half-second wait on a turnover
+
+        Hold(m, Buttons.None, 1);
+
+        Assert.Same(back, c.Controlled);
+    }
+
+    [Fact]
+    public void A_defender_about_to_tackle_keeps_control()
+    {
+        var (m, carrier, c) = Defence();
+        var me = m.Teams[0].Players[6];
+        var back = m.Teams[0].Players[3];
+        me.Pos = carrier.Pos + new Vector2(1.5f, -0.5f);   // right on him
+        back.Pos = new Vector2(0f, 16f);
+        c.SwitchTo(me);
+        c.LastBallOwner = carrier;
+        c.SinceSwitch = 1f;
+
+        Hold(m, Buttons.None, 6);
+
+        Assert.Same(me, c.Controlled);
+    }
+
     [Fact]
     public void Fire_far_from_the_ball_changes_player_instead_of_sliding()
     {

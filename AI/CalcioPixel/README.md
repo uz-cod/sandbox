@@ -123,7 +123,12 @@ another area of the keyboard) or a gamepad.
   2. otherwise the outfield player nearest to where the ball is going (landing point if it is in
      the air, where it slows down if it rolls), but only if at least 2.5 m nearer than the current
      one, not within half a second of the last switch, and never during a slide;
-  3. or when you ask with fire away from the ball.
+  3. **in defence** (they have the ball, or it is loose in your half after their touch) it is smarter
+     and quicker: it aims 0.4 s ahead of the carrier, favours a player goal-side of the ball over
+     one who would chase from behind (and one already running that way), switches **at once** when
+     you lose the ball, then every 0.25 s with a 1.5 m edge; within 3.5 m of the ball it never takes
+     control away (you are about to tackle);
+  4. or when you ask with fire away from the ball (same choice as above).
 * Keepers are CPU-controlled. The keeper predicts the path **without** spin: bending shots are the
   best way to beat him.
 

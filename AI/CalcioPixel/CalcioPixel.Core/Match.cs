@@ -1396,30 +1396,71 @@ public sealed partial class Match
                 continue;
             }
 
-            // 2) Automatic: the outfield player nearest to where the ball is going, with hysteresis
-            //    (clearly closer, and not more often than every half second) so control does not
-            //    flicker between two team-mates at similar distances. Never in the middle of a slide.
+            // 2) Automatic: the outfield player best placed to get to the ball (see SwitchCost), with
+            //    hysteresis (clearly better, and not too often) so control does not flicker between two
+            //    team-mates. Never in the middle of a slide.
             var cur = c.Controlled;
+            var owner = Ball.Owner;
+            bool turnover = owner != null && owner.Team != t && c.LastBallOwner?.Team != owner.Team;
+            c.LastBallOwner = owner ?? c.LastBallOwner;
             if (cur is { State: PlayerState.Sliding }) continue;
-            var nearest = NearestToBall(t);
+            var best = NearestToBall(t);
             if (cur == null || cur.IsKeeper || cur.State == PlayerState.Down)
             {
-                c.SwitchTo(nearest);
+                c.SwitchTo(best);
                 continue;
             }
-            Vector2 target = BallTarget();
-            if (c.SinceSwitch >= HumanController.MinSwitchInterval &&
-                Vector2.Distance(nearest.Pos, target) + HumanController.SwitchMargin < Vector2.Distance(cur.Pos, target))
-                c.SwitchTo(nearest);
+            if (best == cur) continue;
+            bool defending = Defending(t);
+            // Already on top of the ball: about to tackle, leave him be.
+            if (defending && Vector2.Distance(cur.Pos, Ball.Pos) < HumanController.TackleLock) continue;
+            float interval = turnover ? 0f : defending ? HumanController.DefendSwitchInterval : HumanController.MinSwitchInterval;
+            float margin = defending ? HumanController.DefendSwitchMargin : HumanController.SwitchMargin;
+            if (c.SinceSwitch >= interval && SwitchCost(best, t) + margin < SwitchCost(cur, t))
+                c.SwitchTo(best);
         }
     }
 
-    private Player NearestToBall(Team t)
+    /// <summary>The other side has the ball, or last touched it and it is loose in our half.</summary>
+    private bool Defending(Team t) =>
+        Ball.Owner is { } o ? o.Team != t
+        : Ball.LastTouch is { } l && l.Team != t && Ball.Pos.Y * t.OwnGoal.Y > 0f;
+
+    /// <summary>
+    /// Where a defender should go: not the ball but a little ahead of it, on the carrier's way
+    /// (and never past our goal line).
+    /// </summary>
+    private Vector2 DefendTarget(Team t)
     {
-        Vector2 target = BallTarget();
-        return t.Players.Where(p => !p.IsKeeper && p.State != PlayerState.Down)
-            .MinBy(p => Vector2.DistanceSquared(p.Pos, target)) ?? t.Slot(9);
+        var o = Ball.Owner;
+        if (o == null) return BallTarget();
+        Vector2 ahead = Ball.Pos + o.Vel * HumanController.DefendLead;
+        float lim = MathF.Abs(t.OwnGoal.Y) - 1f;
+        return new Vector2(ahead.X, Math.Clamp(ahead.Y, -lim, lim));
     }
+
+    /// <summary>
+    /// How badly placed <paramref name="p"/> is to win the ball, in metres. In attack it is just the distance
+    /// to where the ball is going; in defence a player goal-side of the ball (between it and our goal) is
+    /// worth more than one who would have to turn round and chase from behind, and one already running
+    /// that way a little more.
+    /// </summary>
+    private float SwitchCost(Player p, Team t)
+    {
+        if (!Defending(t)) return Vector2.Distance(p.Pos, BallTarget());
+        Vector2 target = DefendTarget(t);
+        Vector2 to = target - p.Pos;
+        float cost = to.Length();
+        Vector2 toGoal = Vec.NormOr(t.OwnGoal - Ball.Pos, Vector2.UnitY);
+        float goalSide = Vector2.Dot(p.Pos - Ball.Pos, toGoal);
+        cost += goalSide < 0f ? MathF.Min(-goalSide, 10f) * 0.7f : -MathF.Min(goalSide, 8f) * 0.3f;
+        if (p.Vel.LengthSquared() > 1f && cost > 0.5f)
+            cost -= MathF.Max(0f, Vector2.Dot(Vector2.Normalize(p.Vel), to / to.Length())) * 1.5f;
+        return cost;
+    }
+
+    private Player NearestToBall(Team t) =>
+        t.Players.Where(p => !p.IsKeeper && p.State != PlayerState.Down).MinBy(p => SwitchCost(p, t)) ?? t.Slot(9);
 
     /// <summary>Where players should run to meet the ball.</summary>
     private Vector2 BallTarget()
