@@ -75,8 +75,8 @@ public class HumanControlTests
 
         Assert.InRange(MathF.Abs(straight.Ball.Pos.X), 0f, 0.6f);
         Assert.True(bent.Ball.Pos.Y < -8f, "the shot must still go up the pitch, not where the stick points");
-        Assert.True(bent.Ball.Pos.X > straight.Ball.Pos.X + 4.5f,   // a real banana: was 2.5 m before the stronger aftertouch
-            $"bent x = {bent.Ball.Pos.X}, straight x = {straight.Ball.Pos.X}");
+        // A clear bend, but not a boomerang: 3-5 m here (it was over 6 m, too much banana).
+        Assert.InRange(bent.Ball.Pos.X - straight.Ball.Pos.X, 3f, 5f);
     }
 
     [Fact]
@@ -183,5 +183,46 @@ public class HumanControlTests
 
         Assert.Same(near, c.Controlled);
         Assert.Equal(PlayerState.Normal, me.State);
+    }
+
+    /// <summary>Shoots with the stick held <paramref name="stick"/> and reports where the ball crossed the goal line.</summary>
+    private static (float X, float Z, bool Goal) ShootFrom(Vector2 at, Buttons stick, int chargeFrames)
+    {
+        var (m, striker) = Setup();
+        foreach (var p in m.Teams[1].Players) p.Pos = new Vector2(p.Pos.X, 40f);   // nobody in the way
+        foreach (var p in m.Teams[0].Players) if (p != striker) p.Pos = new Vector2(p.Pos.X, 40f);
+        m.Teams[1].Keeper.Pos = new Vector2(30f, -52f);
+        striker.Pos = at;
+        m.Ball.Place(at + new Vector2(0f, -0.4f));
+        m.Ball.Owner = striker;
+        Hold(m, stick | Buttons.Fire, chargeFrames);
+        for (int i = 0; i < 240; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            if (m.Ball.Pos.Y < -Pitch.NormalHalfLength)
+            {
+                float cx = m.Ball.Pos.X, cz = m.Ball.Z;
+                for (int k = 0; k < 20; k++) m.Step(Buttons.None, Buttons.None);   // let the goal be given
+                return (cx, cz, m.Teams[0].Score == 1);
+            }
+        }
+        throw new Xunit.Sdk.XunitException($"never reached the goal line: ball at {m.Ball.Pos}, z {m.Ball.Z}, owner {m.Ball.Owner?.Number}");
+    }
+
+    [Theory]
+    [InlineData(12f, -30f, 30)]    // wide right, 22 m out, stick straight up: would hit the line at x = 12
+    [InlineData(-10f, -24f, 40)]   // wide left, 28 m out, full power: no longer over the bar
+    public void A_good_shot_roughly_at_goal_is_helped_on_target(float x, float y, int frames)
+    {
+        var shot = ShootFrom(new Vector2(x, y), Buttons.Up, frames);
+        Assert.True(shot.Goal, $"crossed at x = {shot.X}, z = {shot.Z}");
+        Assert.InRange(MathF.Abs(shot.X), 0f, Pitch.GoalHalfWidth - 0.4f);
+    }
+
+    [Fact]
+    public void A_soft_shot_gets_no_help()
+    {
+        var shot = ShootFrom(new Vector2(12f, -40f), Buttons.Up, 14);   // barely more than a tap
+        Assert.True(MathF.Abs(shot.X) > Pitch.GoalHalfWidth, $"crossed at x = {shot.X}");
     }
 }

@@ -87,10 +87,15 @@ another area of the keyboard) or a gamepad.
   within ~75°, otherwise it kicks into space. Hold = shot, the longer the harder and higher (at
   0.65 s it goes by itself at full power).
 * **Aftertouch**: for half a second after every kick the stick changes the ball. Sideways adds spin
-  (the bending shot), back lifts it (chip), forward keeps it low. It is strong: on a 25 m shot a
-  sideways flick (~0.15 s) bends it 6-7 m, holding it for the whole window 9-12 m, enough to aim
-  outside the post and bring it back in. Maximum spin turns the path at 1.2 rad/s and fades slowly,
-  so the curve lasts the whole flight.
+  (the bending shot), back lifts it (chip), forward keeps it low. On a 25 m shot a sideways flick
+  (~0.15 s) bends it about 4-5 m, holding it for the whole window 6-8 m: enough to curl it round the
+  keeper, no longer a boomerang. Maximum spin turns the path at 0.85 rad/s (it was 1.2) and fades
+  slowly, so the curve lasts the whole flight.
+* **Shooting help**: an open-play shot with decent power (from 30% of full power, full help
+  from 55%), within 38 m of goal and no more than ~53° off it, is pulled inside the posts and kept
+  under the bar. With the stick the help is full (8 directions cannot aim finer), with a swipe it
+  is partial (60%), since a swipe already aims freely. Soft shots, passes and clearances are left
+  alone, aftertouch still bends the ball afterwards, and the keeper still has to be beaten.
 * **Dribbling**: the ball sticks to the boot. When you turn it goes round your feet (a U-turn takes
   7-8 ticks, about 0.13 s) and while running it hops a few centimetres at every touch.
 * **"Magnetic" control**: a ball passing close is trapped without having to run round it. Control
@@ -210,9 +215,9 @@ Always on in matches (not in training):
   the player is on the stretcher or in cuffs; leaving the pitch happens with play under way. During
   the scene the camera goes to watch it and the other players keep 7 m away.
 
-With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red')`
-to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher
-or a sending-off with arrest.
+With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot')`
+to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,
+a sending-off with arrest, or a shot into the top corner (to watch the net bulge).
 
 ## Architecture
 
@@ -270,7 +275,9 @@ away. Out of 40 penalties it scores between half and 90% (test).
 
 **Graphics.** Players hand-drawn in code (`drawStanding`/`drawLying`), lit from the top left: a
 diagonal shadow down to the right (the ball's moves away as it rises), the right side of shirt,
-shorts and arm in shade. The ball is deliberately oversized (4×4 rounded pixels, 5×5 when high,
+shorts and arm in shade. Goals are drawn in the same cheap 3D (screen y = ground y - height):
+2-pixel posts and bar, a mesh on the back, sides and roof, and a net that bulges where the ball
+hits it and springs back. The ball is deliberately oversized (4×4 rounded pixels, 5×5 when high,
 against 11-pixel players) so it reads. The icon (`icon-192.png`, `icon-512.png`) is an original
 pixel ball with "UZ" on striped grass, drawn for this game.
 

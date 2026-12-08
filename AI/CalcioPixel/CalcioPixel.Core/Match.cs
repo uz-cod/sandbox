@@ -1659,7 +1659,7 @@ public sealed class Match
                 c.Charging = false;
                 float charge = HumanController.TapTime + sw.Power * (HumanController.MaxCharge - HumanController.TapTime);
                 // Set off to the outside of the curve; the spin brings it back round.
-                Vector2 shotAim = Vec.NormOr(sw.Dir - Vec.Perp(sw.Dir) * (sw.Curl * 0.3f), sw.Dir);
+                Vector2 shotAim = Vec.NormOr(sw.Dir - Vec.Perp(sw.Dir) * (sw.Curl * 0.22f), sw.Dir);
                 int kick = Ball.KickId;
                 HumanKick(p, c, charge, shotAim, exactAim: true);
                 if (Ball.KickId != kick && Ball.Owner == null) Ball.Spin = sw.Curl * Ball.MaxSpin;
@@ -1723,7 +1723,7 @@ public sealed class Match
         Vector2 right = Vec.Perp(fwd);
         float lat = Vector2.Dot(dir, right);
         float along = Vector2.Dot(dir, fwd);
-        Ball.Spin = Math.Clamp(Ball.Spin + lat * 7.0f * Dt, -Ball.MaxSpin, Ball.MaxSpin);
+        Ball.Spin = Math.Clamp(Ball.Spin + lat * 5.0f * Dt, -Ball.MaxSpin, Ball.MaxSpin);
         if (Ball.Airborne) Ball.Vz += -along * 8f * Dt;
     }
 
@@ -1806,9 +1806,47 @@ public sealed class Match
         }
         else
         {
-            KickBall(p, dir * (22f + 14f * pw), 1.0f + 6.0f * pw, 0f, null);
+            float speed = 22f + 14f * pw, vz = 1.0f + 6.0f * pw;
+            dir = AssistShot(p, dir, pw, speed, exactAim, ref vz);
+            KickBall(p, dir * speed, vz, 0f, null);
         }
         ArmAftertouch(c, dir);
+    }
+
+    public const float AssistRange = 38f;        // m from goal: closer than this a good shot gets help
+    public const float AssistMinPower = 0.3f;    // below it no help; full help from AssistFullPower
+    public const float AssistFullPower = 0.55f;
+
+    /// <summary>
+    /// Shooting help for a human's open-play shot with decent power, roughly towards goal: the aim is
+    /// pulled inside the posts (fully with the 8-way stick, which cannot aim finer; partly with a swipe,
+    /// which can) and the lift is capped so the ball arrives under the bar. Aftertouch still bends or
+    /// lifts it afterwards, and the keeper still has to be beaten.
+    /// </summary>
+    private Vector2 AssistShot(Player p, Vector2 dir, float pw, float speed, bool exactAim, ref float vz)
+    {
+        Vector2 from = Ball.Pos, goal = p.Team.OppGoal;
+        float dy = goal.Y - from.Y;
+        if (pw < AssistMinPower || MathF.Abs(dy) > AssistRange || MathF.Abs(dy) < 1f) return dir;
+        if (MathF.Sign(dir.Y) != MathF.Sign(dy) || MathF.Abs(dir.Y) < 0.3f) return dir;   // not towards goal
+        var toGoal = Vector2.Normalize(goal - from);
+        if (Vector2.Dot(dir, toGoal) < 0.6f) return dir;   // more than ~53 degrees off: a pass or a clearance
+
+        float hitX = from.X + dir.X * (dy / dir.Y);
+        const float inner = Pitch.GoalHalfWidth - 0.7f;
+        float targetX = Math.Clamp(hitX, -inner, inner);
+        float k = Math.Clamp((pw - AssistMinPower) / (AssistFullPower - AssistMinPower), 0f, 1f)
+                  * (exactAim ? 0.6f : 1f)
+                  * Math.Clamp((AssistRange - MathF.Abs(dy)) / 8f, 0f, 1f);   // fades in over the last 8 m
+        float x = hitX + (targetX - hitX) * k;
+        var aimed = Vec.NormOr(new Vector2(x, goal.Y) - from, dir);
+
+        // Under the bar: height at the goal line at most 2.1 m (drag ignored: it only lowers it).
+        float dist = Vector2.Distance(from, new Vector2(x, goal.Y));
+        float t = dist / speed;
+        float cap = (2.1f + 0.5f * Ball.Gravity * t * t) / t;
+        vz = MathF.Min(vz, MathF.Max(cap, 0.5f) * k + vz * (1f - k));
+        return aimed;
     }
 
     // ------------------------------------------------------------------ AI
@@ -2248,6 +2286,18 @@ public sealed class Match
                 var offender = near(Teams[0]);
                 offender.Pos = victim.Pos + new Vector2(0f, victim.Team.AttacksUp ? 1.2f : -1.2f);
                 CommitFoul(offender, victim, fromBehind: command == "foul", command == "red" ? CardKind.Red : CardKind.Yellow);
+                break;
+            case "shot":
+                // A hard shot into the top corner from 14 m, keeper wrong-footed: to watch the net bulge.
+                if (Restart != RestartKind.None) return;
+                var shooter = Teams[0].Human?.Controlled ?? near(Teams[0]);
+                var goal = Teams[0].OppGoal;
+                float s = MathF.Sign(goal.Y);
+                Teams[1].Keeper.Pos = new Vector2(-3f, goal.Y - s * 1f);
+                shooter.Pos = new Vector2(2f, goal.Y - s * 14.6f);
+                Ball.Owner = null;
+                Ball.Place(new Vector2(2f, goal.Y - s * 14f));
+                KickBall(shooter, Vec.NormOr(new Vector2(2.2f, goal.Y + s) - Ball.Pos, Vector2.UnitY) * 30f, 2.6f, 0f, null);
                 break;
         }
     }

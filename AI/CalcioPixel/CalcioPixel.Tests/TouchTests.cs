@@ -52,7 +52,7 @@ public class TouchTests
         m.Step(Buttons.None, Buttons.None);
 
         Assert.True(m.Ball.Vel.X < -2f, $"starts to the left: vx = {m.Ball.Vel.X}");
-        Assert.True(m.Ball.Spin > 0.9f);
+        Assert.True(m.Ball.Spin > 0.8f);
         for (int i = 0; i < 45; i++) m.Step(Buttons.None, Buttons.None);
         Assert.True(m.Ball.Vel.X > 0f, $"and comes back right: vx = {m.Ball.Vel.X}");
     }

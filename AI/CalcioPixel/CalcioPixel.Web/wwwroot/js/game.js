@@ -430,7 +430,8 @@ function draw(f) {
   ctx.fillStyle = '#1b3a1f';   // behind the pitch image, in case the view is wider than the stadium
   ctx.fillRect(0, 0, VW, VH);
   ctx.drawImage(pitchImg, -Math.round((HW + MARGIN) * S) - camPx + VW / 2, -Math.round((HL + MARGIN) * S) - camPy + VH / 2);
-  drawGoal(-1);
+  trackNet(f, time);
+  drawGoal(-1, time);
   drawHoles(f, time);
 
   // Gather sprites and draw them back to front.
@@ -455,7 +456,7 @@ function draw(f) {
         f[o + 7] === 1 ? f[L.Power1] : f[o + 7] === 2 ? f[L.Power2] : 0);
     }
   }
-  drawGoal(1);
+  drawGoal(1, time);
   drawTraitTag(f, time);
   drawWeather(f, weather, time);
 
@@ -468,37 +469,98 @@ function rectPx(x, y, w, h, color) {
   ctx.fillRect(x, y, w, h);
 }
 
-function drawGoal(side) {
-  const xl = SX(-GOAL_HW), xr = SX(GOAL_HW), w = xr - xl + 1;
-  const gy = SY(side * HL);
-  const h = Math.round(GOAL_H * S), d = Math.round(GOAL_D * S);
-  // Net region on screen: top goal sits "behind" the line (up), bottom goal sticks out below it.
-  const top = side < 0 ? gy - h - d : gy - h;
-  const bottom = side < 0 ? gy : gy + d;
-  if (bottom < -20 || top > VH + 20) return;
+// ---------------------------------------------------------------- goals
+// A goal in the same cheap 3D as everything else: screen y = ground y - height. Posts and bar two
+// pixels thick, a mesh on the back, sides and roof, and a net that bulges where the ball hits it.
 
-  // The near (bottom) goal is between the camera and the players: keep its net see-through.
-  ctx.fillStyle = side < 0 ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.05)';
-  ctx.fillRect(xl, top, w, bottom - top);
-  ctx.fillStyle = side < 0 ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.22)';
-  for (let x = xl + 2; x < xr; x += 3) ctx.fillRect(x, top, 1, bottom - top);
-  for (let y = top + 2; y < bottom; y += 3) ctx.fillRect(xl, y, w, 1);
+let netHit = null;              // { side, x, z, t, amp }: the last time the ball hit the back of a net
+let prevBall = null;            // { x, y, t } for the ball's speed between frames
 
-  // Frame: posts, crossbar, back of the net.
-  const white = '#ffffff';
-  rectPx(xl, gy - h, 1, h + 1, white);
-  rectPx(xr, gy - h, 1, h + 1, white);
-  rectPx(xl, gy - h, w, 1, white);
-  ctx.fillStyle = 'rgba(220,220,220,0.8)';
-  if (side < 0) {
-    ctx.fillRect(xl, gy - h - d, w, 1);
-    ctx.fillRect(xl, gy - h - d, 1, d);
-    ctx.fillRect(xr, gy - h - d, 1, d);
-  } else {
-    ctx.fillRect(xl, gy + d, w, 1);
-    ctx.fillRect(xl, gy - h + d, 1, h);
-    ctx.fillRect(xr, gy - h + d, 1, h);
+/** Watches the ball: when it reaches the back of a net, the net bulges there. */
+function trackNet(f, time) {
+  const bx = f[L.BallX], by = f[L.BallY], bz = f[L.BallZ];
+  const back = HL + GOAL_D - 0.45;
+  const speed = prevBall && time > prevBall.t ? Math.hypot(bx - prevBall.x, by - prevBall.y) / (time - prevBall.t) : 0;
+  const wasIn = prevBall && Math.abs(prevBall.y) >= back;
+  prevBall = { x: bx, y: by, t: time };
+  if (Math.abs(by) < back || Math.abs(bx) > GOAL_HW || wasIn || speed < 3) return;
+  netHit = { side: Math.sign(by), x: bx, z: Math.min(Math.max(bz, 0.3), GOAL_H - 0.3), t: time, amp: Math.min(0.8 + speed / 20, 2.2) };
+}
+
+/** How far (m) the back net is pushed out at (x, z): a bump round the hit that springs back. */
+function netBulge(side, x, z, time) {
+  if (!netHit || netHit.side !== side) return 0;
+  const age = time - netHit.t;
+  if (age > 1.6) return 0;
+  const spring = Math.exp(-age * 3.2) * (0.8 + 0.2 * Math.cos(age * 18));
+  const dx = (x - netHit.x) / 1.3, dz = (z - netHit.z) / 0.9;
+  return netHit.amp * spring * Math.exp(-(dx * dx + dz * dz) / 2);
+}
+
+function drawGoal(side, time) {
+  const gy = SY(side * HL), h = Math.round(GOAL_H * S), d = Math.round(GOAL_D * S);
+  if (gy + d + 8 < 0 || gy - h - d - 8 > VH) return;
+  const lineY = side * HL;
+  const P = (x, y, z) => [SX(x), SY(y) - Math.round(z * S)];
+  const backY = (x, z) => side * (HL + GOAL_D + netBulge(side, x, z, time));
+  const near = side > 0;   // the bottom goal is between the camera and the players: lighter net
+
+  // Shadow of the goal frame on the grass.
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  const [sx0, sy0] = P(-GOAL_HW, lineY, 0), [, sy1] = P(GOAL_HW, side * (HL + GOAL_D), 0);
+  ctx.fillRect(sx0 + 2, Math.min(sy0, sy1) + 1, SX(GOAL_HW) - sx0, Math.abs(sy1 - sy0));
+
+  const mesh = near ? 'rgba(235,240,245,0.30)' : 'rgba(235,240,245,0.55)';
+  const line = (pts) => {           // polyline of 1 px dots
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+      for (let k = 0; k <= n; k++) ctx.fillRect(Math.round(x0 + (x1 - x0) * k / n), Math.round(y0 + (y1 - y0) * k / n), 1, 1);
+    }
+  };
+  ctx.fillStyle = mesh;
+  const step = 0.5;
+  // Back of the net: where it bulges the mesh is stretched taut and catches the light.
+  const tight = (x, z) => {
+    const b = netBulge(side, x, z, time);
+    ctx.fillStyle = b > 0.12 ? `rgba(255,255,255,${Math.min(0.55 + b * 0.35, 0.95)})` : mesh;
+  };
+  for (let x = -GOAL_HW; x <= GOAL_HW + 0.01; x += step)
+    for (let z = 0; z < GOAL_H - 0.01; z += GOAL_H / 6) {
+      tight(x, z + GOAL_H / 12);
+      line([P(x, backY(x, z), z), P(x, backY(x, z + GOAL_H / 6), z + GOAL_H / 6)]);
+    }
+  for (let z = 0; z <= GOAL_H + 0.01; z += step)
+    for (let x = -GOAL_HW; x < GOAL_HW - 0.01; x += step) {
+      tight(x + step / 2, z);
+      line([P(x, backY(x, z), z), P(x + step, backY(x + step, z), z + 0)]);
+    }
+  ctx.fillStyle = mesh;
+  // Roof and sides.
+  for (let y = 0; y <= GOAL_D + 0.01; y += step) {
+    const wy = side * (HL + y);
+    line([P(-GOAL_HW, wy, GOAL_H), P(GOAL_HW, wy, GOAL_H)]);
+    for (const x of [-GOAL_HW, GOAL_HW]) line([P(x, wy, 0), P(x, wy, GOAL_H)]);
   }
+  for (let z = 0; z <= GOAL_H + 0.01; z += step)
+    for (const x of [-GOAL_HW, GOAL_HW]) line([P(x, lineY, z), P(x, side * (HL + GOAL_D), z)]);
+  for (let x = -GOAL_HW; x <= GOAL_HW + 0.01; x += step) line([P(x, lineY, GOAL_H), P(x, backY(x, GOAL_H), GOAL_H)]);
+
+  // Back stanchions and top bars of the net frame, in grey.
+  ctx.fillStyle = near ? 'rgba(190,195,205,0.7)' : '#b9c0cc';
+  for (const x of [-GOAL_HW, GOAL_HW]) {
+    line([P(x, lineY, GOAL_H), P(x, side * (HL + GOAL_D), GOAL_H)]);
+    line([P(x, side * (HL + GOAL_D), 0), P(x, side * (HL + GOAL_D), GOAL_H)]);
+  }
+
+  // Posts and crossbar: 2 px, white with a grey shaded edge (light from the top left).
+  const xl = SX(-GOAL_HW), xr = SX(GOAL_HW);
+  rectPx(xl - 1, gy - h, 2, h + 1, '#ffffff');
+  rectPx(xr, gy - h, 2, h + 1, '#ffffff');
+  rectPx(xl, gy - h + 1, 1, h, '#c8ccd4');
+  rectPx(xr + 1, gy - h + 1, 1, h, '#c8ccd4');
+  rectPx(xl - 1, gy - h - 1, xr - xl + 3, 2, '#ffffff');
+  rectPx(xl, gy - h, xr - xl + 1, 1, '#d9dde3');
 }
 
 // Holes: a flashing round warning (with a "!") before they open, then a round black pit with an
