@@ -259,7 +259,7 @@ public sealed class BurstGag : Gag
     private readonly Vector2 _spot, _exit;
     private readonly Random _rng;
     private float _stageTime, _z0;
-    public const float FlyTime = 1.8f;
+    public const float FlyTime = 2.2f;
 
     public BurstGag(Vector2 at, float z, Vector2 vel, Vector2 spot, Random rng)
     {
@@ -267,7 +267,8 @@ public sealed class BurstGag : Gag
         BalloonZ = _z0 = z;
         _spot = spot;
         _rng = rng;
-        _vel = Vec.NormOr(vel, Vector2.UnitY) * 9f;
+        // It shoots back out the way it came, spinning off to one side, like a let-go balloon.
+        _vel = Vec.Rotate(-Vec.NormOr(vel, Vector2.UnitY), (rng.NextSingle() - 0.5f) * 2.4f) * 14f;
         float side = spot.X >= 0f ? 1f : -1f;
         _exit = new Vector2(side * (HalfWidth + 4f), spot.Y);
         Boy = new Walker(_exit);
@@ -291,15 +292,15 @@ public sealed class BurstGag : Gag
         switch (Now)
         {
             case Stage.Bang:
-                if (_stageTime > 0.25f) Next(Stage.Fly);
+                if (_stageTime > 0.4f) Next(Stage.Fly);
                 break;
             case Stage.Fly:
             {
                 // Pfffff: it zig-zags about, climbing and dropping, slowing down.
                 float k = _stageTime / FlyTime;
-                _vel = Vec.Rotate(_vel, (_rng.NextSingle() - 0.5f) * 16f * dt) * (1f - 0.5f * dt);
-                Balloon = InPitch(Balloon + _vel * dt, -6f);
-                BalloonZ = MathF.Max(0f, _z0 * (1f - k) + 3.2f * MathF.Sin(MathF.PI * k) + 0.4f * MathF.Sin(_stageTime * 23f) * (1f - k));
+                _vel = Vec.Rotate(_vel, (_rng.NextSingle() - 0.5f) * 22f * dt) * (1f - 0.35f * dt);
+                Balloon = InPitch(Balloon + _vel * dt, 2f);
+                BalloonZ = MathF.Max(0f, _z0 * (1f - k) + 4.5f * MathF.Sin(MathF.PI * k) + 0.4f * MathF.Sin(_stageTime * 23f) * (1f - k));
                 if (_stageTime > FlyTime) { BalloonZ = 0f; m.Events |= Sfx.Bounce; Next(Stage.Flat); }
                 break;
             }
@@ -410,11 +411,11 @@ public sealed class MowerGag : Gag
     public readonly Walker Mower;
     public readonly float StartX;
     private readonly float _dir;
-    public const float Speed = 3.4f, Radius = 1.7f;
+    public const float Speed = 4.2f, Radius = 1.7f;
 
     public MowerGag(float y, float side)
     {
-        StartX = side * (HalfWidth + 5f);
+        StartX = side * (HalfWidth + 3f);
         _dir = -side;
         Mower = new Walker(new Vector2(StartX, y)) { Facing = new Vector2(-side, 0f) };
     }
@@ -658,7 +659,8 @@ public sealed partial class Match
             case MishapKind.Dog: StartDog(); break;
             case MishapKind.Mower:
             {
-                float y = Math.Clamp(Ball.Pos.Y + (_rng.NextSingle() < 0.5f ? -1f : 1f) * (6f + 8f * _rng.NextSingle()), -HalfLength + 6f, HalfLength - 6f);
+                // Just ahead of or behind play, so it soon gets in the way.
+                float y = Math.Clamp(Ball.Pos.Y + (_rng.NextSingle() < 0.5f ? -1f : 1f) * (4f + 5f * _rng.NextSingle()), -HalfLength + 6f, HalfLength - 6f);
                 _gags.Add(new MowerGag(y, _rng.Next(2) == 0 ? -1f : 1f));
                 break;
             }

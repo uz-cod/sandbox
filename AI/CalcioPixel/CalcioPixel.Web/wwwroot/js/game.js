@@ -833,11 +833,13 @@ function drawBurstBall(sx, sy, dir, z, phase, time) {
   const lift = Math.round(z * S);
   if (phase === 2) {
     // BANG: a burst of white and yellow.
+    const r = 4 + Math.floor(time * 30) % 4;
+    disc(sx, sy - lift - 3, 3, '#ffffff');
     for (let k = 0; k < 8; k++) {
       const a = k * Math.PI / 4;
-      rectPx(Math.round(sx + Math.cos(a) * 5), Math.round(sy - lift - 3 + Math.sin(a) * 5), 2, 2, k % 2 ? '#ffffff' : '#ffe14d');
+      rectPx(Math.round(sx + Math.cos(a) * r), Math.round(sy - lift - 3 + Math.sin(a) * r), 2, 2, k % 2 ? '#ffffff' : '#ffe14d');
     }
-    text('BANG!', sx - 10, sy - lift - 16, '#ffe14d', 1, '#000');
+    text('BANG!', sx - 10, sy - lift - 18, '#ffe14d', 1, '#b3261e');
     return;
   }
   if (phase === 1) {
@@ -846,18 +848,20 @@ function drawBurstBall(sx, sy, dir, z, phase, time) {
     rectPx(sx - 1, sy - 1, 2, 1, '#b8b8b8');
     return;
   }
-  // Pfffff: a wrinkled, shrinking ball that whizzes about, a little puff behind it.
+  // Pfffff: a wrinkled ball that whizzes about like a let-go balloon, a trail of puffs behind it.
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.fillRect(sx - 1 + (lift >> 2), sy, 3, 1);
-  const wob = Math.floor(time * 20) % 2;
-  rectPx(sx - 1, sy - lift - 3, 3 + wob, 3 - wob, '#f0f0f0');
-  rectPx(sx, sy - lift - 2, 1, 1, '#9a9a9a');
+  ctx.fillRect(sx - 2 + (lift >> 2), sy, 5, 1);
   const a = dir * Math.PI / 4;
-  for (let k = 1; k <= 3; k++)
-    rectPx(Math.round(sx - Math.cos(a) * k * 3), Math.round(sy - lift - 2 - Math.sin(a) * k * 1.5), 1, 1, 'rgba(255,255,255,0.6)');
+  for (let k = 1; k <= 5; k++)
+    rectPx(Math.round(sx - Math.cos(a) * k * 3), Math.round(sy - lift - 2 - Math.sin(a) * k * 1.5), k < 3 ? 2 : 1, k < 3 ? 2 : 1, `rgba(255,255,255,${0.75 - k * 0.12})`);
+  const wob = Math.floor(time * 20) % 2;
+  rectPx(sx - 2, sy - lift - 4 + wob, 5, 4 - wob, '#f4f4f4');
+  rectPx(sx - 1, sy - lift - 5 + wob, 3, 1, '#f4f4f4');
+  rectPx(sx - 1 + wob, sy - lift - 3, 2, 1, '#9a9a9a');   // wrinkles
+  rectPx(sx + 1, sy - lift - 2 + wob, 1, 1, '#333333');
 }
 
-// The groundsman's ride-on mower: red body, grey cutting deck, big back wheels, him in blue overalls
+// The groundsman's ride-on mower: yellow body, grey cutting deck, big back wheels, him in blue overalls
 // and a cap, eyes on the horizon.
 function drawMower(sx, sy, dir, time) {
   const s = dir >= 3 && dir <= 5 ? -1 : 1;
@@ -869,9 +873,10 @@ function drawMower(sx, sy, dir, time) {
   R(-7, sy - 4, 4, 4, '#111111');                // big back wheel
   R(-6, sy - 3, 2, 2, '#ffe14d');
   R(4, sy - 3, 3, 3, '#111111');                 // front wheel
-  R(-6, sy - 8 - shake, 13, 4, '#d62828');       // body
-  R(-6, sy - 8 - shake, 13, 1, '#ff5a4d');
-  R(3, sy - 9 - shake, 4, 1, '#d62828');         // bonnet
+  R(-6, sy - 8 - shake, 13, 4, '#f2c200');       // body: yellow, like a tractor
+  R(-6, sy - 8 - shake, 13, 1, '#ffe680');
+  R(-6, sy - 5 - shake, 13, 1, '#b38f00');
+  R(3, sy - 9 - shake, 4, 1, '#f2c200');         // bonnet
   R(-4, sy - 10 - shake, 4, 2, '#222222');       // seat
   // Him, sitting, hands on the wheel.
   R(-4, sy - 15 - shake, 4, 5, '#2f5fb3');       // overalls

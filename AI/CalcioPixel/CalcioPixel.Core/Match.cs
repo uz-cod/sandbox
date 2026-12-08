@@ -2330,14 +2330,16 @@ public sealed partial class Match
                 goto case "shot";
             case "refko":
             {
-                if (Restart != RestartKind.None || Referee == null) return;
+                // A ball smacked straight at him from close range.
+                if (Restart != RestartKind.None || Referee == null || SceneRunning) return;
                 var kicker = near(Teams[0]);
                 Vector2 rp = Referee.W.Pos, back = new(rp.X > 0f ? -1f : 1f, 0f);
                 Ball.Owner = null;
-                Ball.Place(rp + back * 8f);
-                _armed = MishapKind.RefKo;
-                _armedTime = 0f;
-                KickBall(kicker, -back * 17f, 0.8f, 0f, null);
+                Ball.Place(rp + back * 0.9f);
+                Ball.Vel = -back * 17f;
+                Ball.Z = 1.2f;
+                Ball.LastTouch = kicker;
+                HitReferee(Referee);
                 break;
             }
             case "mower": StartMishap(MishapKind.Mower); break;
