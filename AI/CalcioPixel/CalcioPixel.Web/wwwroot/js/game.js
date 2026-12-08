@@ -603,13 +603,76 @@ function drawHoles(f, time) {
 
 // ---------------------------------------------------------------- scene actors (stretcher, arrest)
 
-const MONKEY = { shirt: '#7a4a24', shade: '#5a3418', trim: '#e0b48a', shorts: '#6a3f1e', shortsShade: '#4f2e15', socks: '#6a3f1e' };
 const COP = { shirt: '#22337a', shade: '#16214f', trim: '#e8c547', shorts: '#22337a', shortsShade: '#16214f', socks: '#111111' };
 
 function shadow(sx, sy) {
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.fillRect(sx - 1, sy, 4, 1);
   ctx.fillRect(sx + 1, sy + 1, 4, 1);
+}
+
+// A monkey, not a man in a brown kit: big round head with a pale heart-shaped face and big ears,
+// hunched furry body with a pale belly, long arms, short bowed legs and a long curly tail.
+// grip = -1 / +1: both arms stretched that way to the stretcher poles (hand height, sy - 8); 0 = free.
+function drawMonkey(sx, sy, dir, frameNo, grip, time) {
+  const FUR = '#6e4220', DARK = '#4a2a12', FACE = '#f0c9a0', MUZZLE = '#ddae80', EYE = '#1a1a1a';
+  const side = dir === 0 || dir === 1 || dir === 7 ? 1 : dir >= 3 && dir <= 5 ? -1 : 0;   // which way it looks
+  const back = dir === 5 || dir === 6 || dir === 7;                                      // walking away
+  const step = frameNo === 1 ? 1 : frameNo === 3 ? -1 : 0;
+  const bob = step !== 0 ? 1 : 0;   // a bouncy, loping walk
+  const y = sy - bob;
+
+  // Tail first (behind): a long S-curve from the lower back, opposite to the face, curling at the tip.
+  const ts = side === 0 ? 1 : -side, wag = Math.floor(time * 5) % 2;
+  for (const [tx, ty] of [[2, -4], [3, -4], [4, -5], [4, -6], [5, -7], [5, -8 - wag], [4, -9 - wag], [3, -9 - wag]])
+    rectPx(sx + ts * tx - (ts < 0 ? 1 : 0), y + ty, 1, 1, DARK);
+
+  // Short bowed legs and big feet.
+  rectPx(sx - 2, sy - 3 + (step > 0 ? -1 : 0), 1, 2, FUR);
+  rectPx(sx + 1, sy - 3 + (step < 0 ? -1 : 0), 1, 2, FUR);
+  rectPx(sx - 3, sy - 1 + (step > 0 ? -1 : 0), 2, 1, DARK);
+  rectPx(sx + 1, sy - 1 + (step < 0 ? -1 : 0), 2, 1, DARK);
+
+  // Hunched body with a pale belly (not from behind).
+  rectPx(sx - 2, y - 8, 5, 5, FUR);
+  rectPx(sx - 3, y - 7, 1, 3, FUR);
+  rectPx(sx + 3, y - 7, 1, 3, FUR);
+  if (!back) rectPx(sx - 1, y - 7, 3, 3, MUZZLE);
+  rectPx(sx + 2, y - 8, 1, 5, DARK);   // shade on the right
+
+  // Long arms: out to the poles when carrying, otherwise hanging down to the knees and swinging.
+  if (grip) {
+    // Two arms reaching out together, one per pole (the stretcher's poles are 4 px apart).
+    const x0 = grip > 0 ? sx + 3 : sx - 5;
+    rectPx(x0, y - 8, 3, 1, FUR);
+    rectPx(x0, y - 5, 3, 1, FUR);
+    rectPx(grip > 0 ? sx + 5 : sx - 5, y - 8, 1, 1, DARK);
+    rectPx(grip > 0 ? sx + 5 : sx - 5, y - 5, 1, 1, DARK);
+  } else {
+    rectPx(sx - 4, y - 7, 1, 5 + (step > 0 ? 1 : 0), FUR);
+    rectPx(sx + 4, y - 7, 1, 5 + (step < 0 ? 1 : 0), FUR);
+    rectPx(sx - 4, y - 2 + (step > 0 ? 1 : 0), 1, 1, DARK);
+    rectPx(sx + 4, y - 2 + (step < 0 ? 1 : 0), 1, 1, DARK);
+  }
+
+  // Big round head, big round ears.
+  rectPx(sx - 2, y - 13, 5, 5, FUR);
+  rectPx(sx - 1, y - 14, 3, 1, FUR);
+  rectPx(sx - 4, y - 12, 2, 2, FUR);
+  rectPx(sx + 3, y - 12, 2, 2, FUR);
+  if (!back) {
+    rectPx(sx - 4 + (side > 0 ? 1 : 0), y - 12, 1, 1, FACE);   // inner ears
+    rectPx(sx + 4 - (side < 0 ? 1 : 0), y - 12, 1, 1, FACE);
+    // Pale face, shifted the way it looks; eyes, and a muzzle sticking out.
+    const fx = sx + side;
+    rectPx(fx - 2, y - 12, 2, 2, FACE);
+    rectPx(fx + 1, y - 12, 2, 2, FACE);
+    rectPx(fx - 1, y - 11, 3, 3, FACE);
+    rectPx(fx - 1, y - 9, 3, 1, MUZZLE);
+    if (side >= 0) rectPx(fx + 1, y - 11, 1, 1, EYE);
+    if (side <= 0) rectPx(fx - 1, y - 11, 1, 1, EYE);
+    rectPx(fx, y - 9, 1, 1, DARK);   // nostrils / grin
+  }
 }
 
 function drawActor(f, o, time) {
@@ -620,13 +683,15 @@ function drawActor(f, o, time) {
   switch (kind) {
     case ACTOR.Monkey: {
       shadow(sx, sy);
-      drawStanding(sx, sy, dir, frameNo, 0, MONKEY, '#e0b48a', '#5a3418');
-      rectPx(sx - 2, sy - 10, 1, 1, '#5a3418');           // ears
-      rectPx(sx + 1, sy - 10, 1, 1, '#5a3418');
-      const wag = Math.floor(time * 6) % 2;                 // curly tail
-      rectPx(sx + 2, sy - 4, 1, 1, '#5a3418');
-      rectPx(sx + 3, sy - 5 - wag, 1, 2, '#5a3418');
-      rectPx(sx + 2, sy - 7 - wag, 2, 1, '#5a3418');
+      // Which side is the stretcher? Both hands reach for its poles on that side.
+      let grip = 0, best = 1e9;
+      for (let i = 0; i < f[L.PlayerCount]; i++) {
+        const q = L.PlayersStart + i * L.Stride;
+        if (!(f[q + 5] & F.Actor) || (f[q + 7] & 15) !== ACTOR.Stretcher) continue;
+        const dx = SX(f[q]) - sx, d = Math.abs(dx) + Math.abs(SY(f[q + 1]) - sy);
+        if (d < best && d < 30) { best = d; grip = Math.sign(dx); }
+      }
+      drawMonkey(sx, sy, dir, frameNo, grip, time);
       break;
     }
     case ACTOR.Stretcher: {
