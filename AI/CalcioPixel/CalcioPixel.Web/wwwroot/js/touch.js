@@ -142,8 +142,10 @@ function onUp(e) {
 /**
  * Tap or swipe? A swipe has a chord of at least 6% of the short side of the screen.
  *   direction = chord (start -> end);
- *   power     = speed of the swipe, in short-sides per second: 1.2 -> 0, 4.5 -> 1;
- *   curl      = how far the path bulges off the chord (signed), relative to its length.
+ *   power     = the better of speed and length, so a firm flick or a long sweep both shoot hard:
+ *               speed 0.4 -> 1.8 short-sides per second, or length 0.15 -> 0.5 short sides;
+ *   curl      = how far the path bulges off the chord (signed), relative to its length: a bow of
+ *               4% is ignored (a thumb pivoting always draws a slight arc), 18% is full curl.
  */
 function finishGesture(pts) {
   const a = pts[0], b = pts[pts.length - 1];
@@ -156,7 +158,8 @@ function finishGesture(pts) {
   const ux = dx / chord, uy = dy / chord;
   const secs = Math.max((b.t - a.t) / 1000, 0.03);
   const speed = chord / m / secs;
-  const power = Math.min(1, Math.max(0, (speed - 1.2) / 3.3));
+  const clamp01 = v => Math.min(1, Math.max(0, v));
+  const power = Math.max(clamp01((speed - 0.4) / 1.4), clamp01((chord / m - 0.15) / 0.35));
 
   // Signed distance of each point from the chord, along Perp(u) = (-uy, ux) (y points down, as in the game).
   let bulge = 0;
@@ -166,11 +169,11 @@ function finishGesture(pts) {
   }
   // A path bowed towards +Perp starts that way and must bend back: negative curl. Small wobbles are ignored.
   const ratio = bulge / chord;
-  const curl = Math.abs(ratio) < 0.06 ? 0 : -Math.max(-1, Math.min(1, ratio * 3.5));
+  const curl = -Math.sign(ratio) * clamp01((Math.abs(ratio) - 0.04) / 0.14);
 
   deps.getHost()?.TouchSwipe(ux, uy, power, curl);
   navigator.vibrate?.(12);
-  trail = { pts, until: performance.now() + 350 };
+  trail = { pts, until: performance.now() + 450, power };
 }
 
 function menuTap(x, y) {
@@ -235,11 +238,19 @@ export function drawTouch() {
   const pts = swipe.id !== -1 ? swipe.pts : trail && now < trail.until ? trail.pts : null;
   if (trail && now >= trail.until) trail = null;
   if (pts && pts.length > 1) {
-    const fade = swipe.id !== -1 ? 1 : (trail.until - now) / 350;
+    const fade = swipe.id !== -1 ? 1 : (trail.until - now) / 450;
+    // Colour shows the power: yellow (soft) to red (full); while drawing, a live estimate.
+    let pw = trail && swipe.id === -1 ? trail.power : 0;
+    if (swipe.id !== -1) {
+      const a = pts[0], b = pts[pts.length - 1], m = minDim();
+      const len = Math.hypot(b.x - a.x, b.y - a.y) / m, secs = Math.max((now - a.t) / 1000, 0.03);
+      pw = Math.min(1, Math.max(0, (len / secs - 0.4) / 1.4, (len - 0.15) / 0.35));
+    }
+    const g = Math.round(225 - 175 * pw);
     octx.lineCap = 'round';
     octx.lineJoin = 'round';
-    octx.lineWidth = 6;
-    octx.strokeStyle = `rgba(255,225,77,${0.6 * fade})`;
+    octx.lineWidth = 6 + 4 * pw;
+    octx.strokeStyle = `rgba(255,${g},${Math.round(77 * (1 - pw))},${0.7 * fade})`;
     octx.beginPath();
     octx.moveTo(pts[0].x, pts[0].y);
     for (const p of pts) octx.lineTo(p.x, p.y);

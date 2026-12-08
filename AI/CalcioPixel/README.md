@@ -114,10 +114,13 @@ Comandi pensati per il telefono in orizzontale (`wwwroot/js/touch.js`), attivi a
   il dito oltre il bordo, la base lo segue.
 * **Pollice destro, gesti** (metà destra):
   * **tocco** = come un tocco breve del fuoco: passaggio verso il joystick, scivolata, cambio giocatore;
-  * **swipe** = tiro nella direzione **esatta** dello swipe (non solo le 8 della leva); la potenza
-    dipende dalla velocità (da 1,2 a 4,5 volte il lato corto dello schermo al secondo);
+  * **swipe** = tiro nella direzione **esatta** dello swipe (non solo le 8 della leva). La potenza è
+    la migliore tra velocità (piena a 1,8 lati corti dello schermo al secondo: un colpo deciso) e
+    lunghezza (piena a mezzo lato corto: uno swipe lungo anche se lento). La scia passa dal giallo
+    al rosso con la potenza;
   * **swipe curvo** = tiro a giro: il pallone parte verso l'esterno della curva e lo spin lo fa
-    rientrare, come il dito; più la curva è pronunciata, più effetto;
+    rientrare, come il dito. Effetto pieno quando la curva si allontana dalla corda del 18% della
+    sua lunghezza; sotto il 4% è ignorata (il pollice che ruota disegna sempre un arco leggero);
   * **senza palla** lo swipe è un "fuoco" nella sua direzione: scivolata, tiro al volo o colpo di testa;
   * sui calci piazzati vale lo stesso (rigore: lo swipe sceglie il punto, anche fuori).
 * **Menu**: si toccano le voci (sulla durata, metà sinistra = meno, destra = più). In partita c'è il
