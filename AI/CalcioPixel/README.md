@@ -161,8 +161,10 @@ indietro). Le opzioni valgono per le partite e per l'allenamento.
   * *vento*: 4-7 m/s a raffiche, sposta i palloni alti (più sono alti più deviano, fino a 3-4 m su
     un lancio lungo) e lascia stare quelli rasoterra; la freccia in alto a sinistra dice da dove soffia.
   I passaggi della CPU tengono conto dell'attrito del campo.
-* **Campo lunghissimo**: 315 m, tre volte un campo vero, come nei cartoni. Le squadre restano un
-  blocco di 105 m che si sposta con il pallone; il radar è compresso in lunghezza.
+* **Campo lunghissimo**: 525 m, cinque volte un campo vero, come nei cartoni. Tutto il resto è
+  identico a una partita normale: stesse strisce del prato, stesse aree, stesso radar (in scala,
+  scorre con la telecamera), stesso schieramento al calcio d'inizio. Le squadre restano un blocco
+  di 105 m che si sposta con il pallone: cambia solo quanta strada c'è da fare per arrivare in porta.
 * **Buche nel campo**: ogni 10-18 s si apre una buca nera (prima lampeggia due secondi con un "!",
   poi resta aperta 14 s e si richiude). Il pallone le evita per magia, girandoci attorno; il
   giocatore che controlli, se ci passa sopra, ci cade dentro (spunta solo la testa con le braccia che
@@ -243,7 +245,7 @@ probabilità che cala con la velocità del tiro (una sola estrazione per calcio,
 **Bilanciamento.** I test `Cpu_versus_cpu_plays_a_whole_match` giocano partite intere senza nessuno ai
 comandi. Su 20 partite da 2×4 minuti (con le specialità) la CPU fa in media circa 6 gol (5-6 con neve,
 fango e vento, 7-8 con la pioggia), 5 falli, 2 gialli, 0,4 rossi e 0,7 barelle a partita. Sul campo
-lunghissimo i gol scendono a 2: c'è tanta strada da fare. Le buche non toccano le partite CPU contro CPU (ci
+lunghissimo i gol scendono a meno di 2: c'è tanta strada da fare. Le buche non toccano le partite CPU contro CPU (ci
 cade solo il giocatore che controlli), la palla di fuoco quasi nessuna ammonizione alla CPU, che la evita. Su 40 rigori ne segna tra la metà e il 90% (test).
 
 **Grafica.** Omini disegnati a mano nel codice (`drawStanding`/`drawLying`), con luce da in alto a

@@ -266,8 +266,9 @@ function buildPitch(weather = W.Sunny) {
   const px = (x, y, color) => { g.fillStyle = color; g.fillRect(x, y, 1, 1); };
 
   // Mown stripes across the whole bowl.
-  const band = (2 * HL) / 20;
-  for (let i = -4; i < 24; i++) {
+  // Stripes as wide as on a normal pitch (5.25 m), however long the pitch is.
+  const band = 105 / 20, nBands = Math.ceil((2 * HL) / band);
+  for (let i = -4; i < nBands + 4; i++) {
     const stripes = weather === W.Snow ? ['#e6ecf2', '#f2f5f9'] : weather === W.Rain ? ['#357d33', '#3c8939']
       : weather === W.Mud ? ['#4a8436', '#52903c'] : ['#3f8f3a', '#479c41'];
     g.fillStyle = stripes[i & 1];
@@ -985,16 +986,19 @@ function drawKeyTest(y) {
 }
 
 function drawRadar(f, time) {
-  // The long pitch is squeezed lengthwise so the radar stays the size of a normal one.
-  const k = 0.5, ky = Math.min(0.5, 52.5 / HL * 0.5), w = Math.round(2 * HW * k), h = Math.round(2 * HL * ky);
+  // Same scale and size as on a normal pitch; on the long one it shows the 105 m around the camera
+  // and scrolls with it.
+  const k = 0.5, ky = k, w = Math.round(2 * HW * k), h = Math.round(105 * k);
+  const top = Math.max(-HL, Math.min(HL - 105, f[L.CamY] - 52.5));
   // Bottom right on a PC; on a phone top right, out from under the right thumb.
   const x0 = VW - w - 4, y0 = phone ? 12 : VH - h - 4;
+  const RX = x => x0 + Math.round((x + HW) * k), RY = y => y0 + Math.round((y - top) * ky);
+  const inRadar = y => y >= top - 0.5 && y <= top + 105.5;
   rectPx(x0 - 1, y0 - 1, w + 2, h + 2, 'rgba(0,0,0,0.55)');
   ctx.fillStyle = 'rgba(255,255,255,0.25)';
-  ctx.fillRect(x0, y0 + Math.round(h / 2), w, 1);
-  ctx.fillRect(x0 + Math.round(w / 2 - GOAL_HW * k), y0 - 1, Math.round(2 * GOAL_HW * k), 1);
-  ctx.fillRect(x0 + Math.round(w / 2 - GOAL_HW * k), y0 + h, Math.round(2 * GOAL_HW * k), 1);
-  const RX = x => x0 + Math.round((x + HW) * k), RY = y => y0 + Math.round((y + HL) * ky);
+  if (inRadar(0)) ctx.fillRect(x0, RY(0), w, 1);
+  for (const gy of [-HL, HL])
+    if (inRadar(gy)) ctx.fillRect(x0 + Math.round(w / 2 - GOAL_HW * k), RY(gy) + (gy < 0 ? -1 : 0), Math.round(2 * GOAL_HW * k), 1);
 
   // What the camera sees.
   const vx = RX(f[L.CamX] - VW / 2 / S), vy = RY(f[L.CamY] - VH / 2 / S);
@@ -1005,14 +1009,14 @@ function drawRadar(f, time) {
     const o = L.PlayersStart + i * L.Stride;
     const kit = (f[o + 5] & F.Keeper) ? KEEPER_KITS[f[o + 2]] : KITS[f[o + 2]];
     const dot = (f[o + 5] & F.Cone) ? '#ff7a1a' : f[o + 7] ? MARKERS[f[o + 7]] : kit.dot;
-    rectPx(RX(f[o]), RY(f[o + 1]), 1, 1, dot);
+    if (inRadar(f[o + 1]) && !(f[o + 5] & F.Actor)) rectPx(RX(f[o]), RY(f[o + 1]), 1, 1, dot);
   }
-  if (Math.floor(time * 6) % 2 === 0) rectPx(RX(f[L.BallX]), RY(f[L.BallY]), f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? '#ff5a1a' : '#ffffff');
+  if (inRadar(f[L.BallY]) && Math.floor(time * 6) % 2 === 0) rectPx(RX(f[L.BallX]), RY(f[L.BallY]), f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? '#ff5a1a' : '#ffffff');
 }
 
 const OPTION_HELP = [
   ['PIOGGIA: LA PALLA SCIVOLA E RIMBALZA BASSA', 'NEVE: PALLA ARANCIONE, CAMPO LENTO', 'FANGO: LA PALLA SI FERMA PRIMA', 'VENTO: DEVIA I PALLONI ALTI'],
-  ['UN CAMPO CHE NON FINISCE MAI, COME NEI CARTONI ANIMATI', 'TANTA CORSA PRIMA DI ARRIVARE IN PORTA'],
+  ['UN CAMPO CHE NON FINISCE MAI, COME NEI CARTONI ANIMATI', 'TUTTO UGUALE, MA LUNGO CINQUE VOLTE: 525 METRI', 'TANTA CORSA PRIMA DI ARRIVARE IN PORTA'],
   ['OGNI TANTO SI APRE UNA BUCA NERA: PRIMA LAMPEGGIA', 'SE CI PASSI SOPRA CI CADI DENTRO E GOL PER GLI AVVERSARI', 'LA PALLA INVECE LE EVITA PER MAGIA'],
   ['OGNI TANTO IL PALLONE FUMA E POI PRENDE FUOCO', 'CHI LO TOCCA MENTRE BRUCIA VIENE AMMONITO', 'LA SECONDA GIALLA E ESPULSIONE: STAGLI LONTANO!'],
 ];

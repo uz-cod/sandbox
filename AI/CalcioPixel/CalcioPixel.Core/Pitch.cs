@@ -8,8 +8,8 @@ public static class Pitch
 {
     public const float HalfWidth = 34f;        // 68 m wide
     public const float NormalHalfLength = 52.5f;  // 105 m long
-    /// <summary>The cartoon pitch that never ends: three times as long.</summary>
-    public const float LongHalfLength = 157.5f;
+    /// <summary>The cartoon pitch that never ends: five times as long, everything else as normal.</summary>
+    public const float LongHalfLength = 262.5f;
 
     [ThreadStatic] private static float _halfLength;
 

@@ -807,7 +807,9 @@ public sealed class Match
     {
         var t = p.Team;
         float depth = MathF.Min(p.Home.Y * 0.8f, kicking ? 0.47f : 0.44f);
-        var pos = new Vector2(t.SideX(p.Home.X * 26f), t.DepthToY(depth));
+        // Lined up as on a normal pitch, around the centre spot (on the long pitch too); the keeper in goal.
+        float y = p.IsKeeper ? t.DepthToY(depth) : (t.AttacksUp ? 1f : -1f) * (NormalHalfLength - depth * 2f * NormalHalfLength);
+        var pos = new Vector2(t.SideX(p.Home.X * 26f), y);
         if (!kicking && pos.Length() < CentreCircle + 0.5f)
             pos = Vec.NormOr(pos, new(0, t.AttacksUp ? 1 : -1)) * (CentreCircle + 0.5f);
         return pos;
