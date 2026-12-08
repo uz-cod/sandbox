@@ -159,9 +159,14 @@ the player is on the ground). With `?debug` in the URL the page exposes the last
 
 ## Modes and options
 
-The main menu has five rows: **TRAINING**, **1 PLAYER VS CPU**, **2 PLAYERS**, **MATCH LENGTH** and
-**OPTIONS** (arrows + fire, or touch; in the options left/right changes the value, Esc goes back).
-Options apply to matches and to training.
+The main menu has six rows: **TRAINING**, **1 PLAYER VS CPU**, **2 PLAYERS**, **MATCH LENGTH**,
+**OPTIONS** and **TELL US WHAT YOU THINK** (arrows + fire, or touch; in the options left/right changes
+the value, Esc goes back). Options apply to matches and to training.
+
+The last row opens the testers' feedback form (a Google Form, `FEEDBACK_URL` in `game.js`) in a new
+tab. Browsers only allow a new tab from a user gesture, so it is opened inside the key press or on
+the finger's release; from a gamepad the browser may block it. The questions are built by
+`tools/feedback-form.gs`, a Google Apps Script run once from script.google.com.
 
 * **Training**: you against ten cones and a real keeper, no clock. The cones are fixed: a slalom in
   the middle, two "defenders" at the edge of the box, two on the wings and one at the near post for

@@ -128,7 +128,10 @@ function onMove(e) {
   }
 }
 
+let feedbackTap = false;   // FEEDBACK tapped: open on pointerup, which browsers count as a user gesture
+
 function onUp(e) {
+  if (feedbackTap) { feedbackTap = false; deps.openFeedback(); }
   if (e.pointerId === joy.id) {
     joy.id = -1;
     return;
@@ -179,7 +182,7 @@ function finishGesture(pts) {
 
 // Menu rows, shared with drawMenu in game.js.
 export const MENU_Y0 = 82, MENU_DY = 18;
-const MENU_ROWS = [5, 6, 3];   // per page: main, options, language (Game.PageRows)
+const MENU_ROWS = [6, 6, 3];   // per page: main, options, language (Game.PageRows)
 
 function menuTap(x, y) {
   const host = deps.getHost(), f = deps.getFrame();
@@ -191,6 +194,7 @@ function menuTap(x, y) {
   for (let i = 0; i < MENU_ROWS[f[deps.L.MenuPage]]; i++) {
     const top = MENU_Y0 + i * MENU_DY - 4;
     if (vy >= top && vy < top + MENU_DY) {
+      if (f[deps.L.MenuPage] === 0 && i === 5) feedbackTap = true;
       host.MenuTouch(i, vx < VW / 2 ? -1 : 1);
       return;
     }

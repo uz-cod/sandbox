@@ -29,10 +29,12 @@ public sealed class Game
     /// <summary>0 = main menu, 1 = options, 2 = language choice (first run).</summary>
     public int MenuPage { get; private set; }
     /// <summary>Rows on each menu page.</summary>
-    public static readonly int[] PageRows = [5, 6, 3];
+    public static readonly int[] PageRows = [6, 6, 3];
     public int MenuRows => PageRows[MenuPage];
     public const int LanguageCount = 3;   // Italian, English, Spanish (the texts live in the renderer)
     public int Language { get; private set; } = 1;
+    /// <summary>Counts FEEDBACK selections: the renderer opens the form when it changes.</summary>
+    public int FeedbackRequests { get; private set; }
     public Weather OptWeather { get; set; } = Weather.Random;
     public bool OptLongPitch { get; set; }
     public bool OptHoles { get; set; }
@@ -93,7 +95,7 @@ public sealed class Game
             Screen = GameScreen.Menu;
     }
 
-    // Main page:  0 TRAINING, 1 1 PLAYER, 2 2 PLAYERS, 3 MATCH LENGTH, 4 OPTIONS
+    // Main page:  0 TRAINING, 1 1 PLAYER, 2 2 PLAYERS, 3 MATCH LENGTH, 4 OPTIONS, 5 FEEDBACK
     // Options:    0 WEATHER, 1 ENDLESS PITCH, 2 HOLES, 3 FIREBALL, 4 LANGUAGE, 5 BACK
     // Language:   0 ITALIANO, 1 ENGLISH, 2 ESPANOL
     private void TickMenu()
@@ -158,6 +160,7 @@ public sealed class Game
                     case 2: StartMatch(2); break;
                     case 3: DurationIndex = Step(DurationIndex, Durations.Length, side); break;
                     case 4: OpenPage(1, 0); break;
+                    case 5: FeedbackRequests++; break;   // the renderer opens the feedback form
                 }
                 break;
             case 1:
@@ -267,6 +270,7 @@ public sealed class Game
         buf[RenderLayout.Time] = _time;
         buf[RenderLayout.MenuPage] = MenuPage;
         buf[RenderLayout.Language] = Language;
+        buf[RenderLayout.FeedbackRequests] = FeedbackRequests;
         buf[RenderLayout.OptWeather] = (int)OptWeather;
         buf[RenderLayout.OptLong] = OptLongPitch ? 1 : 0;
         buf[RenderLayout.OptHoles] = OptHoles ? 1 : 0;

@@ -13,7 +13,7 @@ const L = {
   Card: 23, CardTeam: 24, CardNumber: 25,
   MenuPage: 26, OptWeather: 27, OptLong: 28, OptHoles: 29, OptFire: 30, Training: 31, PitchHalfLength: 32,
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
-  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67,
+  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68,
   PlayersStart: 72, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Cuffed: 1024 };
@@ -46,7 +46,25 @@ const SKINS = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#f6d3b3'];
 const HAIRS = ['#2b1b0e', '#5a3a1a', '#111111', '#c9a227', '#7a3b12'];
 const MARKERS = ['', '#ffe14d', '#4dd9ff'];
 
-const MSG = { Goal: 2, FullTime: 7 };   // MatchMessage values that get their own layout
+const MSG = { Goal: 2, FullTime: 7 };
+
+// ---------------------------------------------------------------- testers' feedback form
+const FEEDBACK_URL = 'https://docs.google.com/forms/d/1FXwwUpbVIVN1ntRFGB3YAWNYZbD8Fk3tbON8DnhflUk/viewform';
+const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight', 'Numpad0']);
+let feedbackOpenedAt = -1e9, feedbackSeen = 0;
+const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === 5;
+function openFeedback() {
+  if (performance.now() - feedbackOpenedAt < 1000) return;
+  // Without a user gesture the browser returns null (blocked): only a real opening counts.
+  const w = window.open(FEEDBACK_URL, '_blank');
+  if (w) { w.opener = null; feedbackOpenedAt = performance.now(); }
+}
+/** Gamepad (no user gesture): try anyway when C# reports the row was chosen. */
+function checkFeedback(f) {
+  const n = f[L.FeedbackRequests];
+  if (n > feedbackSeen) openFeedback();
+  feedbackSeen = n;
+}   // MatchMessage values that get their own layout
 
 let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '', lastInput = 0;
 
@@ -65,6 +83,7 @@ export async function start() {
     view: () => [VW, VH],
     getHost: () => host,
     getFrame: () => frame,
+    openFeedback: () => openFeedback(),
     pressKey: code => { latched.add(code); audio.unlock(); },
   });
   canvas.focus();
@@ -121,6 +140,7 @@ function loop(ts) {
   layout();   // cheap unless the screen, the window or the input mode changed
   if (frame) {
     setLang(frame[L.Language]);
+    checkFeedback(frame);
     saveSettings(frame);
     draw(frame);
     sound(frame);
@@ -175,6 +195,8 @@ const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'S
 function setupInput() {
   addEventListener('keydown', e => {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
+    // FEEDBACK row: open the form inside the key event, or the browser blocks the new tab.
+    if (!e.repeat && FIRE_CODES.has(e.code) && feedbackSelected()) openFeedback();
     if (!e.repeat) latched.add(e.code);
     keys.add(e.code);
     audio.unlock();
