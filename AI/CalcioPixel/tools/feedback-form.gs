@@ -6,7 +6,8 @@
  *   2. Run > buildFeedbackForm, and allow access to your forms when Google asks;
  *   3. the log prints the link to send; the game's menu row "TELL US WHAT YOU THINK" opens it.
  *
- * The form already exists (created in Drive with the id below, which the game links to), so the
+ * The form already exists (created in Drive with the id below; the game links to its published URL
+ * https://docs.google.com/forms/d/e/1FAIpQLSds7uhNjF4mFjo6vbIlgyvww_qHhmTueQX5mP2a19ygvWIgYg/viewform), so the
  * link in the game does not change. Running it again rebuilds the questions from scratch.
  * The questions are in Italian: the first testers are Italian friends.
  */

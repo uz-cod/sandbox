@@ -49,7 +49,7 @@ const MARKERS = ['', '#ffe14d', '#4dd9ff'];
 const MSG = { Goal: 2, FullTime: 7 };
 
 // ---------------------------------------------------------------- testers' feedback form
-const FEEDBACK_URL = 'https://docs.google.com/forms/d/1FXwwUpbVIVN1ntRFGB3YAWNYZbD8Fk3tbON8DnhflUk/viewform';
+const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSds7uhNjF4mFjo6vbIlgyvww_qHhmTueQX5mP2a19ygvWIgYg/viewform';
 const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight', 'Numpad0']);
 let feedbackOpenedAt = -1e9, feedbackSeen = 0;
 const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === 5;
