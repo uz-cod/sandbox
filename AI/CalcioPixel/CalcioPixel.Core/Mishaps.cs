@@ -475,7 +475,8 @@ public sealed class PigeonsGag : Gag
     public readonly float BarY;
     private bool _scattered;
     private readonly Random _rng;
-    public const float Landing = 1.4f, Life = 30f, Nervous = 4f;
+    /// <summary>Cheeky city pigeons: they only take off when the ball or a player is really close.</summary>
+    public const float Landing = 1.4f, Life = 30f, BallNervous = 3.5f, PlayerNervous = 2.5f;
 
     public PigeonsGag(Vector2 centre, Random rng, float barY = 0f, float barX = 0f)
     {
@@ -510,9 +511,9 @@ public sealed class PigeonsGag : Gag
             if (p.Gone || !p.Landed) continue;
             if (BarY == 0f)
             {
-                if (b.Z < 2f && Vector2.Distance(b.Pos, p.Pos) < Nervous) threat = true;
+                if (b.Z < 2f && Vector2.Distance(b.Pos, p.Pos) < BallNervous) threat = true;
                 foreach (var pl in m.AllPlayers)
-                    if (Vector2.DistanceSquared(pl.Pos, p.Pos) < Nervous * Nervous) threat = true;
+                    if (Vector2.DistanceSquared(pl.Pos, p.Pos) < PlayerNervous * PlayerNervous) threat = true;
             }
             else
             {
@@ -705,12 +706,13 @@ public sealed partial class Match
 
     private void StartPigeons()
     {
-        for (int tries = 0; tries < 12; tries++)
+        // A quiet patch of grass near play: nobody within 8 m (then 6 m, if the pitch is crowded).
+        for (int tries = 0; tries < 40; tries++)
         {
             float a = _rng.NextSingle() * MathF.Tau;
-            var c = Ball.Pos + new Vector2(MathF.Cos(a), MathF.Sin(a)) * (13f + 6f * _rng.NextSingle());
+            var c = Ball.Pos + new Vector2(MathF.Cos(a), MathF.Sin(a)) * (12f + 8f * _rng.NextSingle());
             if (MathF.Abs(c.X) > HalfWidth - 4f || MathF.Abs(c.Y) > HalfLength - 4f) continue;
-            if (AllPlayers.Any(p => Vector2.Distance(p.Pos, c) < 6f)) continue;
+            if (AllPlayers.Any(p => Vector2.Distance(p.Pos, c) < (tries < 25 ? 8f : 6f))) continue;
             _gags.Add(new PigeonsGag(c, _rng));
             return;
         }

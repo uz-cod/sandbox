@@ -2345,8 +2345,27 @@ public sealed partial class Match
             case "mower": StartMishap(MishapKind.Mower); break;
             case "pigeons": StartPigeons(); break;
             case "bar": StartBarPigeon(); break;
+            case "barhere":
+                // A pigeon on the crossbar of the goal you attack, right where "barshot" aims.
+                _gags.Add(new PigeonsGag(Vector2.Zero, _rng, Teams[0].OppGoal.Y, 1.8f));
+                break;
+            case "barshot":
+            {
+                if (Restart != RestartKind.None) return;
+                var striker = Teams[0].Human?.Controlled ?? near(Teams[0]);
+                var g = Teams[0].OppGoal;
+                float gs = MathF.Sign(g.Y);
+                Teams[1].Keeper.Pos = new Vector2(-3f, g.Y - gs * 1f);
+                striker.Pos = new Vector2(1.5f, g.Y - gs * 14.6f);
+                Ball.Owner = null;
+                Ball.Place(new Vector2(1.5f, g.Y - gs * 14f));
+                KickBall(striker, Vec.NormOr(new Vector2(1.8f, g.Y) - Ball.Pos, Vector2.UnitY) * 28f, BarShotVz, 0f, null);
+                break;
+            }
         }
     }
+
+    private const float BarShotVz = 7.3f;   // reaches the goal line at crossbar height
 
     internal void ForceOpenPlay()
     {

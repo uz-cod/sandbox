@@ -1,0 +1,137 @@
+using System.Numerics;
+using CalcioPixel.Core;
+using static CalcioPixel.Core.Pitch;
+
+namespace CalcioPixel.Tests;
+
+public class MishapTests
+{
+    private static Match Open(int seed = 5)
+    {
+        var m = new Match(120f, 0, seed);
+        m.ForceOpenPlay();
+        m.PrimeInput(Buttons.None, Buttons.None);
+        return m;
+    }
+
+    private static void Run(Match m, float seconds)
+    {
+        for (int i = 0; i < (int)(seconds * 60); i++) m.Step(Buttons.None, Buttons.None);
+    }
+
+    [Fact]
+    public void A_match_has_a_referee_and_two_coaches_but_practice_has_none()
+    {
+        var m = Open();
+        Assert.NotNull(m.Referee);
+        Assert.Equal(2, m.Coaches.Length);
+        var t = new Match(120f, 1, 1, new MatchOptions { Training = true });
+        Assert.Null(t.Referee);
+        Assert.Empty(t.Coaches);
+    }
+
+    [Fact]
+    public void The_dog_stops_play_brings_the_ball_to_the_referee_and_play_restarts_with_a_free_kick_and_no_wall()
+    {
+        var m = Open();
+        m.Debug("dog");
+        var dog = Assert.IsType<DogGag>(Assert.Single(m.Gags));
+        Assert.True(m.SceneRunning);
+        Assert.Equal(RestartKind.FreeKick, m.Restart);
+        Assert.Equal(MatchMessage.Dog, m.Message);
+        float clock = m.Clock;
+
+        bool carried = false, bumped = false;
+        for (int i = 0; i < 60 * 30 && m.Gags.Count > 0; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            carried |= dog.Carrying;
+            bumped |= dog.StewardsDown;
+        }
+        Assert.True(carried, "the dog never got the ball");
+        Assert.True(bumped, "the stewards never crashed into each other");
+        Assert.Empty(m.Gags);
+        Assert.True(m.Clock - clock < 10f, "the clock should stop while the dog is on");
+    }
+
+    [Fact]
+    public void An_armed_burst_goes_off_on_a_hard_shot_and_a_ball_boy_brings_a_new_ball()
+    {
+        var m = Open();
+        m.Debug("burst");
+        Run(m, 0.5f);
+        var burst = Assert.IsType<BurstGag>(Assert.Single(m.Gags));
+        Assert.True(m.BallHidden);
+        Assert.Equal(RestartKind.FreeKick, m.Restart);
+        for (int i = 0; i < 60 * 20 && burst.Blocking; i++) m.Step(Buttons.None, Buttons.None);
+        Assert.False(m.BallHidden);
+        Assert.Equal(BurstGag.Stage.Fetch, burst.Now);
+    }
+
+    [Fact]
+    public void The_referee_knocked_out_falls_gets_up_dizzy_and_play_waits_for_him()
+    {
+        var m = Open();
+        m.Debug("refko");
+        Assert.IsType<RefKoGag>(Assert.Single(m.Gags));
+        Assert.Equal(RefereeState.Down, m.Referee!.State);
+        Assert.True(m.SceneRunning);
+        Run(m, 3.5f);
+        Assert.Equal(RefereeState.Dizzy, m.Referee.State);
+        Run(m, 4f);
+        Assert.Empty(m.Gags);
+        Assert.Equal(RefereeState.Normal, m.Referee.State);
+        Assert.False(m.Referee.Held);
+    }
+
+    [Fact]
+    public void The_mower_crosses_the_pitch_during_play_and_shoves_players_aside()
+    {
+        var m = Open();
+        m.Debug("mower");
+        var mower = Assert.IsType<MowerGag>(Assert.Single(m.Gags));
+        Assert.False(m.SceneRunning);
+        var p = m.Teams[1].Slot(5);
+        for (int i = 0; i < 60 * 30 && m.Gags.Count > 0; i++)
+        {
+            if (MathF.Abs(mower.Mower.Pos.X) < 20f) p.Pos = mower.Mower.Pos + new Vector2(-mower.Mower.Facing.X * 0f, 0.3f);
+            m.Step(Buttons.None, Buttons.None);
+            if (m.Gags.Count > 0) Assert.True(Vector2.Distance(p.Pos, mower.Mower.Pos) >= MowerGag.Radius - 0.6f);
+        }
+        Assert.Empty(m.Gags);
+    }
+
+    [Fact]
+    public void A_pigeon_on_the_crossbar_knocks_back_a_shot_that_hits_it()
+    {
+        var m = Open();
+        // Everyone out of the way of the goal we shoot at.
+        foreach (var pl in m.AllPlayers) pl.Pos = new Vector2(pl.Pos.X, 0f);
+        m.Debug("barhere");
+        var gag = Assert.IsType<PigeonsGag>(Assert.Single(m.Gags));
+        Run(m, 3f);
+        Assert.True(gag.Flock[0].Landed);
+        m.Debug("barshot");
+        float gs = MathF.Sign(m.Teams[0].OppGoal.Y);
+        bool back = false;
+        for (int i = 0; i < 60; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            if (m.Ball.Vel.Y * gs < 0f) back = true;
+        }
+        Assert.True(back, $"the ball went on (z {m.Ball.Z:F2}, y {m.Ball.Pos.Y:F1})");
+        Assert.Equal(0, m.Teams[0].Score);
+        Assert.True(gag.Flock[0].Flying);
+    }
+
+    [Fact]
+    public void Mishaps_are_off_in_practice_and_on_in_matches()
+    {
+        var game = new Game();
+        game.OptMishaps = Mishaps.Often;
+        game.StartTraining(3);
+        Assert.Equal(Mishaps.Off, game.Match!.Options.Mishaps);
+        game.StartMatch(0, 3);
+        Assert.Equal(Mishaps.Often, game.Match!.Options.Mishaps);
+    }
+}
