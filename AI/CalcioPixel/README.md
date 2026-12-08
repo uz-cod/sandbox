@@ -208,15 +208,13 @@ the finger's release; from a gamepad the browser may block it. The questions are
     dog drops the ball at the referee's feet, sits wagging its tail and trots off.
   * *Ball burst*: on the next really hard shot, BANG: the ball whizzes about like a let-go balloon
     and lands flat. A ball boy runs on with a new one and takes the dead one away.
-  * *Referee KO*: the next fast ball that hits the referee knocks him out (stars). He gets up,
-    staggers round in circles and blows his whistle pointing at the crowd ("?").
   * *Mower*: the groundsman crosses the pitch on his yellow ride-on mower during play, slowly,
     looking at nobody, leaving a freshly mown stripe: players get shoved aside, the ball bounces off.
   * *Pigeons*: a flock lands near play and pecks about until the ball or a player comes near, then
     they all take off. Once in three times a single pigeon sits on a crossbar instead, and knocks
     back a shot that hits it.
 
-  The dog, the burst ball and the knocked-out referee stop play like the stretcher (players stand
+  The dog and the burst ball stop play like the stretcher (players stand
   and watch, the clock stops) and it restarts with a free kick without a wall to the side that had
   the ball; the mower and the pigeons happen while play goes on.
 
@@ -227,6 +225,10 @@ Always on in matches (not in training):
 * **Coaches**: one per team on the left touchline, level with his own half, pacing and shouting
   instructions. He jumps for joy when his team scores; when they concede he throws his jacket on
   the ground and stamps on it ("#@!").
+* **Referee KO**: about once a match the referee gets too close to play and the next fast ball
+  knocks him out (stars). He gets up,
+  staggers round in circles and blows his whistle pointing at the crowd ("?"). Play waits for him
+  and restarts with a free kick without a wall to the side that touched the ball last.
 
 * **Player specialities**: each team has a *GOAL MACHINE* (shots +12%), a *SPEEDY WINGER* (+10%
   speed) and a *HATCHET MAN* (slides three times as often, wins more tackles, gets booked more

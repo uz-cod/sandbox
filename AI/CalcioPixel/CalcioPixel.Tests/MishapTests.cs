@@ -84,6 +84,24 @@ public class MishapTests
         Assert.False(m.Referee.Held);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void The_referee_gets_knocked_out_in_a_match_even_with_mishaps_off(int seed)
+    {
+        var game = new Game { OptMishaps = Mishaps.Off };
+        game.StartMatch(0, seed);
+        var m = game.Match!;
+        bool ko = false;
+        for (int i = 0; i < 60 * 60 * 6 && m.Phase != MatchPhase.FullTime && !ko; i++)
+        {
+            game.Update(1f / 60f, Buttons.None, Buttons.None);
+            ko = m.Gags.Any(g => g is RefKoGag);
+        }
+        Assert.True(ko);
+    }
+
     [Fact]
     public void The_mower_crosses_the_pitch_during_play_and_shoves_players_aside()
     {

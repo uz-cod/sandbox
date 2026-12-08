@@ -602,7 +602,14 @@ public sealed partial class Match
     private float _mishapTimer;
     private MishapKind _lastMishap, _armed;
     private float _armedTime;
-    private static readonly MishapKind[] AllMishaps = [MishapKind.Dog, MishapKind.Burst, MishapKind.RefKo, MishapKind.Mower, MishapKind.Pigeons];
+    /// <summary>The optional ones. The referee KO is standard, like the stretcher and the arrest (see <see cref="UpdateRefereeKo"/>).</summary>
+    private static readonly MishapKind[] AllMishaps = [MishapKind.Dog, MishapKind.Burst, MishapKind.Mower, MishapKind.Pigeons];
+
+    /// <summary>Match time (both halves) at which the referee starts getting in the way, once a match.</summary>
+    private float _refKoAt;
+    private int _refKoTries;
+    private bool _refKoDone;
+    private float MatchTime => (Half - 1) * HalfDuration + Clock;
 
     private void SetupPeople()
     {
@@ -611,6 +618,7 @@ public sealed partial class Match
         Coaches = [new Coach(Teams[0]), new Coach(Teams[1])];
         foreach (var c in Coaches) c.W.Pos = new Vector2(-HalfWidth - 3f, MathF.Sign(c.Team.OwnGoal.Y) * 9f);
         _mishapTimer = NextMishapIn(first: true);
+        _refKoAt = HalfDuration * (0.3f + 1.0f * _refRng.NextSingle());
     }
 
     private float NextMishapIn(bool first = false) => Options.Mishaps switch
@@ -630,17 +638,47 @@ public sealed partial class Match
         }
         if (Referee != null) UpdateReferee(Referee);
         foreach (var c in Coaches) UpdateCoach(c);
-        if (Phase == MatchPhase.Play) UpdateMishaps();
+        if (Phase == MatchPhase.Play)
+        {
+            UpdateRefereeKo();
+            UpdateMishaps();
+        }
+    }
+
+    /// <summary>
+    /// Standard, whatever the options: about once a match the referee gets too close to play and the
+    /// next fast ball knocks him out (otherwise the ball goes through him, as in any football game).
+    /// </summary>
+    private void UpdateRefereeKo()
+    {
+        if (Referee == null || Training) return;
+        if (_armed == MishapKind.RefKo)
+        {
+            _armedTime += Dt;
+            TryHitReferee(_armedTime > 8f ? 2.2f : 1.6f);
+            if (_armed == MishapKind.RefKo && _armedTime > 25f)
+            {
+                // Nothing came his way: try again a bit later (four goes at most).
+                _armed = MishapKind.None;
+                _refKoAt = ++_refKoTries < 4 ? MatchTime + 25f : float.MaxValue;
+            }
+            return;
+        }
+        if (_armed == MishapKind.None && !_refKoDone && MatchTime >= _refKoAt && Restart == RestartKind.None && !SceneRunning)
+        {
+            _armed = MishapKind.RefKo;
+            _armedTime = 0f;
+        }
     }
 
     private void UpdateMishaps()
     {
         if (Options.Mishaps == Mishaps.Off || Training) return;
+        if (_armed == MishapKind.RefKo) return;
         if (_armed != MishapKind.None)
         {
             _armedTime += Dt;
-            if (_armed == MishapKind.RefKo) TryHitReferee();
-            if (_armed != MishapKind.None && _armedTime > 25f) { _armed = MishapKind.None; _mishapTimer = 5f; }
+            if (_armedTime > 25f) { _armed = MishapKind.None; _mishapTimer = 5f; }
             return;
         }
         if (Restart != RestartKind.None || SceneRunning || _gags.Count > 0) return;
@@ -751,14 +789,13 @@ public sealed partial class Match
         Events |= Sfx.Bang;
     }
 
-    private void TryHitReferee()
+    private void TryHitReferee(float radius)
     {
         var r = Referee;
-        if (r == null || Ball.Owner != null || Restart != RestartKind.None) return;
-        float radius = _armedTime > 10f ? 2.0f : 1.3f;
+        if (r == null || r.Held || Ball.Owner != null || Restart != RestartKind.None || SceneRunning) return;
         Vector2 d = Ball.Pos - r.W.Pos;
         if (Ball.Vel.Length() < 8f || Ball.Z > 2.2f || d.Length() > radius) return;
-        _armed = MishapKind.None;
+        if (_armed == MishapKind.RefKo) _armed = MishapKind.None;
         HitReferee(r);
     }
 
@@ -776,6 +813,7 @@ public sealed partial class Match
         AwardRestart(RestartKind.FreeKick, team, GagSpot(r.W.Pos + new Vector2(1.5f, 0f)), MatchMessage.RefKo, wall: false);
         r.Held = true;
         r.State = RefereeState.Down;
+        _refKoDone = true;
     }
 
     private void UpdateReferee(Referee r)
@@ -795,8 +833,14 @@ public sealed partial class Match
             else
             {
                 var b = Ball.Owner?.Pos ?? Ball.Pos;
-                float off = _armed == MishapKind.RefKo ? 4f : 9f;
-                target = b + new Vector2(b.X > 0f ? -off : off, (b.Y > 0f ? -1f : 1f) * off * 0.7f);
+                if (_armed == MishapKind.RefKo)
+                {
+                    // His unlucky day: he wanders right into the line of play, a few metres ahead of the ball.
+                    Vector2 ahead = Ball.Owner != null ? Vec.NormOr(Ball.Owner.Team.OppGoal - b, Vector2.UnitY) : Vec.NormOr(Ball.Vel, Vector2.UnitY);
+                    target = b + ahead * 6f;
+                    speed = 8f;
+                }
+                else target = b + new Vector2(b.X > 0f ? -9f : 9f, (b.Y > 0f ? -1f : 1f) * 9f * 0.7f);
             }
             target = new Vector2(Math.Clamp(target.X, -HalfWidth + 1f, HalfWidth - 1f), Math.Clamp(target.Y, -HalfLength + 1f, HalfLength - 1f));
         }

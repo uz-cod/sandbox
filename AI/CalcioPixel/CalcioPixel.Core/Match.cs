@@ -55,13 +55,15 @@ public sealed partial class Match
     private const int BallSubsteps = 4;
     private const float RestartDelay = 0.6f;   // the ball keeps rolling out of play this long before it is placed
 
-    private readonly Random _rng;
+    private readonly Random _rng, _refRng;
     private Team _firstKickOff;
 
     /// <param name="humans">0 = CPU vs CPU (attract mode, soak tests), 1 = you vs CPU, 2 = two players.</param>
     public Match(float halfDurationSeconds, int humans, int seed = 0, MatchOptions? options = null)
     {
         _rng = seed == 0 ? new Random() : new Random(seed);
+        // Its own stream, so timing the referee KO does not change what a given seed plays.
+        _refRng = seed == 0 ? new Random() : new Random(seed * 7919 + 13);
         Options = options ?? new MatchOptions();
         PitchHalfLength = Options.LongPitch ? LongHalfLength : NormalHalfLength;
         HalfLength = PitchHalfLength;
