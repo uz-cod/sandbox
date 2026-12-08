@@ -61,8 +61,9 @@ function buildFeedbackForm() {
 
   form.addParagraphTextItem().setTitle('Cosa aggiungeresti o cambieresti?');
 
+  // Publish first: an unpublished form refuses setAcceptingResponses ("modulo non pubblicato").
+  form.setPublished(true);
   form.setAcceptingResponses(true);
-  try { form.setPublished(true); } catch (e) { /* older forms are always published */ }
 
   Logger.log('Link da mandare ai tester: ' + form.getPublishedUrl());
   Logger.log('Risposte: ' + form.getEditUrl() + ' (scheda Risposte)');
