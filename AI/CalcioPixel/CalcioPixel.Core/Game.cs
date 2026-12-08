@@ -94,6 +94,24 @@ public sealed class Game
         if (_menuPad.Pressed(Buttons.Fire)) StartMatch(MenuIndex + 1);
     }
 
+    /// <summary>Touch swipe for player 1 (see <see cref="Match.QueueSwipe"/>). Ignored outside a running match.</summary>
+    public void TouchSwipe(Vector2 dir, float power, float curl)
+    {
+        if (Screen == GameScreen.Match && !Paused) Match?.QueueSwipe(0, dir, power, curl);
+    }
+
+    /// <summary>
+    /// A tap on a menu row: rows 0 and 1 start the match, row 2 changes the duration
+    /// (<paramref name="side"/> -1 = left half of the row, shorter; +1 = longer).
+    /// </summary>
+    public void MenuTouch(int item, int side)
+    {
+        if (Screen != GameScreen.Menu || item < 0 || item > 2) return;
+        MenuIndex = item;
+        if (item == 2) DurationIndex = (DurationIndex + (side < 0 ? Durations.Length - 1 : 1)) % Durations.Length;
+        else StartMatch(item + 1);
+    }
+
     public void StartMatch(int humans, int seed = 0)
     {
         Humans = humans;

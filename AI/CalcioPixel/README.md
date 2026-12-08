@@ -8,7 +8,7 @@ Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasi
 
 ```
 dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
-dotnet test                               # 34 test: fisica, regole, falli, controlli, partite CPU vs CPU
+dotnet test                               # 39 test: fisica, regole, falli, controlli, partite CPU vs CPU
 dotnet publish CalcioPixel.Web -c Release -o out   # sito statico in out/wwwroot
 ```
 
@@ -104,6 +104,31 @@ tastiera. Basta usare un altro tasto di tiro (su un'altra zona della tastiera) o
   3. oppure quando lo chiedi tu con fuoco lontano dal pallone.
 * I portieri sono guidati dalla CPU. Il portiere prevede la traiettoria **senza** l'effetto: i tiri
   a giro sono il modo migliore per batterlo.
+
+## Da smartphone (touch)
+
+Comandi pensati per il telefono in orizzontale (`wwwroot/js/touch.js`), attivi al primo tocco:
+
+* **Pollice sinistro, joystick mobile**: compare dove appoggi il dito, ovunque nella metà sinistra
+  dello schermo; 8 direzioni a settori di 45° (le diagonali sono facili quanto gli assi). Se trascini
+  il dito oltre il bordo, la base lo segue.
+* **Pollice destro, gesti** (metà destra):
+  * **tocco** = come un tocco breve del fuoco: passaggio verso il joystick, scivolata, cambio giocatore;
+  * **swipe** = tiro nella direzione **esatta** dello swipe (non solo le 8 della leva); la potenza
+    dipende dalla velocità (da 1,2 a 4,5 volte il lato corto dello schermo al secondo);
+  * **swipe curvo** = tiro a giro: il pallone parte verso l'esterno della curva e lo spin lo fa
+    rientrare, come il dito; più la curva è pronunciata, più effetto;
+  * **senza palla** lo swipe è un "fuoco" nella sua direzione: scivolata, tiro al volo o colpo di testa;
+  * sui calci piazzati vale lo stesso (rigore: lo swipe sceglie il punto, anche fuori).
+* **Menu**: si toccano le voci (sulla durata, metà sinistra = meno, destra = più). In partita c'è il
+  pulsante pausa in alto a destra, in pausa RIPRENDI e MENU.
+* Al primo tocco chiede lo schermo intero e blocca l'orizzontale dove il browser lo permette
+  (Android); in verticale mostra "RUOTA IL TELEFONO". Vibrazione breve al tiro (Android).
+
+Lato C#: i tocchi diventano il bit Fire per qualche frame; lo swipe passa da `GameHost.TouchSwipe`
+→ `Match.QueueSwipe(direzione, potenza, effetto)` e viene usato al tick successivo (o scartato dopo
+0,25 s se il giocatore è a terra). Con `?debug` nell'URL la pagina espone l'ultimo frame
+(`globalThis.__calcio`) per i test automatici nel browser.
 
 ## Architettura
 

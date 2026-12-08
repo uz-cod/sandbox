@@ -97,6 +97,21 @@ public sealed class Match
     /// <summary>Match minute shown on the scoreboard (0-90).</summary>
     public int Minute => (int)(Math.Min(Clock / HalfDuration, 1f) * 45f) + (Half == 2 ? 45 : 0);
 
+    /// <summary>
+    /// Touch controls: a swipe by human <paramref name="human"/> (0 or 1). With the ball it is a shot in
+    /// exactly that direction, harder the faster the swipe (<paramref name="power"/> 0-1); a curved
+    /// swipe (<paramref name="curl"/> -1..1, positive = bends towards Perp(dir)) sets the ball off to the
+    /// other side and spins it back, so it follows the curve drawn with the finger. Without the ball it
+    /// is a fire press facing that way: volley or header, slide tackle, or change of player.
+    /// </summary>
+    public void QueueSwipe(int human, Vector2 dir, float power, float curl)
+    {
+        var c = Teams[human].Human;
+        if (c == null || dir == Vector2.Zero) return;
+        c.Swipe = (Vector2.Normalize(dir), Math.Clamp(power, 0f, 1f), Math.Clamp(curl, -1f, 1f));
+        c.SwipeAge = 0f;
+    }
+
     public void PrimeInput(Buttons p1, Buttons p2)
     {
         Teams[0].Human?.Pad.Prime(p1);
@@ -898,6 +913,7 @@ public sealed class Match
             if (c == null) continue;
 
             c.SinceSwitch += Dt;
+            if (c.Swipe != null && (c.SwipeAge += Dt) > HumanController.SwipeLifetime) c.Swipe = null;
 
             // 1) Forced: whoever has the ball, takes the set piece or is receiving your pass.
             Player? want = null;
@@ -1180,29 +1196,25 @@ public sealed class Match
             else c.AftertouchTimer = 0f;
         }
 
-        if (pad.Pressed(Buttons.Fire))
+        if (c.Swipe is { } sw && p.State == PlayerState.Normal)
         {
+            c.Swipe = null;
             if (owns && !Ball.InHands)
             {
-                c.Charging = true;
-                c.ChargeTime = 0f;
+                c.Charging = false;
+                float charge = HumanController.TapTime + sw.Power * (HumanController.MaxCharge - HumanController.TapTime);
+                // Set off to the outside of the curve; the spin brings it back round.
+                Vector2 shotAim = Vec.NormOr(sw.Dir - Vec.Perp(sw.Dir) * (sw.Curl * 0.3f), sw.Dir);
+                int kick = Ball.KickId;
+                HumanKick(p, c, charge, shotAim, exactAim: true);
+                if (Ball.KickId != kick && Ball.Owner == null) Ball.Spin = sw.Curl * Ball.MaxSpin;
+                return;
             }
-            else if (!owns && Ball.Owner == null && TryVolley(p, c)) { }
-            else if (!owns && Vector2.Distance(p.Pos, Ball.Pos) > HumanController.ManualSwitchDistance)
-            {
-                // Too far for a tackle: hand control to the team-mate nearest the ball instead.
-                var nearest = NearestToBall(p.Team);
-                if (nearest != p)
-                {
-                    c.SwitchTo(nearest);
-                    return;
-                }
-            }
-            else if (!owns && Restart == RestartKind.None && p.State == PlayerState.Normal)
-            {
-                StartSlide(p, p.Facing);
-            }
+            p.Facing = sw.Dir;
+            if (FirePressed(p, c, owns)) return;
         }
+
+        if (pad.Pressed(Buttons.Fire) && FirePressed(p, c, owns)) return;
 
         if (!c.Charging) return;
         if (Ball.Owner != p)
@@ -1217,6 +1229,32 @@ public sealed class Match
             c.Charging = false;
             HumanKick(p, c, charge, pad.Held(Buttons.Fire) ? p.Facing : aim);
         }
+    }
+
+    /// <summary>Fire pressed (or a swipe without the ball). Returns true if control moved to another player.</summary>
+    private bool FirePressed(Player p, HumanController c, bool owns)
+    {
+        if (owns && !Ball.InHands)
+        {
+            c.Charging = true;
+            c.ChargeTime = 0f;
+        }
+        else if (!owns && Ball.Owner == null && TryVolley(p, c)) { }
+        else if (!owns && Vector2.Distance(p.Pos, Ball.Pos) > HumanController.ManualSwitchDistance)
+        {
+            // Too far for a tackle: hand control to the team-mate nearest the ball instead.
+            var nearest = NearestToBall(p.Team);
+            if (nearest != p)
+            {
+                c.SwitchTo(nearest);
+                return true;
+            }
+        }
+        else if (!owns && Restart == RestartKind.None && p.State == PlayerState.Normal)
+        {
+            StartSlide(p, p.Facing);
+        }
+        return false;
     }
 
     /// <summary>
@@ -1253,7 +1291,8 @@ public sealed class Match
         return true;
     }
 
-    private void HumanKick(Player p, HumanController c, float charge, Vector2 aim)
+    /// <param name="exactAim">A touch swipe: aim is a free direction, not one of the 8 stick directions.</param>
+    private void HumanKick(Player p, HumanController c, float charge, Vector2 aim, bool exactAim = false)
     {
         Vector2 dir = aim;
         p.Facing = aim;
@@ -1264,7 +1303,12 @@ public sealed class Match
         {
             // The stick picks the side: straight = down the middle, left/right = towards that post.
             var goal = p.Team.OppGoal;
-            var target = new Vector2(Math.Clamp(aim.X * 2.9f, -2.9f, 2.9f), goal.Y);
+            // Stick: straight = middle, left/right = towards that post. Swipe: where the line of the swipe
+            // meets the goal line (so a careless one can go wide).
+            float tx = exactAim
+                ? Math.Clamp(Ball.Pos.X + aim.X / MathF.Max(MathF.Abs(aim.Y), 0.05f) * MathF.Abs(goal.Y - Ball.Pos.Y), -4.5f, 4.5f)
+                : Math.Clamp(aim.X * 2.9f, -2.9f, 2.9f);
+            var target = new Vector2(tx, goal.Y);
             dir = Vec.NormOr(target - Ball.Pos, Vector2.UnitY);
             if (tap) KickBall(p, dir * 19f, 0.8f, 0f, null);
             else KickBall(p, dir * (22f + 10f * pw), 1f + 4f * pw, 0f, null);

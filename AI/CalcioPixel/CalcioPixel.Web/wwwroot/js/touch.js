@@ -1,0 +1,258 @@
+// Calcio Pixel: touch controls designed for a phone held in landscape.
+//
+//   Left thumb  - floating joystick: it appears wherever the thumb lands on the left half, so there is
+//                 nothing to find; 8 directions, like the stick.
+//   Right thumb - gestures:
+//                 tap         = fire tap: pass in the joystick direction (or slide / change player);
+//                 swipe       = shot in exactly the swipe's direction, harder the faster the swipe;
+//                 curved swipe = banana shot: the ball starts out wide and bends back like the finger did;
+//                 without the ball a swipe is a slide (or volley/header) in that direction.
+//   Menu        - tap the rows; the duration row is left half shorter, right half longer.
+//   Match       - pause button top right; in pause, RIPRENDI / MENU.
+//
+// The game logic is in C#: taps become the Fire bit for a few frames, swipes go to
+// GameHost.TouchSwipe(dx, dy, power, curl) with a free direction, power and curl.
+
+const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16 };
+
+let deps = null;       // { canvas, getHost, getFrame, VW, VH, L, pressKey }
+let overlay, octx, ui, pauseBtn, resumeBtn, menuBtn;
+let enabled = false;   // turns on with the first touch (or on a coarse-pointer device)
+
+const joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+const swipe = { id: -1, pts: [] };     // points {x, y, t} of the right thumb
+let fireFrames = 0;                     // frames left to hold the Fire bit for a tap
+let trail = null;                       // last swipe, drawn fading out { pts, until }
+
+export function touchEnabled() { return enabled; }
+
+export function initTouch(d) {
+  deps = d;
+  overlay = document.createElement('canvas');
+  overlay.id = 'touch';
+  document.body.appendChild(overlay);
+  octx = overlay.getContext('2d');
+
+  ui = document.createElement('div');
+  ui.id = 'touch-ui';
+  ui.innerHTML = '<button id="t-pause" aria-label="Pausa">II</button>' +
+    '<div id="t-paused"><button id="t-resume">RIPRENDI</button><button id="t-menu">MENU</button></div>';
+  document.body.appendChild(ui);
+  pauseBtn = ui.querySelector('#t-pause');
+  resumeBtn = ui.querySelector('#t-resume');
+  menuBtn = ui.querySelector('#t-menu');
+  const tapKey = (el, code) => el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); deps.pressKey(code); });
+  tapKey(pauseBtn, 'KeyP');
+  tapKey(resumeBtn, 'KeyP');
+  tapKey(menuBtn, 'Escape');
+
+  const rotate = document.createElement('div');
+  rotate.id = 'rotate';
+  rotate.textContent = 'RUOTA IL TELEFONO';
+  document.body.appendChild(rotate);
+
+  if (matchMedia('(pointer: coarse)').matches) enable();
+
+  overlay.addEventListener('pointerdown', onDown);
+  overlay.addEventListener('pointermove', onMove);
+  overlay.addEventListener('pointerup', onUp);
+  overlay.addEventListener('pointercancel', onUp);
+  // Until touch is on, the overlay lets clicks through to the canvas (desktop with a mouse).
+  addEventListener('touchstart', () => enable(), { passive: true, once: true });
+  addEventListener('resize', sizeOverlay);
+  sizeOverlay();
+}
+
+function enable() {
+  if (enabled) return;
+  enabled = true;
+  document.body.classList.add('touch');
+  sizeOverlay();
+}
+
+function sizeOverlay() {
+  const dpr = devicePixelRatio || 1;
+  overlay.width = Math.round(innerWidth * dpr);
+  overlay.height = Math.round(innerHeight * dpr);
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+let triedFullscreen = false;
+function goFullscreen() {
+  // Android: fullscreen, then landscape lock (only allowed while fullscreen). iPhone Safari has
+  // neither for pages; the rotate hint covers it.
+  if (triedFullscreen) return;
+  triedFullscreen = true;
+  const el = document.documentElement;
+  if (!el.requestFullscreen || document.fullscreenElement) return;
+  el.requestFullscreen({ navigationUI: 'hide' })
+    .then(() => screen.orientation?.lock?.('landscape'))
+    .catch(() => {});
+}
+
+const minDim = () => Math.min(innerWidth, innerHeight);
+const inMatch = () => deps.getFrame()?.[deps.L.Screen] === 1;
+const paused = () => !!deps.getFrame()?.[deps.L.Paused];
+
+function onDown(e) {
+  if (e.pointerType !== 'touch' && !enabled) return;
+  enable();
+  goFullscreen();
+  e.preventDefault();
+  overlay.setPointerCapture?.(e.pointerId);
+
+  if (!inMatch()) {
+    menuTap(e.clientX, e.clientY);
+    return;
+  }
+  if (paused()) return;
+
+  if (e.clientX < innerWidth / 2) {
+    if (joy.id === -1) Object.assign(joy, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY });
+  } else if (swipe.id === -1) {
+    swipe.id = e.pointerId;
+    swipe.pts = [{ x: e.clientX, y: e.clientY, t: e.timeStamp }];
+  }
+}
+
+function onMove(e) {
+  if (e.pointerId === joy.id) {
+    joy.x = e.clientX;
+    joy.y = e.clientY;
+    // A floating stick follows the thumb if it is dragged far past the rim.
+    const r = minDim() * 0.16, dx = joy.x - joy.ox, dy = joy.y - joy.oy, d = Math.hypot(dx, dy);
+    if (d > r) { joy.ox = joy.x - dx / d * r; joy.oy = joy.y - dy / d * r; }
+  } else if (e.pointerId === swipe.id) {
+    swipe.pts.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+  }
+}
+
+function onUp(e) {
+  if (e.pointerId === joy.id) {
+    joy.id = -1;
+    return;
+  }
+  if (e.pointerId !== swipe.id) return;
+  swipe.id = -1;
+  const pts = swipe.pts;
+  pts.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+  finishGesture(pts);
+}
+
+/**
+ * Tap or swipe? A swipe has a chord of at least 6% of the short side of the screen.
+ *   direction = chord (start -> end);
+ *   power     = speed of the swipe, in short-sides per second: 1.2 -> 0, 4.5 -> 1;
+ *   curl      = how far the path bulges off the chord (signed), relative to its length.
+ */
+function finishGesture(pts) {
+  const a = pts[0], b = pts[pts.length - 1];
+  const dx = b.x - a.x, dy = b.y - a.y, chord = Math.hypot(dx, dy);
+  const m = minDim();
+  if (chord < m * 0.06) {
+    fireFrames = 4;   // ~65 ms: a tap, well under the 0.2 s that would start a charged shot
+    return;
+  }
+  const ux = dx / chord, uy = dy / chord;
+  const secs = Math.max((b.t - a.t) / 1000, 0.03);
+  const speed = chord / m / secs;
+  const power = Math.min(1, Math.max(0, (speed - 1.2) / 3.3));
+
+  // Signed distance of each point from the chord, along Perp(u) = (-uy, ux) (y points down, as in the game).
+  let bulge = 0;
+  for (const p of pts) {
+    const d = -uy * (p.x - a.x) + ux * (p.y - a.y);
+    if (Math.abs(d) > Math.abs(bulge)) bulge = d;
+  }
+  // A path bowed towards +Perp starts that way and must bend back: negative curl. Small wobbles are ignored.
+  const ratio = bulge / chord;
+  const curl = Math.abs(ratio) < 0.06 ? 0 : -Math.max(-1, Math.min(1, ratio * 3.5));
+
+  deps.getHost()?.TouchSwipe(ux, uy, power, curl);
+  navigator.vibrate?.(12);
+  trail = { pts, until: performance.now() + 350 };
+}
+
+function menuTap(x, y) {
+  const host = deps.getHost(), f = deps.getFrame();
+  if (!host || !f) return;
+  const r = deps.canvas.getBoundingClientRect();
+  const vx = (x - r.left) / r.width * deps.VW, vy = (y - r.top) / r.height * deps.VH;
+  // Rows as drawn by drawMenu: y = 96 + i * 18, text 10 px high at scale 2.
+  for (let i = 0; i < 3; i++) {
+    const top = 96 + i * 18 - 4;
+    if (vy >= top && vy < top + 18) {
+      host.MenuTouch(i, vx < deps.VW / 2 ? -1 : 1);
+      return;
+    }
+  }
+}
+
+/** Buttons the touch controls hold this frame (ORed into player 1's input). */
+export function touchButtons() {
+  if (!enabled) return 0;
+  let b = 0;
+  if (fireFrames > 0) { fireFrames--; b |= BTN.Fire; }
+  if (joy.id !== -1) {
+    const dx = joy.x - joy.ox, dy = joy.y - joy.oy;
+    if (Math.hypot(dx, dy) > minDim() * 0.035) {
+      // 8 sectors of 45 degrees, so diagonals are as easy to hit as the axes.
+      const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+      const dirs = [BTN.Right, BTN.Right | BTN.Down, BTN.Down, BTN.Down | BTN.Left, BTN.Left,
+        BTN.Left | BTN.Up, BTN.Up, BTN.Up | BTN.Right];
+      b |= dirs[(sector + 8) % 8];
+    }
+  }
+  return b;
+}
+
+/** Called once per animation frame after the game is drawn. */
+export function drawTouch() {
+  if (!enabled) return;
+  const w = innerWidth, h = innerHeight;
+  octx.clearRect(0, 0, w, h);
+
+  const match = inMatch(), isPaused = paused();
+  pauseBtn.style.display = match && !isPaused ? 'block' : 'none';
+  ui.querySelector('#t-paused').style.display = match && isPaused ? 'flex' : 'none';
+  if (!match || isPaused) { joy.id = -1; swipe.id = -1; return; }
+
+  const r = minDim() * 0.16;
+  if (joy.id !== -1) {
+    octx.lineWidth = 3;
+    octx.strokeStyle = 'rgba(255,255,255,0.35)';
+    octx.beginPath(); octx.arc(joy.ox, joy.oy, r, 0, Math.PI * 2); octx.stroke();
+    octx.fillStyle = 'rgba(255,225,77,0.55)';
+    octx.beginPath(); octx.arc(joy.x, joy.y, r * 0.42, 0, Math.PI * 2); octx.fill();
+  } else {
+    hint(w * 0.13, h * 0.78, r, 'MUOVI');
+  }
+  if (swipe.id === -1 && !trail) hint(w * 0.87, h * 0.78, r, 'TOCCA = PASSA', 'SWIPE = TIRA');
+
+  // The finger's path: while drawing it, and fading out after the shot.
+  const now = performance.now();
+  const pts = swipe.id !== -1 ? swipe.pts : trail && now < trail.until ? trail.pts : null;
+  if (trail && now >= trail.until) trail = null;
+  if (pts && pts.length > 1) {
+    const fade = swipe.id !== -1 ? 1 : (trail.until - now) / 350;
+    octx.lineCap = 'round';
+    octx.lineJoin = 'round';
+    octx.lineWidth = 6;
+    octx.strokeStyle = `rgba(255,225,77,${0.6 * fade})`;
+    octx.beginPath();
+    octx.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts) octx.lineTo(p.x, p.y);
+    octx.stroke();
+  }
+}
+
+function hint(x, y, r, ...lines) {
+  octx.lineWidth = 2;
+  octx.strokeStyle = 'rgba(255,255,255,0.12)';
+  octx.beginPath(); octx.arc(x, y, r, 0, Math.PI * 2); octx.stroke();
+  octx.fillStyle = 'rgba(255,255,255,0.3)';
+  const size = Math.round(r * 0.2);
+  octx.font = `bold ${size}px ui-monospace, Menlo, Consolas, monospace`;
+  octx.textAlign = 'center';
+  lines.forEach((l, i) => octx.fillText(l, x, y + size * 0.35 + (i - (lines.length - 1) / 2) * size * 1.3));
+}

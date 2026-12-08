@@ -36,10 +36,20 @@ public sealed class HumanController
         SwitchDir = Pad.Direction;
     }
 
+    /// <summary>
+    /// A touch-screen swipe waiting for the next tick: exact direction (unit vector), power 0-1 and
+    /// curl -1..1 (sign = which way it bends, see <see cref="Match.QueueSwipe"/>). Dropped if it is not
+    /// used within <see cref="SwipeLifetime"/> (the player was on the floor, the half ended...).
+    /// </summary>
+    public (Vector2 Dir, float Power, float Curl)? Swipe;
+    public float SwipeAge;
+    public const float SwipeLifetime = 0.25f;
+
     public float Power => Charging ? Math.Clamp((ChargeTime - TapTime) / (MaxCharge - TapTime), 0f, 1f) : 0f;
 
     public void Reset()
     {
+        Swipe = null;
         Charging = false;
         ChargeTime = 0f;
         AftertouchTimer = 0f;

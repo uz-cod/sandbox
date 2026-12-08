@@ -28,6 +28,15 @@ public static partial class GameHost
     [JSExport]
     internal static string Version() => $"{BuildInfo.Version}  {BuildInfo.Date}";
 
+    /// <summary>Touch swipe for player 1: direction in screen/world axes (y down), power 0-1, curl -1..1.</summary>
+    [JSExport]
+    internal static void TouchSwipe(double dx, double dy, double power, double curl) =>
+        TheGame.TouchSwipe(new System.Numerics.Vector2((float)dx, (float)dy), (float)power, (float)curl);
+
+    /// <summary>Tap on a menu row (0-2); side -1/+1 = left/right half of the row.</summary>
+    [JSExport]
+    internal static void MenuTouch(int item, int side) => TheGame.MenuTouch(item, side);
+
     [JSExport]
     internal static void Frame(double dtMs, int p1, int p2)
     {

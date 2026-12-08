@@ -2,6 +2,8 @@
 // C# (WebAssembly) owns the game; this module only reads input, keeps the requestAnimationFrame
 // loop, and draws the frame buffer that C# hands over once per frame (see RenderLayout.cs).
 
+import { initTouch, touchButtons, drawTouch, touchEnabled } from './touch.js';
+
 // ---------------------------------------------------------------- layout (keep in sync with RenderLayout.cs)
 const L = {
   Screen: 0, CamX: 1, CamY: 2, ScoreA: 3, ScoreB: 4, Minute: 5, Message: 6, MenuIndex: 7,
@@ -50,12 +52,20 @@ export async function start() {
   resize();
   addEventListener('resize', resize);
   setupInput();
+  initTouch({
+    canvas, VW, VH, L,
+    getHost: () => host,
+    getFrame: () => frame,
+    pressKey: code => { latched.add(code); audio.unlock(); },
+  });
   canvas.focus();
 
   const runtime = globalThis.Blazor?.runtime ?? await globalThis.getDotnetRuntime(0);
   const exports = await runtime.getAssemblyExports('CalcioPixel.Web.dll');
   host = exports.CalcioPixel.Web.GameHost;
   try { version = host.Version(); } catch { version = ''; }
+  // Test hook for automated browser checks: ?debug exposes the last frame buffer (read-only use).
+  if (new URLSearchParams(location.search).has('debug')) globalThis.__calcio = { frame: () => frame, L };
   requestAnimationFrame(loop);
 }
 
@@ -73,6 +83,7 @@ function loop(ts) {
     draw(frame);
     sound(frame);
   }
+  drawTouch();
   requestAnimationFrame(loop);
 }
 
@@ -136,6 +147,10 @@ function readInput() {
     if (b) audio.unlock();
     if (i === 0) p1 |= b; else p2 |= b;
   });
+
+  const t = touchButtons();
+  if (t) audio.unlock();
+  p1 |= t;
 
   latched.clear();
   lastInput = p1 | p2;
@@ -527,7 +542,7 @@ function drawHud(f, time) {
       const verdict = a === b ? 'PAREGGIO' : `VINCONO GLI ${a > b ? TEAMS[0] : TEAMS[1]}`;
       textCentered(`${TEAMS[0]} ${a} - ${b} ${TEAMS[1]}`, 128, '#ffe14d', 2);
       textCentered(verdict, 146, '#ffffff', 1);
-      if (Math.floor(time * 2) % 2 === 0) textCentered('PREMI FUOCO PER IL MENU', 170, '#ffffff', 1);
+      if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? 'TOCCA PER IL MENU' : 'PREMI FUOCO PER IL MENU', 170, '#ffffff', 1);
     }
   }
 
@@ -546,14 +561,14 @@ function drawHud(f, time) {
   const waiting = f[L.WaitingTaker];
   if (waiting && !msg && Math.floor(time * 2.5) % 2 === 0) {
     const who = f[L.Humans] === 2 ? `G${waiting}: ` : '';
-    textCentered(`${who}PREMI FUOCO PER BATTERE`, 228, MARKERS[waiting], 2);
+    textCentered(touchEnabled() ? 'TOCCA O FAI SWIPE PER BATTERE' : `${who}PREMI FUOCO PER BATTERE`, 228, MARKERS[waiting], 2);
   }
 
   if (f[L.Paused]) {
     rectPx(0, 0, VW, VH, 'rgba(0,0,0,0.5)');
     textCentered('PAUSA', 120, '#ffffff', 4);
-    textCentered('P PER RIPRENDERE   ESC MENU', 150, '#cccccc', 1);
-    drawKeyTest(180);
+    if (!touchEnabled()) textCentered('P PER RIPRENDERE   ESC MENU', 150, '#cccccc', 1);
+    if (!touchEnabled()) drawKeyTest(180);
 
   }
 
@@ -618,7 +633,14 @@ function drawMenu(f, time) {
     }
   });
 
-  const help = [
+  const help = touchEnabled() ? [
+    'TOCCA UNA VOCE PER SCEGLIERE',
+    'POLLICE SINISTRO: JOYSTICK, APPARE DOVE APPOGGI IL DITO',
+    'POLLICE DESTRO: TOCCO = PASSAGGIO   SWIPE = TIRO',
+    'SWIPE VELOCE = TIRO FORTE   SWIPE CURVO = TIRO A GIRO',
+    'SENZA PALLA: SWIPE = SCIVOLATA IN QUELLA DIREZIONE',
+    'TIENI IL TELEFONO IN ORIZZONTALE',
+  ] : [
     'MUOVI: FRECCE O WASD     FUOCO: SPAZIO O INVIO',
     '2 GIOCATORI: G1 WASD + SPAZIO   G2 FRECCE + INVIO',
     'TOCCO BREVE = PASSAGGIO     TIENI PREMUTO = TIRO',
