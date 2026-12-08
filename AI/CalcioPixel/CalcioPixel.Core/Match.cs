@@ -1498,7 +1498,7 @@ public sealed partial class Match
             return;
         }
 
-        if (_gags.Count > 0 && WatchGag(p))
+        if (SceneRunning && WatchGag(p))
         {
             Integrate(p);
             return;

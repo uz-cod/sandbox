@@ -882,20 +882,27 @@ public sealed partial class Match
     }
 
     /// <summary>
-    /// While a gag stops play everyone stands and watches it (a step aside if it comes their way),
+    /// While a scene (stretcher, arrest) or a gag stops play everyone stands and watches it (a step aside if it comes their way),
     /// instead of drifting into the picture.
     /// </summary>
     private bool WatchGag(Player p)
     {
-        var g = _gags.FirstOrDefault(x => x.Blocking);
-        if (g == null) return false;
-        Vector2 away = p.Pos - g.Avoid;
-        float r = MathF.Max(3f, g.AvoidRadius);
-        if (away.Length() < r) RunTo(p, g.Avoid + Vec.NormOr(away, Vector2.UnitY) * (r + 0.5f), 6f);
+        Vector2 avoid, focus;
+        float r;
+        var sc = _scenes.FirstOrDefault(x => x.Blocking);
+        if (sc != null) { avoid = sc.Spot; focus = sc.Focus; r = 7f; }
+        else
+        {
+            var g = _gags.FirstOrDefault(x => x.Blocking);
+            if (g == null) return false;
+            avoid = g.Avoid; focus = g.Focus; r = MathF.Max(3f, g.AvoidRadius);
+        }
+        Vector2 away = p.Pos - avoid;
+        if (away.Length() < r) RunTo(p, avoid + Vec.NormOr(away, Vector2.UnitY) * (r + 0.5f), 6f);
         else
         {
             p.Vel *= 1f - MathF.Min(1f, 8f * Dt);
-            p.Facing = Vec.NormOr(g.Focus - p.Pos, p.Facing);
+            p.Facing = Vec.NormOr(focus - p.Pos, p.Facing);
         }
         return true;
     }

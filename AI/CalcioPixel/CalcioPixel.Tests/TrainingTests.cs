@@ -304,10 +304,18 @@ public class SceneTests
         Assert.Equal(SceneKind.Arrest, sc.Kind);
 
         bool cuffed = false, vanArrived = false, twoCops = false;
+        float clock = m.Clock;
         for (int i = 0; i < 60 * 30 && m.Scenes.Count > 0; i++)
         {
             m.Step(Buttons.None, Buttons.None);
             Assert.True(m.RestartLocked || m.Restart != RestartKind.None);   // play waits for the whole scene
+            if (sc.Blocking)
+            {
+                Assert.Equal(clock, m.Clock);                                 // ...and so does the clock
+                if (i > 90)                                                   // everyone stands and watches, taker included
+                    foreach (var p in m.Teams.SelectMany(t => t.Players))
+                        if (Vector2.Distance(p.Pos, sc.Spot) > 8f) Assert.True(p.Vel.Length() < 0.3f, $"#{p.Number} still moving");
+            }
             cuffed |= sc.Loaded;
             vanArrived |= sc.Phase >= Scene.CopsOut && Vector2.Distance(sc.V, sc.Park) < 0.01f;
             twoCops |= sc.Phase == Scene.Cuffing && Vector2.Distance(sc.A, sc.C) > 1f;
