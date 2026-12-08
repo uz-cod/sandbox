@@ -632,7 +632,9 @@ function drawVan(sx, sy, dir, doorOpen, phase, time) {
   rectPx(nose > 0 ? nx : nx + 5, top - depth + 1, 2, depth - 2, GLASS);   // windscreen
   rectPx(x0, top, len, hgt, BODY);
   rectPx(x0, sy - 4, len, 1, SHADE);
-  rectPx(x0, top + 5, len, 2, WHITE);                  // stripe
+  // Chequered band along the side, white and yellow: police anywhere, no words needed.
+  for (let x = 0; x < len; x += 2)
+    for (let r = 0; r < 2; r++) rectPx(x0 + x, top + 5 + r, 1, 1, ((x >> 1) + r) % 2 ? WHITE : '#f2c200');
   // Cab window and the side door (open: a dark hole).
   rectPx(nose > 0 ? x0 + len - 7 : x0 + 2, top + 1, 5, 3, GLASS);
   const dx = sx - 4;
@@ -642,10 +644,12 @@ function drawVan(sx, sy, dir, doorOpen, phase, time) {
     rectPx(dx + 8, top + 1, 1, hgt - 3, SHADE);
     rectPx(dx + 6, top + 6, 1, 1, '#c8ccd4');            // handle
   }
-  // POLIZIA / POLICE in big letters on the roof, behind the cab.
-  const label = T().police, lw = textWidth(label, 1);
-  const lx = nose > 0 ? x0 + Math.round((len - 7 - lw) / 2) : x0 + 7 + Math.round((len - 7 - lw) / 2);
-  text(label, lx, top - depth + Math.round((depth - 5) / 2), WHITE, 1, null);
+  // A big sheriff's star on the roof, behind the cab: law and order, in any language.
+  const cx = nose > 0 ? x0 + Math.round((len - 7) / 2) : x0 + 7 + Math.round((len - 7) / 2);
+  const cy = top - depth + Math.round(depth / 2);
+  const STAR = ['00100', '00100', '11111', '01110', '01010', '10001'];
+  STAR.forEach((row, r) => [...row].forEach((c, k) => c === '1' && rectPx(cx - 2 + k, cy - 3 + r, 1, 1, '#f2c200')));
+  rectPx(cx, cy - 1, 1, 1, '#fff6c0');
   // Wheels and lights.
   for (const wx of [x0 + 5, x0 + len - 9]) { rectPx(wx, sy - 2, 5, 3, '#111111'); rectPx(wx + 2, sy - 1, 1, 1, '#777777'); }
   rectPx(nose > 0 ? x0 + len - 1 : x0, sy - 6, 1, 2, '#ffe9a0');   // headlight
