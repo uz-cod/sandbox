@@ -190,3 +190,48 @@ public class TraitTests
         Assert.Same(bomber, m.TraitPlayer);
     }
 }
+
+public class OptionTests
+{
+    [Fact]
+    public void Holes_open_after_a_warning_and_a_ball_that_drops_in_is_a_goal_for_the_other_side()
+    {
+        var m = new Match(600f, 0, 11, new MatchOptions { Holes = true });
+        m.ForceOpenPlay();
+        Hole? hole = null;
+        for (int i = 0; i < 60 * 30 && hole == null; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            hole = m.Holes.FirstOrDefault();
+        }
+        Assert.NotNull(hole);
+        Assert.False(hole!.Open);
+
+        // Wait for it to open, then roll the ball in off a blue player.
+        while (!hole.Open) m.Step(Buttons.None, Buttons.None);
+        Assert.Equal(MatchPhase.Play, m.Phase);          // seed chosen so no real goal gets in the way
+        m.ForceOpenPlay();
+        foreach (var p in m.AllPlayers) p.Pos = new Vector2(-30f, 0f);
+        int red = m.Teams[0].Score, blue = m.Teams[1].Score;
+        m.Ball.Place(hole.Pos + new Vector2(3f, 0f));
+        m.Ball.Vel = new Vector2(-6f, 0f);
+        m.Ball.LastTouch = m.Teams[1].Roster[6];
+        for (int i = 0; i < 60; i++) m.Step(Buttons.None, Buttons.None);
+        Assert.Equal(MatchPhase.GoalScored, m.Phase);
+        Assert.Equal(red + 1, m.Teams[0].Score);
+        Assert.Equal(blue, m.Teams[1].Score);
+        Assert.Equal(MatchMessage.HoleGoal, m.Message);
+    }
+
+    [Fact]
+    public void The_long_pitch_is_three_times_as_long_and_the_normal_one_comes_back_after()
+    {
+        var m = new Match(120f, 1, 3, new MatchOptions { LongPitch = true });
+        Assert.Equal(Pitch.LongHalfLength, Pitch.HalfLength);
+        Assert.Equal(-Pitch.LongHalfLength, m.Teams[0].OppGoal.Y);
+        for (int i = 0; i < 600; i++) m.Step(Buttons.None, Buttons.None);
+        var n = new Match(120f, 1, 3);
+        Assert.Equal(Pitch.NormalHalfLength, Pitch.HalfLength);
+        Assert.Equal(-Pitch.NormalHalfLength, n.Teams[0].OppGoal.Y);
+    }
+}

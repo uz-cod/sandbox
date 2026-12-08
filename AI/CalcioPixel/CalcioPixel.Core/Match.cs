@@ -7,7 +7,19 @@ public enum MatchPhase { Play, GoalScored, HalfTime, FullTime }
 
 public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Penalty }
 
-public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty }
+public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal }
+
+/// <summary>A hole in the pitch (the HOLES option): it flashes as a warning, opens, then closes over.</summary>
+public sealed class Hole
+{
+    public const float Warning = 2f, Life = 14f;
+    public Vector2 Pos;
+    public float Radius = 1.2f;
+    public float Age;
+    public bool Open => Age >= Warning;
+    /// <summary>Radius right now: it closes over in its last second.</summary>
+    public float CurrentRadius => Radius * Math.Clamp(Life - Age, 0f, 1f);
+}
 
 public enum CardKind { None, Yellow, Red }
 
@@ -44,6 +56,8 @@ public sealed class Match
     {
         _rng = seed == 0 ? new Random() : new Random(seed);
         Options = options ?? new MatchOptions();
+        PitchHalfLength = Options.LongPitch ? LongHalfLength : NormalHalfLength;
+        HalfLength = PitchHalfLength;
         HalfDuration = Options.Training ? 1e9f : halfDurationSeconds;
 
         Teams = [new Team(0, "ROSSI", attacksUp: true), new Team(1, "AZZURRI", attacksUp: false)];
@@ -60,6 +74,8 @@ public sealed class Match
     }
 
     public MatchOptions Options { get; }
+    /// <summary>This match's half length (see <see cref="Pitch.HalfLength"/>).</summary>
+    public float PitchHalfLength { get; }
     public bool Training => Options.Training;
     public Weather Weather => Options.Weather;
 
@@ -117,6 +133,71 @@ public sealed class Match
     private float _elapsed;
 
     private static float SpeedFactor(Player p) => p.Trait == Trait.Winger ? 1.1f : 1f;
+
+    // ------------------------------------------------------------------ holes
+
+    private readonly List<Hole> _holes = new();
+    private float _holeTimer = 8f;
+    private bool _ballInHole;
+    public IReadOnlyList<Hole> Holes => _holes;
+
+    private void UpdateHoles()
+    {
+        for (int i = _holes.Count - 1; i >= 0; i--)
+            if ((_holes[i].Age += Dt) >= Hole.Life) _holes.RemoveAt(i);
+
+        if ((_holeTimer -= Dt) <= 0f)
+        {
+            _holeTimer = 10f + 8f * _rng.NextSingle();
+            if (_holes.Count < 3) SpawnHole();
+        }
+
+        if (Restart != RestartKind.None || Ball.InHands || Ball.Z > 0.15f || Ball.LastTouch == null) return;
+        foreach (var h in _holes)
+        {
+            if (!h.Open || Vector2.Distance(Ball.Pos, h.Pos) > h.CurrentRadius - 0.1f) continue;
+            // In it goes: a goal for the side that did not touch it last.
+            var loser = Ball.LastTouch.Team;
+            Ball.Owner = null;
+            Ball.Pos = h.Pos;
+            Ball.Vel = Vector2.Zero;
+            Ball.Z = -1f;
+            Ball.Vz = 0f;
+            _ballInHole = true;
+            Ball.LastTouch = null;
+            ScoreGoal(loser.Opponent);
+            ShowMessage(MatchMessage.HoleGoal, 3.0f);
+            return;
+        }
+    }
+
+    private void SpawnHole()
+    {
+        for (int tries = 0; tries < 20; tries++)
+        {
+            var at = new Vector2((_rng.NextSingle() * 2f - 1f) * (HalfWidth - 4f), (_rng.NextSingle() * 2f - 1f) * (HalfLength - BoxDepth - 3f));
+            if (at.Length() < CentreCircle + 2f || Vector2.Distance(at, Ball.Pos) < 8f) continue;
+            if (_holes.Any(h => Vector2.Distance(h.Pos, at) < 8f)) continue;
+            _holes.Add(new Hole { Pos = at });
+            return;
+        }
+    }
+
+    /// <summary>A CPU player dribbling steers round the holes (it does not want to give a goal away).</summary>
+    private void AvoidHoles(Player p)
+    {
+        foreach (var h in _holes)
+        {
+            Vector2 d = h.Pos - p.Pos;
+            float dist = d.Length();
+            if (dist > h.Radius + 4f || dist < 1e-3f) continue;
+            float ahead = Vector2.Dot(Vec.NormOr(p.Vel, p.Facing), d / dist);
+            if (ahead < 0.2f) continue;
+            Vector2 side = Vec.Perp(d / dist);
+            if (Vector2.Dot(side, p.Vel) < 0f) side = -side;
+            p.Vel = Vec.NormOr(p.Vel + side * (p.Vel.Length() * 1.2f), side) * p.Vel.Length();
+        }
+    }
 
     /// <summary>The wind right now: the match's wind with slow gusts.</summary>
     public Vector2 Wind => Ball.Wind;
@@ -188,6 +269,7 @@ public sealed class Match
 
     public void Step(Buttons p1, Buttons p2)
     {
+        HalfLength = PitchHalfLength;
         Teams[0].Human?.Pad.Push(p1);
         Teams[1].Human?.Pad.Push(p2);
 
@@ -222,6 +304,7 @@ public sealed class Match
         ResolveCollisions();
         UpdateBall();
         if (Training) CollideCones();
+        if (Options.Holes) UpdateHoles();
 
         if (Restart == RestartKind.None)
         {
@@ -488,6 +571,7 @@ public sealed class Match
 
     private void SetupKickOff(Team kicking)
     {
+        _ballInHole = false;
         Phase = MatchPhase.Play;
         PhaseTimer = 0f;
         Ball.Place(Vector2.Zero);
@@ -761,6 +845,7 @@ public sealed class Match
 
     private void UpdateBallInNet()
     {
+        if (_ballInHole) return;   // gone down the hole: nothing to bounce about
         float h = Dt / BallSubsteps;
         for (int i = 0; i < BallSubsteps; i++)
         {
@@ -1206,7 +1291,11 @@ public sealed class Match
 
         var c = p.Team.Human;
         if (c != null && c.Controlled == p) HumanUpdate(p, c);
-        else AiUpdate(p);
+        else
+        {
+            AiUpdate(p);
+            if (_holes.Count > 0 && Ball.Owner == p) AvoidHoles(p);
+        }
         Integrate(p);
     }
 
@@ -1579,6 +1668,16 @@ public sealed class Match
         float depth = p.Home.Y * 0.6f + ballDepth * 0.5f - 0.12f + (inPossession ? 0.1f : -0.06f);
         if (!inPossession && p.Home.Y < 0.3f) depth = MathF.Min(depth, ballDepth - 0.03f);
         depth = Math.Clamp(depth, 0.04f, 0.9f);
+        if (PitchHalfLength > NormalHalfLength)
+        {
+            // Long pitch: the team keeps the shape it would have on a normal one, as a block that
+            // travels with the ball (otherwise the lines would be a hundred metres apart).
+            const float n = 2f * NormalHalfLength;
+            float len = 2f * PitchHalfLength, b = ballDepth * len;
+            float m = b + (p.Home.Y * 0.6f - 0.37f + (inPossession ? 0.1f : -0.06f)) * n;
+            if (!inPossession && p.Home.Y < 0.3f) m = MathF.Min(m, b - 0.03f * n);
+            depth = Math.Clamp(m, 0.04f * n, len - 0.1f * n) / len;
+        }
 
         float x = Math.Clamp(t.SideX(p.Home.X * 26f) + ballPos.X * 0.35f, -HalfWidth + 2f, HalfWidth - 2f);
         var pos = new Vector2(x, t.DepthToY(depth));

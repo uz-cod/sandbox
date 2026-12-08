@@ -48,7 +48,7 @@ const MARKERS = ['', '#ffe14d', '#4dd9ff'];
 
 const MESSAGES = ['', "CALCIO D'INIZIO", 'GOL!', 'RIMESSA LATERALE', "CALCIO D'ANGOLO",
   'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!',
-  'PUNIZIONE', 'RIGORE!'];
+  'PUNIZIONE', 'RIGORE!', 'NELLA BUCA! GOL'];
 
 let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '', lastInput = 0;
 
@@ -378,6 +378,7 @@ function draw(f) {
   ctx.fillRect(0, 0, VW, VH);
   ctx.drawImage(pitchImg, -Math.round((HW + MARGIN) * S) - camPx + VW / 2, -Math.round((HL + MARGIN) * S) - camPy + VH / 2);
   drawGoal(-1);
+  drawHoles(f, time);
 
   // Gather sprites and draw them back to front.
   const n = f[L.PlayerCount];
@@ -391,7 +392,7 @@ function draw(f) {
   sprites.sort((a, b) => a.y - b.y);
 
   for (const s of sprites) {
-    if (s.kind === 1) drawBall(f[L.BallX], ballY, f[L.BallZ], time, weather === W.Snow);
+    if (s.kind === 1) { if (f[L.BallZ] > -0.5) drawBall(f[L.BallX], ballY, f[L.BallZ], time, weather === W.Snow); }
     else if (f[s.o + 5] & F.Cone) drawCone(SX(f[s.o]), SY(f[s.o + 1]));
     else {
       const o = s.o;
@@ -442,6 +443,38 @@ function drawGoal(side) {
     ctx.fillRect(xl, gy + d, w, 1);
     ctx.fillRect(xl, gy - h + d, 1, h);
     ctx.fillRect(xr, gy - h + d, 1, h);
+  }
+}
+
+// Holes: a flashing warning ring (with a "!") before they open, then a dark pit with an earth rim.
+function drawHoles(f, time) {
+  for (let i = 0; i < f[L.HoleCount]; i++) {
+    const o = L.HolesStart + i * L.HoleStride;
+    const cx = SX(f[o]), cy = SY(f[o + 1]), r = f[o + 2] * S, state = f[o + 3];
+    if (r < 0.5) continue;
+    if (state < 1) {
+      if (Math.floor(time * 8) % 2 === 0) {
+        ctx.fillStyle = '#ffe14d';
+        for (let a = 0; a < 24; a += 2) {
+          const t = a / 24 * Math.PI * 2;
+          ctx.fillRect(Math.round(cx + Math.cos(t) * r), Math.round(cy + Math.sin(t) * r * 0.7), 2, 1);
+        }
+        text('!', cx - 2, cy - 4, '#ffe14d', 1, '#000');
+      }
+      continue;
+    }
+    const ell = (rx, ry, color) => {
+      ctx.fillStyle = color;
+      for (let y = -Math.floor(ry); y <= ry; y++) {
+        const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))));
+        ctx.fillRect(cx - w, cy + y, 2 * w + 1, 1);
+      }
+    };
+    ell(r + 2, r * 0.7 + 1.5, '#6b4a2b');
+    ell(r, r * 0.7, '#140c06');
+    ell(r - 1.5, r * 0.7 - 2, '#000000');
+    ctx.fillStyle = '#8a6440';
+    ctx.fillRect(cx - Math.round(r), cy - Math.round(r * 0.7) - 1, Math.round(2 * r), 1);
   }
 }
 
@@ -801,7 +834,8 @@ function drawKeyTest(y) {
 }
 
 function drawRadar(f, time) {
-  const k = 0.5, w = Math.round(2 * HW * k), h = Math.round(2 * HL * k);
+  // The long pitch is squeezed lengthwise so the radar stays the size of a normal one.
+  const k = 0.5, ky = Math.min(0.5, 52.5 / HL * 0.5), w = Math.round(2 * HW * k), h = Math.round(2 * HL * ky);
   // Bottom right on a PC; on a phone top right, out from under the right thumb.
   const x0 = VW - w - 4, y0 = phone ? 12 : VH - h - 4;
   rectPx(x0 - 1, y0 - 1, w + 2, h + 2, 'rgba(0,0,0,0.55)');
@@ -809,12 +843,12 @@ function drawRadar(f, time) {
   ctx.fillRect(x0, y0 + Math.round(h / 2), w, 1);
   ctx.fillRect(x0 + Math.round(w / 2 - GOAL_HW * k), y0 - 1, Math.round(2 * GOAL_HW * k), 1);
   ctx.fillRect(x0 + Math.round(w / 2 - GOAL_HW * k), y0 + h, Math.round(2 * GOAL_HW * k), 1);
-  const RX = x => x0 + Math.round((x + HW) * k), RY = y => y0 + Math.round((y + HL) * k);
+  const RX = x => x0 + Math.round((x + HW) * k), RY = y => y0 + Math.round((y + HL) * ky);
 
   // What the camera sees.
   const vx = RX(f[L.CamX] - VW / 2 / S), vy = RY(f[L.CamY] - VH / 2 / S);
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  ctx.fillRect(vx, vy, Math.round(VW / S * k), Math.round(VH / S * k));
+  ctx.fillRect(vx, vy, Math.round(VW / S * k), Math.max(1, Math.round(VH / S * ky)));
 
   for (let i = 0; i < f[L.PlayerCount]; i++) {
     const o = L.PlayersStart + i * L.Stride;

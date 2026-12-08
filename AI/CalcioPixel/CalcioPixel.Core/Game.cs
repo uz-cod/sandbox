@@ -194,6 +194,7 @@ public sealed class Game
 
     private void FollowBall(Match m)
     {
+        HalfLength = m.PitchHalfLength;
         var ball = m.Ball;
         Vector2 target = ball.Owner?.Pos ?? ball.Pos + ball.Vel * 0.35f;
         Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
@@ -223,6 +224,7 @@ public sealed class Game
         buf[RenderLayout.OptFire] = OptFireBall ? 1 : 0;
 
         var m = Screen == GameScreen.Menu ? Demo : Match!;
+        HalfLength = m.PitchHalfLength;
 
         buf[RenderLayout.ScoreA] = m.Teams[0].Score;
         buf[RenderLayout.ScoreB] = m.Teams[1].Score;
@@ -247,6 +249,17 @@ public sealed class Game
         buf[RenderLayout.TraitKind] = (int)(m.TraitPlayer?.Trait ?? Trait.None);
         buf[RenderLayout.TraitTeam] = m.TraitPlayer?.Team.Id ?? 0;
         buf[RenderLayout.TraitNumber] = m.TraitPlayer?.Number ?? 0;
+        int nh = Math.Min(m.Holes.Count, RenderLayout.MaxHoles);
+        buf[RenderLayout.HoleCount] = nh;
+        for (int h = 0; h < nh; h++)
+        {
+            var hole = m.Holes[h];
+            int o = RenderLayout.HolesStart + h * RenderLayout.HoleStride;
+            buf[o] = hole.Pos.X;
+            buf[o + 1] = hole.Pos.Y;
+            buf[o + 2] = hole.CurrentRadius;
+            buf[o + 3] = Math.Min(1f, hole.Age / Hole.Warning);
+        }
         buf[RenderLayout.WindX] = m.Wind.X;
         buf[RenderLayout.WindY] = m.Wind.Y;
         m.Events = Sfx.None;

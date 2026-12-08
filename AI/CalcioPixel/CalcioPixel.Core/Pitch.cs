@@ -7,7 +7,22 @@ namespace CalcioPixel.Core;
 public static class Pitch
 {
     public const float HalfWidth = 34f;        // 68 m wide
-    public const float HalfLength = 52.5f;     // 105 m long
+    public const float NormalHalfLength = 52.5f;  // 105 m long
+    /// <summary>The cartoon pitch that never ends: three times as long.</summary>
+    public const float LongHalfLength = 157.5f;
+
+    [ThreadStatic] private static float _halfLength;
+
+    /// <summary>
+    /// Half length of the pitch being played on. Set by each <see cref="Match"/> (constructor and every
+    /// tick), so a long-pitch match and the normal attract-mode demo can live side by side. Per thread,
+    /// because tests run matches in parallel.
+    /// </summary>
+    public static float HalfLength
+    {
+        get => _halfLength == 0f ? NormalHalfLength : _halfLength;
+        set => _halfLength = value;
+    }
     public const float GoalHalfWidth = 3.66f;  // 7.32 m
     public const float GoalHeight = 2.44f;
     public const float GoalDepth = 2f;
