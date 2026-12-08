@@ -15,7 +15,7 @@
 
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16 };
 
-let deps = null;       // { canvas, getHost, getFrame, VW, VH, L, pressKey }
+let deps = null;       // { canvas, getHost, getFrame, view: () => [VW, VH], L, pressKey }
 let overlay, octx, ui, pauseBtn, resumeBtn, menuBtn;
 let enabled = false;   // turns on with the first touch (or on a coarse-pointer device)
 
@@ -177,12 +177,13 @@ function menuTap(x, y) {
   const host = deps.getHost(), f = deps.getFrame();
   if (!host || !f) return;
   const r = deps.canvas.getBoundingClientRect();
-  const vx = (x - r.left) / r.width * deps.VW, vy = (y - r.top) / r.height * deps.VH;
+  const [VW, VH] = deps.view();
+  const vx = (x - r.left) / r.width * VW, vy = (y - r.top) / r.height * VH;
   // Rows as drawn by drawMenu: y = 96 + i * 18, text 10 px high at scale 2.
   for (let i = 0; i < 3; i++) {
     const top = 96 + i * 18 - 4;
     if (vy >= top && vy < top + 18) {
-      host.MenuTouch(i, vx < deps.VW / 2 ? -1 : 1);
+      host.MenuTouch(i, vx < VW / 2 ? -1 : 1);
       return;
     }
   }

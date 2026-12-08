@@ -144,3 +144,10 @@ body.touch #touch {
         text-align: center;
     }
 }
+
+/* Phone layout in a match: the pause button sits top centre (the radar is top right, the clock too). */
+body.phone #t-pause {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+}

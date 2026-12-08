@@ -13,8 +13,9 @@ public enum GameScreen { Menu, Match }
 public sealed class Game
 {
     public static readonly int[] Durations = [2, 4, 6, 10];   // real minutes per match
-    public const float ViewHalfWidth = 32f;                  // metres visible either side of the camera
-    public const float ViewHalfHeight = 24f;
+    /// <summary>Metres visible either side of the camera; the renderer sets them (4:3 on a PC, wider on a phone).</summary>
+    public float ViewHalfWidth { get; private set; } = 32f;
+    public float ViewHalfHeight { get; private set; } = 24f;
 
     private readonly Pad _menuPad = new();
     private Buttons _pending1, _pending2;
@@ -112,6 +113,13 @@ public sealed class Game
         else StartMatch(item + 1);
     }
 
+    /// <summary>The visible area changed (window resized, phone layout on or off).</summary>
+    public void SetView(float halfWidth, float halfHeight)
+    {
+        ViewHalfWidth = Math.Clamp(halfWidth, 10f, 60f);
+        ViewHalfHeight = Math.Clamp(halfHeight, 10f, 60f);
+    }
+
     public void StartMatch(int humans, int seed = 0)
     {
         Humans = humans;
@@ -129,8 +137,9 @@ public sealed class Game
         Vector2 target = ball.Owner?.Pos ?? ball.Pos + ball.Vel * 0.35f;
         Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
         const float margin = 6f;
-        float maxX = HalfWidth + margin - ViewHalfWidth;
-        float maxY = HalfLength + margin - ViewHalfHeight;
+        // A view wider than the pitch (phone layout) just stays centred on that axis.
+        float maxX = MathF.Max(0f, HalfWidth + margin - ViewHalfWidth);
+        float maxY = MathF.Max(0f, HalfLength + margin - ViewHalfHeight);
         Camera = new Vector2(Math.Clamp(cam.X, -maxX, maxX), Math.Clamp(cam.Y, -maxY, maxY));
     }
 

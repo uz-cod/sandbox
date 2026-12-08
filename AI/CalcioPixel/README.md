@@ -8,7 +8,7 @@ Squadre, grafica e nomi sono originali (ROSSI contro AZZURRI, squadre di fantasi
 
 ```
 dotnet run --project CalcioPixel.Web      # poi apri l'URL che stampa (di solito http://localhost:5000)
-dotnet test                               # 39 test: fisica, regole, falli, controlli, partite CPU vs CPU
+dotnet test                               # 40 test: fisica, regole, falli, controlli, partite CPU vs CPU
 dotnet publish CalcioPixel.Web -c Release -o out   # sito statico in out/wwwroot
 ```
 
@@ -124,6 +124,15 @@ Comandi pensati per il telefono in orizzontale (`wwwroot/js/touch.js`), attivi a
   pulsante pausa in alto a destra, in pausa RIPRENDI e MENU.
 * Al primo tocco chiede lo schermo intero e blocca l'orizzontale dove il browser lo permette
   (Android); in verticale mostra "RUOTA IL TELEFONO". Vibrazione breve al tiro (Android).
+
+**PC o smartphone, in automatico.** Su un PC la visuale è 384×288 (4:3, 48 m di campo in altezza)
+con scala intera, pixel nitidi, e si gioca da tastiera o gamepad. Su un telefono (schermo touch col lato
+corto sotto i 600 px) in orizzontale, durante la partita la visuale prende la forma dello schermo:
+492 px di larghezza, cioè tutta la larghezza del campo più un metro di tribuna per lato (non si
+scorre di lato, solo avanti e indietro), e l'altezza in proporzione (circa 34-37 m), così gli omini
+vengono circa il 40% più grandi. Il menu resta 4:3 ma riempie lo schermo; il radar va in alto a
+destra (sotto il pollice destro non si vedrebbe) e il pulsante pausa in alto al centro. La telecamera
+in C# riceve la dimensione della visuale con `GameHost.SetView`.
 
 Lato C#: i tocchi diventano il bit Fire per qualche frame; lo swipe passa da `GameHost.TouchSwipe`
 → `Match.QueueSwipe(direzione, potenza, effetto)` e viene usato al tick successivo (o scartato dopo

@@ -17,7 +17,10 @@ const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongW
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
 
 // ---------------------------------------------------------------- screen and world
-const VW = 384, VH = 288;     // internal resolution, scaled up with nearest-neighbour
+// Internal resolution, scaled up with nearest-neighbour. 384x288 (4:3) on a PC and in the menus; in a
+// match on a phone held in landscape it takes the screen's shape (see layout()).
+const BASE_W = 384, BASE_H = 288;
+let VW = BASE_W, VH = BASE_H;
 const S = 6;                  // pixels per metre
 const HW = 34, HL = 52.5;     // pitch half width / half length
 const MARGIN = 8;             // metres of stadium drawn around the lines
@@ -53,7 +56,8 @@ export async function start() {
   addEventListener('resize', resize);
   setupInput();
   initTouch({
-    canvas, VW, VH, L,
+    canvas, L,
+    view: () => [VW, VH],
     getHost: () => host,
     getFrame: () => frame,
     pressKey: code => { latched.add(code); audio.unlock(); },
@@ -64,6 +68,7 @@ export async function start() {
   const exports = await runtime.getAssemblyExports('CalcioPixel.Web.dll');
   host = exports.CalcioPixel.Web.GameHost;
   try { version = host.Version(); } catch { version = ''; }
+  resize();   // now C# can be told the view size
   // Test hook for automated browser checks: ?debug exposes the last frame buffer (read-only use).
   if (new URLSearchParams(location.search).has('debug')) globalThis.__calcio = { frame: () => frame, L };
   requestAnimationFrame(loop);
@@ -79,6 +84,7 @@ function loop(ts) {
   last = ts;
   const [p1, p2] = readInput();
   host.Frame(dt, p1, p2);
+  layout();   // cheap unless the screen, the window or the input mode changed
   if (frame) {
     draw(frame);
     sound(frame);
@@ -87,12 +93,41 @@ function loop(ts) {
   requestAnimationFrame(loop);
 }
 
-function resize() {
+// Phone layout: a touch screen whose short side is under 600 CSS px, in landscape, during a match.
+// The view then matches the screen's aspect and is zoomed in (players bigger), while staying wide
+// enough to show the whole width of the pitch, so it only scrolls up and down.
+const PHONE_VIEW_W = 492;   // px: the pitch plus 1 m of stadium either side (the pitch image is 504 px)
+let phone = false, layoutKey = '';
+
+function layout() {
+  const inMatch = frame ? frame[L.Screen] === 1 : false;
+  phone = touchEnabled() && Math.min(innerWidth, innerHeight) < 600 && innerWidth > innerHeight;
+  const key = `${phone && inMatch}|${innerWidth}x${innerHeight}`;
+  if (key === layoutKey) return;
+  layoutKey = key;
+
+  let w = BASE_W, h = BASE_H;
+  if (phone && inMatch) {
+    const aspect = innerWidth / innerHeight;
+    w = PHONE_VIEW_W;
+    h = Math.round(w / aspect);
+  }
+  if (canvas.width !== w || canvas.height !== h) {
+    VW = w; VH = h;
+    canvas.width = w; canvas.height = h;
+    ctx.imageSmoothingEnabled = false;   // reset by resizing the canvas
+  }
+  host?.SetView(VW / 2 / S, VH / 2 / S);
+
+  // PC: whole-number scale (crisp pixels) when it fits; phone: fill the screen, menus included.
   const k = Math.min(innerWidth / VW, innerHeight / VH);
-  const scale = k >= 1 ? Math.floor(k) : k;
-  canvas.style.width = `${VW * scale}px`;
-  canvas.style.height = `${VH * scale}px`;
+  const scale = k >= 1 && !phone ? Math.floor(k) : k;
+  canvas.style.width = `${Math.round(VW * scale)}px`;
+  canvas.style.height = `${Math.round(VH * scale)}px`;
+  document.body.classList.toggle('phone', phone && inMatch);
 }
+
+function resize() { layoutKey = ''; if (canvas) layout(); }
 
 // ---------------------------------------------------------------- input
 
@@ -298,6 +333,8 @@ function draw(f) {
   camPy = Math.round(f[L.CamY] * S);
   const time = f[L.Time];
 
+  ctx.fillStyle = '#1b3a1f';   // behind the pitch image, in case the view is wider than the stadium
+  ctx.fillRect(0, 0, VW, VH);
   ctx.drawImage(pitchImg, -Math.round((HW + MARGIN) * S) - camPx + VW / 2, -Math.round((HL + MARGIN) * S) - camPy + VH / 2);
   drawGoal(-1);
 
@@ -593,7 +630,8 @@ function drawKeyTest(y) {
 
 function drawRadar(f, time) {
   const k = 0.5, w = Math.round(2 * HW * k), h = Math.round(2 * HL * k);
-  const x0 = VW - w - 4, y0 = VH - h - 4;
+  // Bottom right on a PC; on a phone top right, out from under the right thumb.
+  const x0 = VW - w - 4, y0 = phone ? 12 : VH - h - 4;
   rectPx(x0 - 1, y0 - 1, w + 2, h + 2, 'rgba(0,0,0,0.55)');
   ctx.fillStyle = 'rgba(255,255,255,0.25)';
   ctx.fillRect(x0, y0 + Math.round(h / 2), w, 1);

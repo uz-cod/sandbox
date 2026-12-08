@@ -111,4 +111,17 @@ public class TouchTests
         Assert.Equal(GameScreen.Match, g.Screen);
         Assert.Equal(1, g.Humans);
     }
+
+    [Fact]
+    public void A_view_wider_than_the_pitch_keeps_the_camera_centred_across()
+    {
+        var g = new Game();
+        g.SetView(41f, 17f);                 // phone layout: whole width visible
+        g.StartMatch(1, seed: 3);
+        g.Match!.Ball.Owner = null;
+        g.Match.Ball.Place(new Vector2(30f, -40f));
+        for (int i = 0; i < 120; i++) g.Update(1f / 60f, Buttons.None, Buttons.None);
+        Assert.Equal(0f, g.Camera.X);
+        Assert.True(g.Camera.Y < -20f);      // still follows the play up and down
+    }
 }

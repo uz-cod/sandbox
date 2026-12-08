@@ -33,6 +33,10 @@ public static partial class GameHost
     internal static void TouchSwipe(double dx, double dy, double power, double curl) =>
         TheGame.TouchSwipe(new System.Numerics.Vector2((float)dx, (float)dy), (float)power, (float)curl);
 
+    /// <summary>Visible metres either side of the camera, from the renderer's current resolution.</summary>
+    [JSExport]
+    internal static void SetView(double halfWidth, double halfHeight) => TheGame.SetView((float)halfWidth, (float)halfHeight);
+
     /// <summary>Tap on a menu row (0-2); side -1/+1 = left/right half of the row.</summary>
     [JSExport]
     internal static void MenuTouch(int item, int side) => TheGame.MenuTouch(item, side);
