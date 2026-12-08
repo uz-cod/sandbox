@@ -290,7 +290,7 @@ public class SceneTests
     }
 
     [Fact]
-    public void A_red_card_sends_a_policeman_on_who_cuffs_the_player_and_marches_him_off_before_the_free_kick()
+    public void A_red_card_brings_a_police_van_two_policemen_cuff_him_and_drive_him_off_before_the_free_kick()
     {
         var m = Open();
         var offender = m.Teams[0].Roster[6];
@@ -303,18 +303,20 @@ public class SceneTests
         var sc = Assert.Single(m.Scenes);
         Assert.Equal(SceneKind.Arrest, sc.Kind);
 
-        bool cuffed = false, taken = false;
+        bool cuffed = false, vanArrived = false, twoCops = false;
         for (int i = 0; i < 60 * 30 && m.Scenes.Count > 0; i++)
         {
             m.Step(Buttons.None, Buttons.None);
-            Assert.False(m.RestartLocked && !sc.Loaded);   // the free kick waits for the handcuffs
+            Assert.True(m.RestartLocked || m.Restart != RestartKind.None);   // play waits for the whole scene
             cuffed |= sc.Loaded;
-            taken |= m.RestartLocked || m.Restart == RestartKind.None;
+            vanArrived |= sc.Phase >= Scene.CopsOut && Vector2.Distance(sc.V, sc.Park) < 0.01f;
+            twoCops |= sc.Phase == Scene.Cuffing && Vector2.Distance(sc.A, sc.C) > 1f;
         }
         Assert.True(cuffed);
-        Assert.True(taken);                                   // and play went on while he was marched off
+        Assert.True(vanArrived);
+        Assert.True(twoCops);
         Assert.Empty(m.Scenes);
-        Assert.True(MathF.Abs(offender.Pos.X) > Pitch.HalfWidth);   // marched off the pitch
+        Assert.True(MathF.Abs(offender.Pos.X) > Pitch.HalfWidth);   // driven off the pitch
     }
 
     [Fact]

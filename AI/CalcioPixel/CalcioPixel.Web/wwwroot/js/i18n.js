@@ -14,7 +14,7 @@ const it = {
     'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!',
     'PUNIZIONE', 'RIGORE!', 'CADUTO NELLA BUCA! GOL', 'SCOTTA!', 'ESCE IN BARELLA!'],
   traits: ['BOMBER', 'ALA VELOCE', 'MACELLAIO', 'SAPONETTA'],
-  click: 'CLICK!', arrested: 'ARRESTATO!', wind: 'VENTO',
+  click: 'CLICK!', arrested: 'ARRESTATO!', police: 'POLIZIA', wind: 'VENTO',
   training: 'ALLENAMENTO', goals: n => `GOL ${n}`,
   half: h => (h === 1 ? '1T' : '2T'),
   tipsKeys: [
@@ -90,7 +90,7 @@ const en = {
     'GOAL KICK', 'HALF TIME', 'FULL TIME', 'SAVE!', 'POST!',
     'FREE KICK', 'PENALTY!', 'DOWN THE HOLE! GOAL', 'OUCH, IT BURNS!', 'OFF ON A STRETCHER!'],
   traits: ['GOAL MACHINE', 'SPEEDY WINGER', 'HATCHET MAN', 'BUTTERFINGERS'],
-  click: 'CLICK!', arrested: 'ARRESTED!', wind: 'WIND',
+  click: 'CLICK!', arrested: 'ARRESTED!', police: 'POLICE', wind: 'WIND',
   training: 'TRAINING', goals: n => `GOALS ${n}`,
   half: h => (h === 1 ? '1H' : '2H'),
   tipsKeys: [
@@ -165,7 +165,7 @@ const es = {
     'SAQUE DE PUERTA', 'DESCANSO', 'FINAL', '¡PARADA!', '¡POSTE!',
     'TIRO LIBRE', '¡PENALTI!', '¡AL HOYO! GOL', '¡QUEMA!', '¡SALE EN CAMILLA!'],
   traits: ['GOLEADOR', 'EXTREMO VELOZ', 'CARNICERO', 'MANOS DE MANTEQUILLA'],
-  click: '¡CLIC!', arrested: '¡DETENIDO!', wind: 'VIENTO',
+  click: '¡CLIC!', arrested: '¡DETENIDO!', police: 'POLICIA', wind: 'VIENTO',
   training: 'ENTRENAMIENTO', goals: n => `GOLES ${n}`,
   half: h => (h === 1 ? '1T' : '2T'),
   tipsKeys: [

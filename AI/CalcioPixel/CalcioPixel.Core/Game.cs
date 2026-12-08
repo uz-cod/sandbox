@@ -374,8 +374,11 @@ public sealed class Game
             }
             else
             {
-                Actor(buf, ref i, ref n, sc, sc.A, sc.FacingA, sc.WalkA, RenderLayout.ActorCop);
-                Actor(buf, ref i, ref n, sc, sc.B, sc.FacingB, sc.WalkB, RenderLayout.ActorArrested, who.Team.Id, who.Number);
+                // The van is sorted by its front side (the side towards the camera); number = door open.
+                Actor(buf, ref i, ref n, sc, sc.V + new Vector2(0f, 1.1f), sc.FacingV, 0f, RenderLayout.ActorVan, 0, sc.DoorOpen ? 1 : 0);
+                if (!sc.CopAInside) Actor(buf, ref i, ref n, sc, sc.A, sc.FacingA, sc.WalkA, RenderLayout.ActorCop);
+                if (!sc.CopCInside) Actor(buf, ref i, ref n, sc, sc.C, sc.FacingC, sc.WalkC, RenderLayout.ActorCop);
+                if (!sc.PrisonerInside) Actor(buf, ref i, ref n, sc, sc.B, sc.FacingB, sc.WalkB, RenderLayout.ActorArrested, who.Team.Id, who.Number);
             }
         }
         buf[RenderLayout.PlayerCount] = n;

@@ -17,8 +17,8 @@ public enum StretcherStage { Carry, Fallen, GetUp, Chase }
 /// <item><see cref="SceneKind.Stretcher"/>: after a nasty foul two monkeys run on with a stretcher,
 /// load the injured man and carry him a few steps; then he falls off, gets up and chases the
 /// monkeys off the pitch (his side still plays a man short).</item>
-/// <item><see cref="SceneKind.Arrest"/>: after a red card a policeman walks on, handcuffs the
-/// player sent off and marches him away.</item>
+/// <item><see cref="SceneKind.Arrest"/>: after a red card a police van drives on, two policemen
+/// jump out, handcuff the player sent off, bundle him into the van and it drives away.</item>
 /// </list>
 /// Pure choreography: positions only, no physics. The player is already off his team's list.
 /// </summary>
@@ -28,6 +28,9 @@ public sealed class Scene
     public const float LoadTime = 1.0f, CuffTime = 1.3f;
     public const float CarryTime = 1.3f, FallenTime = 1.1f, GetUpTime = 0.8f;
     public const float FleeSpeed = 9.5f, ChaseSpeed = 8.5f;
+    public const float VanSpeed = 14f, EscortSpeed = 4.5f, BoardTime = 1.1f;
+    /// <summary>Arrest phases.</summary>
+    public const int VanIn = 0, CopsOut = 1, Cuffing = 2, Escort = 3, Boarding = 4, VanOut = 5, ArrestDone = 6;
 
     public Scene(SceneKind kind, Player who)
     {
@@ -41,7 +44,29 @@ public sealed class Scene
         // on the touchline side.
         A = Exit + ToExit * Half;
         B = Exit - ToExit * Half;
+        if (kind == SceneKind.Arrest)
+        {
+            // The van drives along a lane 3 m above him (on screen), nose first, and parks with its
+            // side door facing him; it starts out of the picture.
+            Park = new Vector2(Spot.X + side * 1.5f, Spot.Y - 3.2f);
+            V = new Vector2(side * (HalfWidth + 12f), Park.Y);
+            FacingV = -ToExit;
+            A = C = V;
+            B = Spot;
+        }
     }
+
+    /// <summary>Arrest: the police van (centre of its footprint) and where it parks.</summary>
+    public Vector2 V, FacingV;
+    public Vector2 Park { get; }
+    /// <summary>The van's side door, on the side towards the camera.</summary>
+    public Vector2 Door => V + new Vector2(0f, 1.3f);
+    /// <summary>Arrest: who is inside the van (not drawn).</summary>
+    public bool CopAInside => Kind == SceneKind.Arrest && (Phase == VanIn || (Phase == Boarding && PhaseTime > 0.75f) || Phase >= VanOut);
+    public bool CopCInside => Kind == SceneKind.Arrest && (Phase == VanIn || (Phase == Boarding && PhaseTime > 0.95f) || Phase >= VanOut);
+    public bool PrisonerInside => Kind == SceneKind.Arrest && ((Phase == Boarding && PhaseTime > 0.4f) || Phase >= VanOut);
+    /// <summary>Arrest: the van's door is open (while the policemen get out and the prisoner gets in).</summary>
+    public bool DoorOpen => Kind == SceneKind.Arrest && Phase >= CopsOut && Phase <= Boarding && !(Phase == Boarding && PhaseTime > BoardTime - 0.1f);
 
     private const float Half = 1.1f;   // half the stretcher's length
     /// <summary>Unit vector towards the touchline they came from.</summary>
@@ -65,21 +90,25 @@ public sealed class Scene
     public float WalkC;
     public StretcherStage Stage { get; private set; }
     public float StageTime { get; private set; }
-    public bool Done => Phase == 3;
+    public bool Done => Phase == (Kind == SceneKind.Arrest ? ArrestDone : 3);
     /// <summary>
-    /// Play waits until the man is in handcuffs (the march off happens during play); for the
-    /// stretcher it waits for the whole gag, fall and chase included, so the camera can watch it.
+    /// Both are big moments: play waits for the whole scene (the stretcher's fall and chase, the van
+    /// driving away) and the camera watches it.
     /// </summary>
-    public bool Blocking => Kind == SceneKind.Stretcher ? Phase < 3 : Phase < 2;
+    public bool Blocking => !Done;
     /// <summary>Where the camera should look while the scene blocks play.</summary>
-    public Vector2 Focus => Phase switch
-    {
-        0 => (A + Spot) * 0.5f,
-        1 => Spot,
-        _ => Kind == SceneKind.Stretcher && Stage != StretcherStage.Carry ? (B + C) * 0.5f : (A + B) * 0.5f,
-    };
+    public Vector2 Focus => Kind == SceneKind.Arrest
+        ? (Phase >= VanOut ? Vector2.Lerp(Park, V, 0.5f) : (Spot + (Phase == VanIn ? V : Park)) * 0.5f)
+        : Phase switch
+        {
+            0 => (A + Spot) * 0.5f,
+            1 => Spot,
+            _ => Stage != StretcherStage.Carry ? (B + C) * 0.5f : (A + B) * 0.5f,
+        };
     /// <summary>The injured man is on the stretcher / the player is in handcuffs.</summary>
-    public bool Loaded => (Phase >= 2 && Stage == StretcherStage.Carry) || (Phase == 1 && PhaseTime > (Kind == SceneKind.Stretcher ? LoadTime : CuffTime) * 0.5f);
+    public bool Loaded => Kind == SceneKind.Arrest
+        ? Phase > Cuffing || (Phase == Cuffing && PhaseTime > CuffTime * 0.5f)
+        : (Phase >= 2 && Stage == StretcherStage.Carry) || (Phase == 1 && PhaseTime > LoadTime * 0.5f);
 
     public void Step(float dt)
     {
@@ -168,29 +197,61 @@ public sealed class Scene
 
     private void StepArrest(float dt)
     {
+        // A beside his left arm, C beside his right (on screen), once they have hold of him.
+        Vector2 left = B + new Vector2(-0.6f, 0f), right = B + new Vector2(0.6f, 0f);
         switch (Phase)
         {
-            case 0:
-                B = Who.Pos;
-                FacingB = Vec.NormOr(A - B, FacingB);
-                Vector2 stop = Who.Pos + Vec.NormOr(A - Who.Pos, Vector2.UnitX) * 0.7f;
-                if (Move(ref A, ref FacingA, ref WalkA, stop, CopSpeed, dt)) Next();
+            case VanIn:
+                // Brakes on over the last few metres.
+                float speed = MathF.Max(3f, MathF.Min(VanSpeed, Vector2.Distance(V, Park) * 2.5f));
+                var f = FacingV;
+                if (Move(ref V, ref f, ref _vanWalk, Park, speed, dt)) Next();
+                A = C = Door;
+                FacingB = Vec.NormOr(V - B, FacingB);
                 break;
-            case 1:
+            case CopsOut:
+                bool a = Move(ref A, ref FacingA, ref WalkA, left, CopSpeed, dt);
+                bool c = Move(ref C, ref FacingC, ref WalkC, right, CopSpeed, dt);
+                if (a && c) Next();
+                break;
+            case Cuffing:
                 FacingA = Vec.NormOr(B - A, FacingA);
+                FacingC = Vec.NormOr(B - C, FacingC);
                 if (PhaseTime > CuffTime) Next();
                 break;
-            case 2:
-                // Marched off: the policeman leads, holding him by the arm.
-                bool done = Move(ref A, ref FacingA, ref WalkA, Exit, MarchSpeed, dt);
-                Vector2 beside = A + Vec.Perp(FacingA) * 0.55f - FacingA * 0.2f;
-                Move(ref B, ref FacingB, ref WalkB, beside, MarchSpeed * 1.3f, dt);
-                FacingB = FacingA;
-                Who.Pos = B;
+            case Escort:
+            {
+                // Frog-marched to the door between them.
+                bool done = Move(ref B, ref FacingB, ref WalkB, Door + new Vector2(0f, 0.4f), EscortSpeed, dt);
+                Move(ref A, ref FacingA, ref WalkA, B + new Vector2(-0.6f, 0f), EscortSpeed * 1.5f, dt);
+                Move(ref C, ref FacingC, ref WalkC, B + new Vector2(0.6f, 0f), EscortSpeed * 1.5f, dt);
+                FacingA = FacingC = FacingB;
                 if (done) Next();
                 break;
+            }
+            case Boarding:
+                // In he goes, then the policemen, and the door slams.
+                Move(ref B, ref FacingB, ref WalkB, Door, 3f, dt);
+                if (PhaseTime > 0.4f) Move(ref A, ref FacingA, ref WalkA, Door, 4f, dt);
+                if (PhaseTime > 0.6f) Move(ref C, ref FacingC, ref WalkC, Door, 4f, dt);
+                if (PhaseTime > BoardTime) { FacingV = ToExit; Next(); }
+                break;
+            case VanOut:
+            {
+                // Off it goes, siren on, the way it came.
+                var target = new Vector2(Exit.X + ToExit.X * 10f, V.Y);
+                float s = MathF.Min(VanSpeed, 4f + PhaseTime * 10f);
+                var fv = FacingV;
+                bool gone = Move(ref V, ref fv, ref _vanWalk, target, s, dt);
+                A = B = C = Door;
+                if (gone) Next();
+                break;
+            }
         }
+        Who.Pos = B;
     }
+
+    private float _vanWalk;
 
     private void Next()
     {

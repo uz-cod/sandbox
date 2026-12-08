@@ -17,7 +17,8 @@ const L = {
   PlayersStart: 72, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Cuffed: 1024 };
-const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6 };
+const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6, Van: 7 };
+const ARREST = { VanIn: 0, CopsOut: 1, Cuffing: 2, Escort: 3, Boarding: 4, VanOut: 5 };   // Scene arrest phases
 const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3 };   // Scene.StretcherStage
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
@@ -613,6 +614,51 @@ function shadow(sx, sy) {
   ctx.fillRect(sx + 1, sy + 1, 4, 1);
 }
 
+// The police van, in the same cheap 3D as the goals: (sx, sy) is the middle of its side towards the
+// camera, at ground level. 6 m long, 2.2 m wide, 1.9 m tall; nose towards dir (0 right, 4 left).
+function drawVan(sx, sy, dir, doorOpen, phase, time) {
+  const len = Math.round(6 * S), half = len >> 1, hgt = Math.round(1.9 * S), depth = Math.round(2.2 * S);
+  const nose = dir >= 3 && dir <= 5 ? -1 : 1;
+  const x0 = sx - half, top = sy - hgt;               // side face: x0..x0+len, top..sy
+  const BODY = '#1d3f8f', SHADE = '#14306e', ROOF = '#2d5bc4', WHITE = '#f2f2f2', GLASS = '#9fc4e8', DARK = '#0b1020';
+  // Shadow on the grass, then the roof (seen from above, behind the side) and the side.
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(x0 + 3, sy - 1, len, 4);
+  rectPx(x0, top - depth, len, depth, ROOF);
+  rectPx(x0, top - depth, len, 1, '#4b78dc');
+  // Bonnet: the nose end of the roof is lower (a windscreen slope).
+  const nx = nose > 0 ? x0 + len - 7 : x0;
+  rectPx(nx, top - depth, 7, depth, BODY);
+  rectPx(nose > 0 ? nx : nx + 5, top - depth + 1, 2, depth - 2, GLASS);   // windscreen
+  rectPx(x0, top, len, hgt, BODY);
+  rectPx(x0, sy - 4, len, 1, SHADE);
+  rectPx(x0, top + 5, len, 2, WHITE);                  // stripe
+  // Cab window and the side door (open: a dark hole).
+  rectPx(nose > 0 ? x0 + len - 7 : x0 + 2, top + 1, 5, 3, GLASS);
+  const dx = sx - 4;
+  if (doorOpen) rectPx(dx, top + 1, 8, hgt - 3, DARK);
+  else {
+    rectPx(dx, top + 1, 1, hgt - 3, SHADE);
+    rectPx(dx + 8, top + 1, 1, hgt - 3, SHADE);
+    rectPx(dx + 6, top + 6, 1, 1, '#c8ccd4');            // handle
+  }
+  // POLIZIA / POLICE in big letters on the roof, behind the cab.
+  const label = T().police, lw = textWidth(label, 1);
+  const lx = nose > 0 ? x0 + Math.round((len - 7 - lw) / 2) : x0 + 7 + Math.round((len - 7 - lw) / 2);
+  text(label, lx, top - depth + Math.round((depth - 5) / 2), WHITE, 1, null);
+  // Wheels and lights.
+  for (const wx of [x0 + 5, x0 + len - 9]) { rectPx(wx, sy - 2, 5, 3, '#111111'); rectPx(wx + 2, sy - 1, 1, 1, '#777777'); }
+  rectPx(nose > 0 ? x0 + len - 1 : x0, sy - 6, 1, 2, '#ffe9a0');   // headlight
+  rectPx(nose > 0 ? x0 : x0 + len - 1, sy - 6, 1, 2, '#d0202a');   // tail light
+  // Siren on the roof: blue and red, flashing while it drives.
+  const blink = Math.floor(time * 8) % 2, moving = phase === ARREST.VanIn || phase === ARREST.VanOut;
+  // Light bar across the cab roof.
+  const ly = top - depth + Math.round(depth / 2) - 3, lb = nose > 0 ? x0 + len - 6 : x0 + 3;
+  rectPx(lb, ly, 3, 3, moving && blink ? '#ff3030' : '#7a1010');
+  rectPx(lb, ly + 3, 3, 3, moving && !blink ? '#3aa0ff' : '#10307a');
+  if (moving) { ctx.fillStyle = blink ? 'rgba(255,60,60,0.28)' : 'rgba(60,160,255,0.28)'; ctx.fillRect(lb - 3, ly - 3, 9, 12); }
+}
+
 // A monkey, not a man in a brown kit: big round head with a pale heart-shaped face and big ears,
 // hunched furry body with a pale belly, long arms, short bowed legs and a long curly tail.
 // grip = -1 / +1: both arms stretched that way to the stretcher poles (hand height, sy - 8); 0 = free.
@@ -745,6 +791,9 @@ function drawActor(f, o, time) {
       if (Math.floor(time * 4) % 2) text('#@!', sx - 6, sy - 22, '#ffffff', 1, '#000');
       break;
     }
+    case ACTOR.Van:
+      drawVan(sx, sy, dir, number === 1, phase, time);
+      break;
     case ACTOR.Cop: {
       shadow(sx, sy);
       drawStanding(sx, sy, dir, frameNo, 0, COP, '#f1c27d', '#2b1b0e');
@@ -757,7 +806,7 @@ function drawActor(f, o, time) {
     case ACTOR.Arrested: {
       shadow(sx, sy);
       drawStanding(sx, sy, dir, frameNo, loaded ? F.Cuffed : 0, KITS[team], skin, hair);
-      if (phase === 1 && !loaded) {
+      if (phase === ARREST.Cuffing && !loaded) {
         // Being handcuffed: CLICK!
         if (Math.floor(time * 8) % 2) text(T().click, sx - 12, sy - 22, '#ffffff', 1, '#000');
       } else if (loaded && Math.floor(time * 3) % 2) {

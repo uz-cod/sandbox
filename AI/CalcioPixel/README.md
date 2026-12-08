@@ -214,10 +214,12 @@ Always on in matches (not in training):
   the empty stretcher. Then he gets up shaking his fist ("#@!"), the monkeys turn round ("!") and
   run for it, and he chases them off the pitch. Play waits for the whole gag and the camera
   watches it. His team plays a man down (never fewer than seven).
-* **Arrest**: at every sending-off a policeman walks up to the player, cuffs him ("CLICK!") and
-  marches him off by the arm, with an "ARRESTED!" sign. The free kick (and the clock) waits until
-  the player is in cuffs; the march off happens with play under way. During
-  the scene the camera goes to watch it and the other players keep 7 m away.
+* **Arrest**: at every sending-off a police van (POLIZIA / POLICE / POLICIA on the roof, siren
+  flashing) drives on from the nearest touchline and parks beside the player. Two policemen jump
+  out, cuff him ("CLICK!"), frog-march him to the side door under an "ARRESTED!" sign, bundle him
+  in, climb in after him, the door slams and the van drives off. Like the stretcher, it is a big
+  moment: play (and the clock) waits for the whole scene, the camera watches it and the other
+  players keep 7 m away.
 
 With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot')`
 to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,

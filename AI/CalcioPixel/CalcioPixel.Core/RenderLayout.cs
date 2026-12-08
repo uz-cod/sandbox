@@ -76,6 +76,6 @@ public static class RenderLayout
     /// injured man is on the stretcher / the player is in handcuffs, plus 32 * the scene phase.
     /// </summary>
     public const int FlagActor = 256;
-    public const int ActorMonkey = 1, ActorStretcher = 2, ActorInjured = 3, ActorCop = 4, ActorArrested = 5, ActorChaser = 6;
+    public const int ActorMonkey = 1, ActorStretcher = 2, ActorInjured = 3, ActorCop = 4, ActorArrested = 5, ActorChaser = 6, ActorVan = 7;
     // Actor marker slot: kind + 16 * loaded + 32 * phase (0-3) + 256 * stretcher stage (0-3).
 }
