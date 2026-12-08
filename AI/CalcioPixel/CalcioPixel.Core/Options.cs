@@ -3,6 +3,12 @@ namespace CalcioPixel.Core;
 public enum Weather { Random, Sunny, Rain, Snow, Mud, Wind }
 
 /// <summary>
+/// A player's speciality: Bomber shoots harder, Winger is quicker, HardMan goes to ground more and
+/// gets booked more, Butterfingers (keepers only) lets the ball slip like a bar of soap.
+/// </summary>
+public enum Trait { None, Bomber, Winger, HardMan, Butterfingers }
+
+/// <summary>
 /// How a match is played. The defaults are a plain match, as the tests and the attract mode expect;
 /// the menu turns on the rest.
 /// </summary>

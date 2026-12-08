@@ -30,6 +30,9 @@ public sealed class Player
     public bool IsKeeper => Slot == 0;
 
     /// <summary>Training: an opponent replaced by a cone that stands at <see cref="ConePos"/>.</summary>
+    public Trait Trait;
+    /// <summary>Match time the trait was last announced (so it is not shown on every touch).</summary>
+    internal float TraitShownAt = -99f;
     public bool IsCone;
     public Vector2 ConePos;
 

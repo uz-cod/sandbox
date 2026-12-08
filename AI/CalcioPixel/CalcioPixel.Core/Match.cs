@@ -53,6 +53,7 @@ public sealed class Match
         if (humans >= 2) Teams[1].Human = new HumanController(1);
 
         ApplyWeather();
+        if (Options.Traits) AssignTraits();
         if (Options.Training) SetupCones();
         _firstKickOff = Options.Training ? Teams[0] : Teams[_rng.Next(2)];
         SetupKickOff(_firstKickOff);
@@ -97,6 +98,25 @@ public sealed class Match
                 break;
         }
     }
+
+    /// <summary>Each side gets a striker who hits it harder, a flying winger and a hard man; some keepers are butterfingers.</summary>
+    private void AssignTraits()
+    {
+        foreach (var t in Teams)
+        {
+            t.Roster[_rng.Next(2) == 0 ? 9 : 10].Trait = Trait.Bomber;
+            t.Roster[_rng.Next(2) == 0 ? 5 : 8].Trait = Trait.Winger;
+            t.Roster[new[] { 2, 3, 6, 7 }[_rng.Next(4)]].Trait = Trait.HardMan;
+            if (_rng.NextSingle() < 0.35f) t.Keeper.Trait = Trait.Butterfingers;
+        }
+    }
+
+    /// <summary>The player whose speciality is on screen (just got the ball), or null.</summary>
+    public Player? TraitPlayer { get; private set; }
+    private float _traitTimer;
+    private float _elapsed;
+
+    private static float SpeedFactor(Player p) => p.Trait == Trait.Winger ? 1.1f : 1f;
 
     /// <summary>The wind right now: the match's wind with slow gusts.</summary>
     public Vector2 Wind => Ball.Wind;
@@ -173,6 +193,8 @@ public sealed class Match
 
         if (_messageTimer > 0f && (_messageTimer -= Dt) <= 0f && Phase != MatchPhase.FullTime)
             Message = MatchMessage.None;
+        _elapsed += Dt;
+        if (_traitTimer > 0f && (_traitTimer -= Dt) <= 0f) TraitPlayer = null;
         if (_cardTimer > 0f && (_cardTimer -= Dt) <= 0f)
         {
             Card = CardKind.None;
@@ -372,9 +394,11 @@ public sealed class Match
         offender.SlideFouled = offender.SlideHit = true;
 
         float r = _rng.NextSingle();
+        // A hard man's reputation goes before him: the referee books him more readily.
+        float extra = offender.Trait == Trait.HardMan ? 0.15f : 0f;
         var card = fromBehind
-            ? (r < 0.07f ? CardKind.Red : r < 0.07f + 0.45f ? CardKind.Yellow : CardKind.None)
-            : (r < 0.15f ? CardKind.Yellow : CardKind.None);
+            ? (r < 0.07f ? CardKind.Red : r < 0.07f + 0.45f + extra ? CardKind.Yellow : CardKind.None)
+            : (r < 0.15f + extra ? CardKind.Yellow : CardKind.None);
         if (card == CardKind.Yellow && ++offender.Yellows >= 2) card = CardKind.Red;
         // Never below seven: the match would be abandoned.
         if (card == CardKind.Red && offender.Team.Players.Length <= 7) card = CardKind.Yellow;
@@ -776,6 +800,8 @@ public sealed class Match
         Ball.KickId++;
         by.NoTouch = 0.3f;
         Events |= Sfx.Kick;
+        // A striker's shot: harder.
+        if (by.Trait == Trait.Bomber && receiver == null && vel.LengthSquared() > 21f * 21f) Ball.Vel = vel * 1.12f;
         bool penalty = Restart == RestartKind.Penalty;
         if (Restart != RestartKind.None) ClearRestart();
         if (penalty)
@@ -908,6 +934,7 @@ public sealed class Match
                 bool ownPass = Ball.LastTouch?.Team == p.Team;
                 float prob = ownPass ? 1f : Math.Clamp(0.95f - MathF.Max(0f, speed - 16f) * 0.028f - (Ball.Z > 1.9f ? 0.12f : 0f), 0.25f, 0.95f);
                 if (Wet && !ownPass) prob -= 0.06f;
+                if (p.Trait == Trait.Butterfingers && !ownPass) prob -= 0.12f;
                 p.SaveRollOk = _rng.NextSingle() < prob;
             }
 
@@ -932,9 +959,9 @@ public sealed class Match
             if (_rng.NextSingle() < 0.5f)
             {
                 float away = -MathF.Sign(p.Team.OwnGoal.Y);
-                if (Wet)
+                if (Wet || p.Trait == Trait.Butterfingers)
                 {
-                    // A wet ball slips out of the gloves and drops loose in front of him: a rebound.
+                    // A wet ball (or a butterfingers keeper) slips out of the gloves and drops loose in front of him: a rebound.
                     Ball.Vel = new Vector2((_rng.NextSingle() - 0.5f) * 3f, away * (1.5f + 2f * _rng.NextSingle()));
                     Ball.Vz = 1f;
                 }
@@ -974,6 +1001,15 @@ public sealed class Match
         Ball.Vz = 0f;
         Ball.Spin = 0f;
         p.DecisionTimer = 0.15f + 0.2f * _rng.NextSingle();
+        AnnounceTrait(p);
+    }
+
+    private void AnnounceTrait(Player p)
+    {
+        if (p.Trait == Trait.None || _elapsed - p.TraitShownAt < 25f) return;
+        p.TraitShownAt = _elapsed;
+        TraitPlayer = p;
+        _traitTimer = 2.5f;
     }
 
     private void TryAiHeaders()
@@ -1016,6 +1052,7 @@ public sealed class Match
             if (Vector2.Distance(opp.Pos, Ball.Pos) > 0.6f) continue;
 
             float chance = IsHumanControlled(opp) ? 0.06f : 0.02f;
+            if (opp.Trait == Trait.HardMan) chance *= 1.6f;
             if (IsHumanControlled(o)) chance *= 0.7f;
             if (_rng.NextSingle() >= chance) continue;
 
@@ -1175,7 +1212,7 @@ public sealed class Match
 
     private void Integrate(Player p)
     {
-        p.Pos += p.Vel * (Dt * _ground);
+        p.Pos += p.Vel * (Dt * _ground * SpeedFactor(p));
         p.Pos = new Vector2(Math.Clamp(p.Pos.X, -HalfWidth - 3f, HalfWidth + 3f), Math.Clamp(p.Pos.Y, -HalfLength - 3f, HalfLength + 3f));
         p.AnimDistance += p.Vel.Length() * Dt;
     }
@@ -1517,7 +1554,7 @@ public sealed class Match
             target = Ball.Pos + Vec.NormOr(p.Team.OwnGoal - Ball.Pos, Vector2.Zero) * 0.3f;
             float d = Vector2.Distance(p.Pos, Ball.Pos);
             bool behind = Vector2.Dot(Vec.NormOr(Ball.Pos - p.Pos, p.Facing), owner.Facing) > 0.5f;
-            if (d < 1.8f && d > 0.7f && !Ball.InHands && _rng.NextSingle() < (behind ? 0.001f : 0.012f))
+            if (d < 1.8f && d > 0.7f && !Ball.InHands && _rng.NextSingle() < (behind ? 0.001f : 0.012f) * (p.Trait == Trait.HardMan ? 3f : 1f))
             {
                 StartSlide(p, Ball.Pos - p.Pos);
                 return;

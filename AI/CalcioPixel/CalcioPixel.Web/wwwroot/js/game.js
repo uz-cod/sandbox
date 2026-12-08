@@ -400,6 +400,7 @@ function draw(f) {
     }
   }
   drawGoal(1);
+  drawTraitTag(f, time);
   drawWeather(f, weather, time);
 
   if (f[L.Screen] === 0) drawMenu(f, time);
@@ -441,6 +442,30 @@ function drawGoal(side) {
     ctx.fillRect(xl, gy + d, w, 1);
     ctx.fillRect(xl, gy - h + d, 1, h);
     ctx.fillRect(xr, gy - h + d, 1, h);
+  }
+}
+
+// A player's speciality, in a tag over his head when he gets the ball.
+const TRAITS = [null,
+  { name: 'BOMBER', color: '#ff5a3c' },
+  { name: 'ALA VELOCE', color: '#4dd2ff' },
+  { name: 'MACELLAIO', color: '#c08bff' },
+  { name: 'SAPONETTA', color: '#ffe14d' }];
+
+function drawTraitTag(f, time) {
+  const tr = TRAITS[f[L.TraitKind]];
+  if (!tr) return;
+  for (let i = 0; i < f[L.PlayerCount]; i++) {
+    const o = L.PlayersStart + i * L.Stride;
+    if (f[o + 2] !== f[L.TraitTeam] || f[o + 6] !== f[L.TraitNumber] || (f[o + 5] & F.Cone)) continue;
+    const label = `N.${f[o + 6]} ${tr.name}`;
+    const w = textWidth(label, 1) + 4, x = SX(f[o]) - (w >> 1), y = SY(f[o + 1]) - 24 - (Math.floor(time * 4) & 1);
+    rectPx(x - 1, y - 1, w + 2, 11, '#000000');
+    rectPx(x, y, w, 9, tr.color);
+    text(label, x + 2, y + 2, '#000000', 1, null);
+    rectPx(SX(f[o]) - 1, y + 9, 3, 1, tr.color);
+    rectPx(SX(f[o]), y + 10, 1, 1, tr.color);
+    return;
   }
 }
 
@@ -719,6 +744,7 @@ function drawHudCommon(f, time) {
     textCentered('GOL!', 96, colors[Math.floor(time * 8) % colors.length], 6, '#000');
   } else if (msg) {
     const isFull = msg === 'FINALE';
+    if (f[L.Weather] === W.Snow) rectPx(0, (isFull ? 100 : 40) - 4, VW, isFull ? 28 : 18, 'rgba(0,0,0,0.35)');   // white on snow
     textCentered(msg, isFull ? 100 : 40, '#ffffff', isFull ? 4 : 2, '#000');
     if (isFull) {
       const a = f[L.ScoreA], b = f[L.ScoreB];

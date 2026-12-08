@@ -150,3 +150,43 @@ public class WeatherTests
         Assert.Equal(0f, g.Pos.X, 3);
     }
 }
+
+public class TraitTests
+{
+    [Fact]
+    public void Every_side_gets_a_bomber_a_winger_and_a_hard_man()
+    {
+        var m = new Match(120f, 1, 9, new MatchOptions { Traits = true });
+        foreach (var t in m.Teams)
+        {
+            Assert.Single(t.Roster, p => p.Trait == Trait.Bomber);
+            Assert.Single(t.Roster, p => p.Trait == Trait.Winger);
+            Assert.Single(t.Roster, p => p.Trait == Trait.HardMan);
+            Assert.All(t.Roster.Where(p => p.Trait == Trait.Butterfingers), p => Assert.True(p.IsKeeper));
+        }
+        Assert.All(new Match(120f, 1, 9).AllPlayers, p => Assert.Equal(Trait.None, p.Trait));
+        Assert.All(new Match(120f, 1, 9, new MatchOptions { Training = true }).AllPlayers, p => Assert.Equal(Trait.None, p.Trait));
+    }
+
+    [Fact]
+    public void A_bombers_shot_is_harder_and_his_speciality_shows_when_he_gets_the_ball()
+    {
+        var m = new Match(120f, 0, 9, new MatchOptions { Traits = true });
+        m.ForceOpenPlay();
+        var bomber = m.Teams[0].Roster.First(p => p.Trait == Trait.Bomber);
+        var other = m.Teams[0].Roster[6];
+        m.KickBall(other, new Vector2(0f, -25f), 1f, 0f, null);
+        float plain = m.Ball.Speed;
+        m.KickBall(bomber, new Vector2(0f, -25f), 1f, 0f, null);
+        Assert.True(m.Ball.Speed > plain * 1.1f);
+        m.KickBall(bomber, new Vector2(0f, -15f), 1f, 0f, null);   // a pass: no boost
+        Assert.Equal(15f, m.Ball.Speed, 2);
+
+        foreach (var p in m.AllPlayers) p.Pos = new Vector2(30f, 40f);
+        bomber.Pos = new Vector2(0f, 0f);
+        bomber.NoTouch = 0f;
+        m.Ball.Place(new Vector2(0f, -0.3f));
+        for (int i = 0; i < 3; i++) m.Step(Buttons.None, Buttons.None);
+        Assert.Same(bomber, m.TraitPlayer);
+    }
+}

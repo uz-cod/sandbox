@@ -244,6 +244,9 @@ public sealed class Game
         buf[RenderLayout.Training] = m.Training ? 1 : 0;
         buf[RenderLayout.PitchHalfLength] = HalfLength;
         buf[RenderLayout.Weather] = (int)m.Options.Weather;
+        buf[RenderLayout.TraitKind] = (int)(m.TraitPlayer?.Trait ?? Trait.None);
+        buf[RenderLayout.TraitTeam] = m.TraitPlayer?.Team.Id ?? 0;
+        buf[RenderLayout.TraitNumber] = m.TraitPlayer?.Number ?? 0;
         buf[RenderLayout.WindX] = m.Wind.X;
         buf[RenderLayout.WindY] = m.Wind.Y;
         m.Events = Sfx.None;
