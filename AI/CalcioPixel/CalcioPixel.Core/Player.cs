@@ -29,6 +29,10 @@ public sealed class Player
     public int Number { get; }
     public bool IsKeeper => Slot == 0;
 
+    /// <summary>Training: an opponent replaced by a cone that stands at <see cref="ConePos"/>.</summary>
+    public bool IsCone;
+    public Vector2 ConePos;
+
     /// <summary>Formation spot: X in [-1, 1] from the team's own point of view, Y = depth (0 own goal line, 1 opponent's).</summary>
     public Vector2 Home { get; }
 

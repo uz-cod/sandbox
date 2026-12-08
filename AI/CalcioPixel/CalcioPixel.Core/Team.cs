@@ -47,13 +47,34 @@ public sealed class Team
     public Player Slot(int slot)
     {
         var p = Roster[slot];
-        return p.SentOff ? Players.Last(x => !x.IsKeeper) : p;
+        return p.SentOff || p.IsCone ? Players.LastOrDefault(x => !x.IsKeeper) ?? Keeper : p;
     }
+
+    /// <summary>Training cones: outfield players turned into fixed obstacles (not in <see cref="Players"/>).</summary>
+    public Player[] Cones { get; private set; } = [];
 
     internal void SendOff(Player p)
     {
         p.SentOff = true;
-        Players = Roster.Where(x => !x.SentOff).ToArray();
+        Refresh();
+    }
+
+    internal void MakeCones(IReadOnlyList<Vector2> spots)
+    {
+        for (int i = 1; i < Roster.Length; i++)
+        {
+            var p = Roster[i];
+            p.IsCone = true;
+            p.ConePos = p.Pos = spots[(i - 1) % spots.Count];
+            p.Vel = Vector2.Zero;
+        }
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        Players = Roster.Where(x => !x.SentOff && !x.IsCone).ToArray();
+        Cones = Roster.Where(x => x.IsCone).ToArray();
     }
     public Vector2 OwnGoal => new(0, AttacksUp ? HalfLength : -HalfLength);
     public Vector2 OppGoal => new(0, AttacksUp ? -HalfLength : HalfLength);

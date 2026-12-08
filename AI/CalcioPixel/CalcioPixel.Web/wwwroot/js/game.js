@@ -2,7 +2,7 @@
 // C# (WebAssembly) owns the game; this module only reads input, keeps the requestAnimationFrame
 // loop, and draws the frame buffer that C# hands over once per frame (see RenderLayout.cs).
 
-import { initTouch, touchButtons, drawTouch, touchEnabled } from './touch.js';
+import { initTouch, touchButtons, drawTouch, touchEnabled, MENU_Y0, MENU_DY } from './touch.js';
 
 // ---------------------------------------------------------------- layout (keep in sync with RenderLayout.cs)
 const L = {
@@ -10,9 +10,13 @@ const L = {
   Duration: 8, Half: 9, Phase: 10, PlayerCount: 11, BallX: 12, BallY: 13, BallZ: 14,
   Power1: 15, Power2: 16, Humans: 17, Events: 18, Paused: 19, TeamAAttacksUp: 20, Time: 21, WaitingTaker: 22,
   Card: 23, CardTeam: 24, CardNumber: 25,
-  PlayersStart: 28, Stride: 8,
+  MenuPage: 26, OptWeather: 27, OptLong: 28, OptHoles: 29, OptFire: 30, Training: 31, PitchHalfLength: 32,
+  Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
+  HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66,
+  PlayersStart: 72, Stride: 8,
 };
-const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32 };
+const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64 };
+const WEATHER_NAMES = ['CASUALE', 'SERENO', 'PIOGGIA', 'NEVE', 'FANGO', 'VENTO'];
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
 
@@ -351,6 +355,7 @@ function draw(f) {
 
   for (const s of sprites) {
     if (s.kind === 1) drawBall(f[L.BallX], ballY, f[L.BallZ], time);
+    else if (f[s.o + 5] & F.Cone) drawCone(SX(f[s.o]), SY(f[s.o + 1]));
     else {
       const o = s.o;
       drawPlayer(SX(f[o]), SY(f[o + 1]), f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7],
@@ -553,7 +558,53 @@ function drawLying(sx, sy, dir, flags, kit, skin, hair) {
 
 // ---------------------------------------------------------------- HUD, menu
 
+// Training cone: orange, a white band, a dark base and a shadow cast like the players'.
+function drawCone(sx, sy) {
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(sx - 1, sy, 6, 2);
+  rectPx(sx - 3, sy - 1, 7, 2, '#2b2b2b');
+  rectPx(sx - 2, sy - 3, 5, 2, '#ff7a1a');
+  rectPx(sx - 1, sy - 5, 3, 2, '#ffffff');
+  rectPx(sx - 1, sy - 7, 3, 2, '#ff7a1a');
+  rectPx(sx, sy - 8, 1, 1, '#ff7a1a');
+  rectPx(sx - 2, sy - 3, 1, 2, '#c95300');
+}
+
+const TRAINING_TIPS_KEYS = [
+  'SLALOM TRA I BIRILLI: SE LI TOCCHI PERDI PALLA',
+  'TOCCO BREVE DI FUOCO = PASSAGGIO A UN COMPAGNO',
+  'TIENI PREMUTO FUOCO PER TIRARE: PIU A LUNGO, PIU FORTE',
+  'DOPO IL TIRO: LEVA DI LATO = EFFETTO A GIRO',
+  'DOPO IL TIRO: LEVA AVANTI = PALLA BASSA, INDIETRO = ALTA',
+  'IL PORTIERE TI RIDA SEMPRE LA PALLA',
+  'SENZA PALLA: FUOCO = SCIVOLATA O CAMBIO GIOCATORE',
+];
+const TRAINING_TIPS_TOUCH = [
+  'SLALOM TRA I BIRILLI: SE LI TOCCHI PERDI PALLA',
+  'TOCCO A DESTRA = PASSAGGIO A UN COMPAGNO',
+  'SWIPE = TIRO NELLA DIREZIONE DEL DITO',
+  'SWIPE VELOCE = TIRO FORTE',
+  'SWIPE CURVO = TIRO A GIRO, LA PALLA SEGUE LA CURVA',
+  'IL PORTIERE TI RIDA SEMPRE LA PALLA',
+  'SENZA PALLA: SWIPE = SCIVOLATA',
+];
+
+function drawTrainingHud(f, time) {
+  rectPx(0, 0, VW, 9, 'rgba(0,0,0,0.6)');
+  rectPx(3, 2, 5, 5, '#ff7a1a');
+  text('ALLENAMENTO', 10, 2, '#ffffff', 1, null);
+  const goals = `GOL ${f[L.ScoreA]}`;
+  text(goals, VW - textWidth(goals) - 4, 2, '#ffe14d', 1, null);
+  const tips = touchEnabled() ? TRAINING_TIPS_TOUCH : TRAINING_TIPS_KEYS;
+  const tip = tips[Math.floor(time / 6) % tips.length];
+  // Under the scoreboard on a PC (the radar is bottom right), at the bottom on a phone (radar top right).
+  const y = phone ? VH - 14 : 13;
+  rectPx(0, y - 3, VW, 13, 'rgba(0,0,0,0.5)');
+  textCentered(tip, y, '#ffe14d', 1, null);
+}
+
 function drawHud(f, time) {
+  if (f[L.Training]) { drawTrainingHud(f, time); drawHudCommon(f, time); return; }
   // Scoreboard.
   rectPx(0, 0, VW, 9, 'rgba(0,0,0,0.6)');
   const sa = String(f[L.ScoreA]), sb = String(f[L.ScoreB]);
@@ -565,6 +616,11 @@ function drawHud(f, time) {
   rectPx(mid + 8 + textWidth(`${sb} ${TEAMS[1]}`) + 3, 2, 5, 5, KITS[1].shirt);
   const clock = `${f[L.Half] === 1 ? '1T' : '2T'} ${String(f[L.Minute]).padStart(2, '0')}'`;
   text(clock, VW - textWidth(clock) - 4, 2, '#ffe14d', 1, null);
+  drawHudCommon(f, time);
+}
+
+// Messages, cards, prompts, pause and radar: the same in a match and in practice.
+function drawHudCommon(f, time) {
 
   // Big messages.
   const msg = MESSAGES[f[L.Message]] ?? '';
@@ -647,22 +703,51 @@ function drawRadar(f, time) {
   for (let i = 0; i < f[L.PlayerCount]; i++) {
     const o = L.PlayersStart + i * L.Stride;
     const kit = (f[o + 5] & F.Keeper) ? KEEPER_KITS[f[o + 2]] : KITS[f[o + 2]];
-    rectPx(RX(f[o]), RY(f[o + 1]), 1, 1, f[o + 7] ? MARKERS[f[o + 7]] : kit.dot);
+    const dot = (f[o + 5] & F.Cone) ? '#ff7a1a' : f[o + 7] ? MARKERS[f[o + 7]] : kit.dot;
+    rectPx(RX(f[o]), RY(f[o + 1]), 1, 1, dot);
   }
   if (Math.floor(time * 6) % 2 === 0) rectPx(RX(f[L.BallX]), RY(f[L.BallY]), 1, 1, '#ffffff');
+}
+
+const OPTION_HELP = [
+  ['PIOGGIA: LA PALLA SCIVOLA E RIMBALZA BASSA', 'NEVE: PALLA ARANCIONE, CAMPO LENTO', 'FANGO: LA PALLA SI FERMA PRIMA', 'VENTO: DEVIA I PALLONI ALTI'],
+  ['UN CAMPO CHE NON FINISCE MAI, COME NEI CARTONI ANIMATI', 'TANTA CORSA PRIMA DI ARRIVARE IN PORTA'],
+  ['OGNI TANTO SI APRE UNA BUCA: PRIMA LAMPEGGIA', 'SE LA PALLA CI CADE E GOL PER GLI AVVERSARI', 'DI CHI L HA TOCCATA PER ULTIMO'],
+  ['OGNI TANTO COMPARE UNA PALLA INFUOCATA', 'CHI LA TOCCA VIENE ESPULSO: STALLE LONTANO!'],
+];
+
+function drawOptionsHelp(f, sel) {
+  rectPx(0, 196, VW, 70, 'rgba(0,0,0,0.5)');
+  textCentered('LE OPZIONI VALGONO PER PARTITE E ALLENAMENTO', 201, '#ffe14d', 1);
+  const lines = OPTION_HELP[sel] ?? [touchEnabled() ? 'TOCCA PER TORNARE AL MENU' : 'FUOCO O ESC PER TORNARE AL MENU'];
+  lines.forEach((s, i) => textCentered(s, 215 + i * 10, '#dddddd', 1));
+  textCentered(touchEnabled() ? 'TOCCA A SINISTRA O A DESTRA DI UNA VOCE PER CAMBIARLA' : 'SINISTRA / DESTRA O FUOCO PER CAMBIARE', 256, '#8b98a9', 1);
 }
 
 function drawMenu(f, time) {
   rectPx(0, 0, VW, VH, 'rgba(5,10,20,0.55)');
 
-  textCentered('CALCIO PIXEL', 30, '#ffe14d', 5, '#b3261e');
-  textCentered('CALCIO ANNI 90 IN C# E WEBASSEMBLY', 64, '#cfe8ff', 1);
+  textCentered('CALCIO PIXEL', 26, '#ffe14d', 5, '#b3261e');
+  textCentered(f[L.MenuPage] === 1 ? 'OPZIONI' : 'CALCIO ANNI 90 IN C# E WEBASSEMBLY', 60, '#cfe8ff', 1);
 
-  const dur = f[L.Duration];
-  const items = ['1 GIOCATORE CONTRO CPU', '2 GIOCATORI', `DURATA PARTITA: < ${dur} MIN >`];
+  const page = f[L.MenuPage];
+  const yes = v => v ? 'SI' : 'NO';
+  const items = page === 0 ? [
+    'ALLENAMENTO',
+    '1 GIOCATORE CONTRO CPU',
+    '2 GIOCATORI',
+    `DURATA PARTITA: < ${f[L.Duration]} MIN >`,
+    'OPZIONI',
+  ] : [
+    `METEO: < ${WEATHER_NAMES[f[L.OptWeather]]} >`,
+    `CAMPO LUNGHISSIMO: ${yes(f[L.OptLong])}`,
+    `BUCHE NEL CAMPO: ${yes(f[L.OptHoles])}`,
+    `PALLA DI FUOCO: ${yes(f[L.OptFire])}`,
+    'INDIETRO',
+  ];
   const sel = f[L.MenuIndex];
   items.forEach((s, i) => {
-    const y = 96 + i * 18;
+    const y = MENU_Y0 + i * MENU_DY;
     const on = i === sel;
     textCentered(s, y, on ? '#ffffff' : '#8b98a9', 2);
     if (on && Math.floor(time * 3) % 2 === 0) {
@@ -670,6 +755,10 @@ function drawMenu(f, time) {
       text('>', x - 14, y, '#ffe14d', 2);
     }
   });
+  if (page === 1) {
+    drawOptionsHelp(f, sel);
+    return;
+  }
 
   const help = touchEnabled() ? [
     'TOCCA UNA VOCE PER SCEGLIERE',

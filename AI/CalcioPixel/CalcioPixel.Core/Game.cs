@@ -26,6 +26,13 @@ public sealed class Game
     public int MenuIndex { get; private set; }
     public int DurationIndex { get; private set; } = 1;
     public int Humans { get; private set; } = 1;
+    /// <summary>0 = main menu, 1 = OPZIONI.</summary>
+    public int MenuPage { get; private set; }
+    public const int MenuRows = 5;
+    public Weather OptWeather { get; set; } = Weather.Random;
+    public bool OptLongPitch { get; set; }
+    public bool OptHoles { get; set; }
+    public bool OptFireBall { get; set; }
     public bool Paused { get; private set; }
     public Match? Match { get; private set; }
     /// <summary>CPU vs CPU match that plays behind the menu.</summary>
@@ -82,18 +89,58 @@ public sealed class Game
             Screen = GameScreen.Menu;
     }
 
+    // Main page:  0 ALLENAMENTO, 1 1 GIOCATORE, 2 2 GIOCATORI, 3 DURATA, 4 OPZIONI
+    // OPZIONI:    0 METEO, 1 CAMPO LUNGHISSIMO, 2 BUCHE, 3 PALLA DI FUOCO, 4 INDIETRO
     private void TickMenu()
     {
-        if (_menuPad.Pressed(Buttons.Up)) MenuIndex = (MenuIndex + 2) % 3;
-        if (_menuPad.Pressed(Buttons.Down)) MenuIndex = (MenuIndex + 1) % 3;
-        if (MenuIndex == 2)
+        if (_menuPad.Pressed(Buttons.Up)) MenuIndex = (MenuIndex + MenuRows - 1) % MenuRows;
+        if (_menuPad.Pressed(Buttons.Down)) MenuIndex = (MenuIndex + 1) % MenuRows;
+        int side = _menuPad.Pressed(Buttons.Left) ? -1 : _menuPad.Pressed(Buttons.Right) ? 1 : 0;
+        bool fire = _menuPad.Pressed(Buttons.Fire);
+        if (MenuPage == 1 && _menuPad.Pressed(Buttons.Menu))
         {
-            if (_menuPad.Pressed(Buttons.Left)) DurationIndex = (DurationIndex + Durations.Length - 1) % Durations.Length;
-            if (_menuPad.Pressed(Buttons.Right) || _menuPad.Pressed(Buttons.Fire)) DurationIndex = (DurationIndex + 1) % Durations.Length;
+            OpenPage(0, 4);
             return;
         }
-        if (_menuPad.Pressed(Buttons.Fire)) StartMatch(MenuIndex + 1);
+        if (side != 0 && IsSetting(MenuIndex)) Activate(MenuIndex, side);
+        else if (fire) Activate(MenuIndex, 1);
     }
+
+    private bool IsSetting(int item) => MenuPage == 0 ? item == 3 : item < 4;
+
+    private void OpenPage(int page, int index)
+    {
+        MenuPage = page;
+        MenuIndex = index;
+    }
+
+    /// <summary>Selects a row: starts a match, opens a page or steps a setting by <paramref name="side"/>.</summary>
+    private void Activate(int item, int side)
+    {
+        MenuIndex = item;
+        if (MenuPage == 0)
+        {
+            switch (item)
+            {
+                case 0: StartTraining(); break;
+                case 1: StartMatch(1); break;
+                case 2: StartMatch(2); break;
+                case 3: DurationIndex = Step(DurationIndex, Durations.Length, side); break;
+                case 4: OpenPage(1, 0); break;
+            }
+            return;
+        }
+        switch (item)
+        {
+            case 0: OptWeather = (Weather)Step((int)OptWeather, Enum.GetValues<Weather>().Length, side); break;
+            case 1: OptLongPitch = !OptLongPitch; break;
+            case 2: OptHoles = !OptHoles; break;
+            case 3: OptFireBall = !OptFireBall; break;
+            case 4: OpenPage(0, 4); break;
+        }
+    }
+
+    private static int Step(int v, int n, int side) => (v + (side < 0 ? n - 1 : 1)) % n;
 
     /// <summary>Touch swipe for player 1 (see <see cref="Match.QueueSwipe"/>). Ignored outside a running match.</summary>
     public void TouchSwipe(Vector2 dir, float power, float curl)
@@ -102,15 +149,13 @@ public sealed class Game
     }
 
     /// <summary>
-    /// A tap on a menu row: rows 0 and 1 start the match, row 2 changes the duration
-    /// (<paramref name="side"/> -1 = left half of the row, shorter; +1 = longer).
+    /// A tap on a menu row of the current page (<paramref name="side"/> -1 = left half of the row,
+    /// steps a setting back; +1 = forward).
     /// </summary>
     public void MenuTouch(int item, int side)
     {
-        if (Screen != GameScreen.Menu || item < 0 || item > 2) return;
-        MenuIndex = item;
-        if (item == 2) DurationIndex = (DurationIndex + (side < 0 ? Durations.Length - 1 : 1)) % Durations.Length;
-        else StartMatch(item + 1);
+        if (Screen != GameScreen.Menu || item < 0 || item >= MenuRows) return;
+        Activate(item, side < 0 ? -1 : 1);
     }
 
     /// <summary>The visible area changed (window resized, phone layout on or off).</summary>
@@ -120,11 +165,27 @@ public sealed class Game
         ViewHalfHeight = Math.Clamp(halfHeight, 10f, 60f);
     }
 
-    public void StartMatch(int humans, int seed = 0)
+    public void StartMatch(int humans, int seed = 0) => Begin(humans, seed, training: false);
+
+    /// <summary>Practice against cones (one player, no clock). The options apply here too.</summary>
+    public void StartTraining(int seed = 0) => Begin(1, seed, training: true);
+
+    private void Begin(int humans, int seed, bool training)
     {
         Humans = humans;
         float half = Durations[DurationIndex] * 60f / 2f;
-        Match = new Match(half, humans, seed);
+        var rng = seed == 0 ? Random.Shared : new Random(seed);
+        var weather = OptWeather == Weather.Random ? (Weather)(1 + rng.Next(Enum.GetValues<Weather>().Length - 1)) : OptWeather;
+        var options = new MatchOptions
+        {
+            Training = training,
+            Weather = weather,
+            LongPitch = OptLongPitch,
+            Holes = OptHoles,
+            FireBall = OptFireBall,
+            Traits = !training,
+        };
+        Match = new Match(half, humans, seed, options);
         Match.PrimeInput(_menuPad.Now, _menuPad.Now);
         Screen = GameScreen.Match;
         Paused = false;
@@ -155,6 +216,11 @@ public sealed class Game
         buf[RenderLayout.Humans] = Humans;
         buf[RenderLayout.Paused] = Paused ? 1 : 0;
         buf[RenderLayout.Time] = _time;
+        buf[RenderLayout.MenuPage] = MenuPage;
+        buf[RenderLayout.OptWeather] = (int)OptWeather;
+        buf[RenderLayout.OptLong] = OptLongPitch ? 1 : 0;
+        buf[RenderLayout.OptHoles] = OptHoles ? 1 : 0;
+        buf[RenderLayout.OptFire] = OptFireBall ? 1 : 0;
 
         var m = Screen == GameScreen.Menu ? Demo : Match!;
 
@@ -175,6 +241,9 @@ public sealed class Game
         buf[RenderLayout.Card] = (int)m.Card;
         buf[RenderLayout.CardTeam] = m.CardPlayer?.Team.Id ?? 0;
         buf[RenderLayout.CardNumber] = m.CardPlayer?.Number ?? 0;
+        buf[RenderLayout.Training] = m.Training ? 1 : 0;
+        buf[RenderLayout.PitchHalfLength] = HalfLength;
+        buf[RenderLayout.Weather] = (int)m.Options.Weather;
         m.Events = Sfx.None;
 
         int i = RenderLayout.PlayersStart, n = 0;
@@ -199,6 +268,15 @@ public sealed class Game
             buf[i + 5] = flags;
             buf[i + 6] = p.Number;
             buf[i + 7] = marker;
+            i += RenderLayout.PlayerStride;
+            n++;
+        }
+        foreach (var c in m.Teams[1].Cones)
+        {
+            buf[i + 0] = c.Pos.X;
+            buf[i + 1] = c.Pos.Y;
+            buf[i + 2] = 1;
+            buf[i + 5] = RenderLayout.FlagCone;
             i += RenderLayout.PlayerStride;
             n++;
         }

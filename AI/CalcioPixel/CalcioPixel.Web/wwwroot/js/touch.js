@@ -176,16 +176,19 @@ function finishGesture(pts) {
   trail = { pts, until: performance.now() + 450, power };
 }
 
+// Menu rows, shared with drawMenu in game.js.
+export const MENU_Y0 = 82, MENU_DY = 18, MENU_ROWS = 5;
+
 function menuTap(x, y) {
   const host = deps.getHost(), f = deps.getFrame();
   if (!host || !f) return;
   const r = deps.canvas.getBoundingClientRect();
   const [VW, VH] = deps.view();
   const vx = (x - r.left) / r.width * VW, vy = (y - r.top) / r.height * VH;
-  // Rows as drawn by drawMenu: y = 96 + i * 18, text 10 px high at scale 2.
-  for (let i = 0; i < 3; i++) {
-    const top = 96 + i * 18 - 4;
-    if (vy >= top && vy < top + 18) {
+  // Rows as drawn by drawMenu: y = MENU_Y0 + i * MENU_DY, text 10 px high at scale 2.
+  for (let i = 0; i < MENU_ROWS; i++) {
+    const top = MENU_Y0 + i * MENU_DY - 4;
+    if (vy >= top && vy < top + MENU_DY) {
       host.MenuTouch(i, vx < VW / 2 ? -1 : 1);
       return;
     }

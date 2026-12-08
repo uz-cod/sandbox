@@ -33,8 +33,28 @@ public static class RenderLayout
     public const int Card = 23;          // 0 none, 1 yellow, 2 red (shown for a few seconds)
     public const int CardTeam = 24;
     public const int CardNumber = 25;
+    public const int MenuPage = 26;      // 0 main, 1 OPZIONI
+    public const int OptWeather = 27;    // Weather enum chosen in the options (0 = random)
+    public const int OptLong = 28;
+    public const int OptHoles = 29;
+    public const int OptFire = 30;
+    public const int Training = 31;
+    public const int PitchHalfLength = 32;
+    public const int Weather = 33;       // the weather of the match on screen (never Random)
+    public const int WindX = 34;
+    public const int WindY = 35;
+    public const int FireX = 36;
+    public const int FireY = 37;
+    public const int FireState = 38;     // 0 none, 1 warning (about to appear), 2 on the pitch
+    public const int HoleCount = 39;
+    public const int HolesStart = 40;
+    public const int HoleStride = 4;     // x, y, radius, state (0..1 warning, 1 open)
+    public const int MaxHoles = 6;
+    public const int TraitKind = 64;     // Trait of the player who just got the ball (0 none)
+    public const int TraitTeam = 65;
+    public const int TraitNumber = 66;
 
-    public const int PlayersStart = 28;
+    public const int PlayersStart = 72;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
     public const int Capacity = PlayersStart + 22 * PlayerStride;
@@ -46,4 +66,5 @@ public static class RenderLayout
     public const int FlagDiving = 8;
     public const int FlagHasBall = 16;
     public const int FlagCelebrating = 32;
+    public const int FlagCone = 64;
 }

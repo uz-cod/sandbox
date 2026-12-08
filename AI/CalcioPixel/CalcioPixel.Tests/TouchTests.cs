@@ -101,15 +101,25 @@ public class TouchTests
     {
         var g = new Game();
         int d = g.DurationIndex;
-        g.MenuTouch(2, +1);
+        g.MenuTouch(3, +1);
         Assert.Equal((d + 1) % Game.Durations.Length, g.DurationIndex);
-        g.MenuTouch(2, -1);
+        g.MenuTouch(3, -1);
         Assert.Equal(d, g.DurationIndex);
         Assert.Equal(GameScreen.Menu, g.Screen);
 
-        g.MenuTouch(0, 0);
+        // OPZIONI page and back.
+        g.MenuTouch(4, 1);
+        Assert.Equal(1, g.MenuPage);
+        g.MenuTouch(2, 1);
+        Assert.True(g.OptHoles);
+        g.MenuTouch(4, 1);
+        Assert.Equal(0, g.MenuPage);
+
+        g.MenuTouch(1, 0);
         Assert.Equal(GameScreen.Match, g.Screen);
         Assert.Equal(1, g.Humans);
+        Assert.True(g.Match!.Options.Holes);
+        Assert.False(g.Match.Training);
     }
 
     [Fact]

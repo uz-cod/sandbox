@@ -40,10 +40,11 @@ public sealed class Match
     private Team _firstKickOff;
 
     /// <param name="humans">0 = CPU vs CPU (attract mode, soak tests), 1 = you vs CPU, 2 = two players.</param>
-    public Match(float halfDurationSeconds, int humans, int seed = 0)
+    public Match(float halfDurationSeconds, int humans, int seed = 0, MatchOptions? options = null)
     {
         _rng = seed == 0 ? new Random() : new Random(seed);
-        HalfDuration = halfDurationSeconds;
+        Options = options ?? new MatchOptions();
+        HalfDuration = Options.Training ? 1e9f : halfDurationSeconds;
 
         Teams = [new Team(0, "ROSSI", attacksUp: true), new Team(1, "AZZURRI", attacksUp: false)];
         Teams[0].Opponent = Teams[1];
@@ -51,9 +52,13 @@ public sealed class Match
         if (humans >= 1) Teams[0].Human = new HumanController(0);
         if (humans >= 2) Teams[1].Human = new HumanController(1);
 
-        _firstKickOff = Teams[_rng.Next(2)];
+        if (Options.Training) SetupCones();
+        _firstKickOff = Options.Training ? Teams[0] : Teams[_rng.Next(2)];
         SetupKickOff(_firstKickOff);
     }
+
+    public MatchOptions Options { get; }
+    public bool Training => Options.Training;
 
     public Team[] Teams { get; }
     public Ball Ball { get; } = new();
@@ -152,6 +157,7 @@ public sealed class Match
         foreach (var p in AllPlayers) UpdatePlayer(p);
         ResolveCollisions();
         UpdateBall();
+        if (Training) CollideCones();
 
         if (Restart == RestartKind.None)
         {
@@ -214,6 +220,19 @@ public sealed class Match
 
     private void AwardRestart(RestartKind kind, Team team, Vector2 spot, MatchMessage msg)
     {
+        if (Training && team == Teams[1])
+        {
+            // Practice: every restart is yours. A ball over the goal line comes back as a free kick
+            // from 25 m (no wall: the cones are the defence), anything else from the same spot.
+            team = Teams[0];
+            if (kind == RestartKind.GoalKick)
+            {
+                kind = RestartKind.FreeKick;
+                msg = MatchMessage.Foul;
+                spot = new Vector2(Math.Clamp(spot.X * 0.4f, -12f, 12f), Teams[1].OwnGoal.Y - MathF.Sign(Teams[1].OwnGoal.Y) * 25f);
+            }
+            else if (kind == RestartKind.Corner) kind = RestartKind.ThrowIn;
+        }
         Restart = kind;
         RestartTeam = team;
         RestartSpot = spot;
@@ -232,7 +251,7 @@ public sealed class Match
         };
 
         _wall.Clear();
-        if (kind == RestartKind.FreeKick)
+        if (kind == RestartKind.FreeKick && !Training)
         {
             var def = team.Opponent;
             float dGoal = Vector2.Distance(spot, def.OwnGoal);
@@ -349,6 +368,58 @@ public sealed class Match
         }
     }
 
+    /// <summary>
+    /// Practice drill, in the half we attack (distance from the goal line): a slalom down the middle,
+    /// two defenders on the edge of the box, two on the wings and one by the near post for crosses.
+    /// </summary>
+    private static readonly Vector2[] ConeDrill =
+    [
+        new(-3f, 42.5f), new(3f, 37.5f), new(-3f, 32.5f), new(3f, 27.5f), new(-3f, 22.5f),
+        new(-6f, 16.5f), new(6f, 16.5f), new(-20f, 22.5f), new(20f, 22.5f), new(14f, 10.5f),
+    ];
+
+    public const float ConeRadius = 0.35f;
+
+    private void SetupCones()
+    {
+        var goal = Teams[1].OwnGoal;
+        float s = MathF.Sign(goal.Y);
+        Teams[1].MakeCones(ConeDrill.Select(c => new Vector2(c.X, goal.Y - s * c.Y)).ToArray());
+    }
+
+    /// <summary>Players walk round the cones; a ball on the ground (dribbled or loose) bounces off them.</summary>
+    private void CollideCones()
+    {
+        foreach (var c in Teams[1].Cones)
+        {
+            foreach (var p in AllPlayers)
+            {
+                Vector2 d = p.Pos - c.Pos;
+                float dist = d.Length(), min = ConeRadius + 0.25f;
+                if (dist < min && dist > 1e-4f) p.Pos = c.Pos + d / dist * min;
+            }
+
+            if (Ball.Z > 0.8f || Ball.InHands) continue;
+            Vector2 db = Ball.Pos - c.Pos;
+            float bd = db.Length(), bmin = ConeRadius + 0.11f;
+            if (bd >= bmin || bd < 1e-4f) continue;
+            Vector2 n = db / bd;
+            if (Ball.Owner != null)
+            {
+                // Dribbled into a cone: the ball is knocked off the boot.
+                var o = Ball.Owner;
+                Ball.Owner = null;
+                o.NoTouch = 0.3f;
+                Ball.Vel = o.Vel;
+            }
+            Ball.Pos = c.Pos + n * bmin;
+            float vn = Vector2.Dot(Ball.Vel, n);
+            if (vn < 0f) Ball.Vel = (Ball.Vel - 2f * vn * n) * 0.6f;
+            Ball.Spin *= 0.5f;
+            Events |= Sfx.Bounce;
+        }
+    }
+
     private void SetupKickOff(Team kicking)
     {
         Phase = MatchPhase.Play;
@@ -389,6 +460,13 @@ public sealed class Match
 
         ShowMessage(MatchMessage.KickOff, 2f);
         Events |= Sfx.Whistle;
+
+        if (Training)
+        {
+            // No kick-off in practice: the ball is at your feet and you go.
+            ClearRestart();
+            Message = MatchMessage.None;
+        }
     }
 
     private static Vector2 KickOffPosition(Player p, bool kicking)
@@ -431,7 +509,7 @@ public sealed class Match
         }
 
         if (PhaseTimer > 3.0f)
-            SetupKickOff(_scorer?.Team.Opponent ?? _firstKickOff.Opponent);
+            SetupKickOff(Training ? Teams[0] : _scorer?.Team.Opponent ?? _firstKickOff.Opponent);
     }
 
     private void StepHalfTime()
@@ -1638,6 +1716,13 @@ public sealed class Match
 
     private void AiDistribute(Player k, bool longBall)
     {
+        if (Training && k.Team == Teams[1])
+        {
+            // Practice: the keeper gives the ball back to you, along the ground if you are close.
+            var you = Teams[0].Human?.Controlled ?? Teams[0].Slot(9);
+            ExecutePass(k, you, Vector2.Distance(k.Pos, you.Pos) > 25f);
+            return;
+        }
         var mate = FindPass(k, null, longBall ? 55f : 30f, out _)
                    ?? k.Team.Slot(5 + _rng.Next(4));
         ExecutePass(k, mate, longBall || Ball.InHands);
