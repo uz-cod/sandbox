@@ -14,6 +14,17 @@ public sealed class Ball
     public const float AirDrag = 0.1f;        // fraction of speed lost per second in the air
     public const float Restitution = 0.55f;
     public const float MaxSpin = 1.2f;        // rad/s of heading change
+    public const float WindPush = 0.3f;       // m/s² of drift per m/s of wind, for a ball up high
+
+    // The ground and the air, set per match by the weather (defaults: a dry pitch, no wind).
+    /// <summary>Rolling deceleration, m/s² (wet grass is quicker, mud and snow slower).</summary>
+    public float Friction = RollFriction;
+    /// <summary>Vertical speed kept on a bounce.</summary>
+    public float Bounce = Restitution;
+    /// <summary>Horizontal speed kept on a bounce (a wet pitch skids the ball on).</summary>
+    public float BounceKeep = 0.85f;
+    /// <summary>Wind, m/s: it pushes a high ball (the higher, the more), not one on the ground.</summary>
+    public Vector2 Wind;
 
     public Vector2 Pos;
     public Vector2 PrevPos;
@@ -44,13 +55,14 @@ public sealed class Ball
             Vz -= Gravity * dt;
             Vel *= 1f - AirDrag * dt;
             if (Spin != 0f) Vel += Vec.Perp(Vel) * (Spin * dt);
+            if (Wind != Vector2.Zero) Vel += Wind * (WindPush * Math.Clamp(Z / 1.5f, 0f, 1f) * dt);
         }
         else
         {
             float s = Vel.Length();
             if (s > 0f)
             {
-                float ns = MathF.Max(0f, s - RollFriction * dt);
+                float ns = MathF.Max(0f, s - Friction * dt);
                 Vel *= ns / s;
             }
             if (Spin != 0f) Vel += Vec.Perp(Vel) * (Spin * 0.25f * dt);
@@ -65,8 +77,8 @@ public sealed class Ball
             Z = 0f;
             if (Vz < -1.5f)
             {
-                Vz = -Vz * Restitution;
-                Vel *= 0.85f;
+                Vz = -Vz * Bounce;
+                Vel *= BounceKeep;
                 Spin *= 0.5f;
                 bounced = true;
             }

@@ -26,7 +26,10 @@ const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 }
 const BASE_W = 384, BASE_H = 288;
 let VW = BASE_W, VH = BASE_H;
 const S = 6;                  // pixels per metre
-const HW = 34, HL = 52.5;     // pitch half width / half length
+const HW = 34;                // pitch half width
+let HL = 52.5;                // pitch half length: the match sets it (the long pitch option)
+const W = { Sunny: 1, Rain: 2, Snow: 3, Mud: 4, Wind: 5 };
+let pitchKey = '52.5|1';
 const MARGIN = 8;             // metres of stadium drawn around the lines
 const GOAL_HW = 3.66, GOAL_H = 2.44, GOAL_D = 2;
 
@@ -252,7 +255,7 @@ function drawText(str, x, y, color, scale) {
 
 // ---------------------------------------------------------------- the pitch (drawn once)
 
-function buildPitch() {
+function buildPitch(weather = W.Sunny) {
   const w = (2 * HW + 2 * MARGIN) * S, h = (2 * HL + 2 * MARGIN) * S;
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -264,7 +267,9 @@ function buildPitch() {
   // Mown stripes across the whole bowl.
   const band = (2 * HL) / 20;
   for (let i = -4; i < 24; i++) {
-    g.fillStyle = (i & 1) ? '#3f8f3a' : '#479c41';
+    const stripes = weather === W.Snow ? ['#e6ecf2', '#f2f5f9'] : weather === W.Rain ? ['#357d33', '#3c8939']
+      : weather === W.Mud ? ['#4a8436', '#52903c'] : ['#3f8f3a', '#479c41'];
+    g.fillStyle = stripes[i & 1];
     g.fillRect(0, Y(-HL + i * band), w, Math.ceil(band * S) + 1);
   }
 
@@ -297,7 +302,32 @@ function buildPitch() {
   }
 
   // Lines.
-  const white = '#f4f4f4';
+  // Weather on the grass: worn mud in the goalmouths and the centre, puddles in the rain, footprints in the snow.
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const blob = (cx, cy, rx, ry, color, n) => {
+    g.fillStyle = color;
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd());
+      const x = cx + Math.cos(a) * rx * r, y = cy + Math.sin(a) * ry * r;
+      g.fillRect(X(x) - 2, Y(y) - 1, 4 + Math.floor(rnd() * 4), 2 + Math.floor(rnd() * 2));
+    }
+  };
+  if (weather === W.Mud) {
+    for (const s of [-1, 1]) { blob(0, s * (HL - 6), 9, 6, '#6b4a2b', 260); blob(0, s * (HL - 5), 5, 4, '#5a3c22', 120); }
+    blob(0, 0, 10, 8, '#6b4a2b', 220);
+    for (let i = 0; i < 40; i++) blob((rnd() - 0.5) * 2 * HW, (rnd() - 0.5) * 2 * HL, 2.5, 1.5, rnd() < 0.5 ? '#6b4a2b' : '#7a5733', 12);
+  } else if (weather === W.Rain) {
+    for (let i = 0; i < 30; i++) {
+      const x = (rnd() - 0.5) * 2 * HW, y = (rnd() - 0.5) * 2 * HL;
+      blob(x, y, 2 + rnd() * 2, 1 + rnd(), 'rgba(120,170,200,0.35)', 18);
+    }
+  } else if (weather === W.Snow) {
+    for (let i = 0; i < 30; i++) blob((rnd() - 0.5) * 2 * HW, (rnd() - 0.5) * 2 * HL, 3, 2, 'rgba(160,175,195,0.35)', 10);
+  }
+
+  // Lines: white, or blue on snow so they can still be seen.
+  const white = weather === W.Snow ? '#3060d0' : '#f4f4f4';
   g.fillStyle = white;
   const hline = (x1, x2, y) => g.fillRect(X(x1), Y(y), X(x2) - X(x1) + 1, 1);
   const vline = (x, y1, y2) => g.fillRect(X(x), Y(y1), 1, Y(y2) - Y(y1) + 1);
@@ -336,6 +366,13 @@ function draw(f) {
   camPx = Math.round(f[L.CamX] * S);
   camPy = Math.round(f[L.CamY] * S);
   const time = f[L.Time];
+  const weather = f[L.Weather] || W.Sunny;
+  const key = `${f[L.PitchHalfLength] || 52.5}|${weather}`;
+  if (key !== pitchKey) {
+    pitchKey = key;
+    HL = f[L.PitchHalfLength] || 52.5;
+    pitchImg = buildPitch(weather);
+  }
 
   ctx.fillStyle = '#1b3a1f';   // behind the pitch image, in case the view is wider than the stadium
   ctx.fillRect(0, 0, VW, VH);
@@ -354,7 +391,7 @@ function draw(f) {
   sprites.sort((a, b) => a.y - b.y);
 
   for (const s of sprites) {
-    if (s.kind === 1) drawBall(f[L.BallX], ballY, f[L.BallZ], time);
+    if (s.kind === 1) drawBall(f[L.BallX], ballY, f[L.BallZ], time, weather === W.Snow);
     else if (f[s.o + 5] & F.Cone) drawCone(SX(f[s.o]), SY(f[s.o + 1]));
     else {
       const o = s.o;
@@ -363,6 +400,7 @@ function draw(f) {
     }
   }
   drawGoal(1);
+  drawWeather(f, weather, time);
 
   if (f[L.Screen] === 0) drawMenu(f, time);
   else drawHud(f, time);
@@ -406,7 +444,57 @@ function drawGoal(side) {
   }
 }
 
-function drawBall(x, y, z, time) {
+// Rain, snow and wind drawn over the pitch, in screen space; the flakes drift with the wind.
+function hash(i) { const x = Math.sin(i * 127.1) * 43758.5453; return x - Math.floor(x); }
+
+function drawWeather(f, weather, time) {
+  const wx = f[L.WindX], wy = f[L.WindY];
+  if (weather === W.Rain) {
+    ctx.fillStyle = 'rgba(180,205,255,0.55)';
+    for (let i = 0; i < 140; i++) {
+      const x = Math.floor((hash(i) * VW + time * 60) % VW);
+      const y = Math.floor((hash(i + 500) * VH + time * 340) % VH);
+      ctx.fillRect(x, y, 1, 4);
+      ctx.fillRect(x - 1, y + 4, 1, 2);
+    }
+    ctx.fillStyle = 'rgba(20,30,50,0.12)';
+    ctx.fillRect(0, 0, VW, VH);
+  } else if (weather === W.Snow) {
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 110; i++) {
+      const sp = 18 + hash(i + 900) * 22;
+      const x = Math.floor(((hash(i) * VW + Math.sin(time * 1.3 + i) * 6 - camPx * 0.3) % VW + VW) % VW);
+      const y = Math.floor(((hash(i + 300) * VH + time * sp - camPy * 0.3) % VH + VH) % VH);
+      ctx.fillRect(x, y, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
+    }
+  } else if (weather === W.Wind) {
+    // Streaks of air blowing with the wind, and the wind sock on the HUD shows how strong.
+    const len = Math.hypot(wx, wy) || 1, ux = wx / len, uy = wy / len;
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    for (let i = 0; i < 24; i++) {
+      const speed = 90 + hash(i + 40) * 60;
+      const x = ((hash(i) * VW + ux * time * speed) % VW + VW) % VW;
+      const y = ((hash(i + 70) * VH + uy * time * speed) % VH + VH) % VH;
+      for (let k = 0; k < 8; k++) ctx.fillRect(Math.floor(x - ux * k * 2), Math.floor(y - uy * k * 2), 1, 1);
+    }
+  }
+}
+
+// HUD wind indicator: an arrow pointing where the wind blows, longer the stronger.
+function drawWindSock(f, x, y) {
+  const wx = f[L.WindX], wy = f[L.WindY], len = Math.hypot(wx, wy);
+  if (len < 0.1) return;
+  text('VENTO', x, y, '#cfe8ff', 1, null);
+  const cx = x + textWidth('VENTO ') + 8, cy = y + 3, ux = wx / len, uy = wy / len, l = 3 + len;
+  ctx.fillStyle = '#ffffff';
+  for (let k = -l; k <= l; k++) ctx.fillRect(Math.round(cx + ux * k), Math.round(cy + uy * k), 1, 1);
+  for (const side of [-1, 1]) {
+    const bx = -ux * 3 + -uy * side * 2.5, by = -uy * 3 + ux * side * 2.5;
+    for (let k = 0; k <= 3; k++) ctx.fillRect(Math.round(cx + ux * l + bx * k / 3), Math.round(cy + uy * l + by * k / 3), 1, 1);
+  }
+}
+
+function drawBall(x, y, z, time, orange = false) {
   const sx = SX(x), sy = SY(y);
   const lift = Math.round(z * S);
   // The shadow slides away to the bottom right as the ball climbs (light from the top left).
@@ -419,11 +507,12 @@ function drawBall(x, y, z, time) {
   const big = z > 2.5;
   const d = big ? 5 : 4;
   const left = sx - 2, top = sy - lift - d;
-  rectPx(left + 1, top, d - 2, d, '#ffffff');
-  rectPx(left, top + 1, d, d - 2, '#ffffff');
+  const body = orange ? '#ff8a1e' : '#ffffff', shade = orange ? '#c35d00' : '#b8b8b8';
+  rectPx(left + 1, top, d - 2, d, body);
+  rectPx(left, top + 1, d, d - 2, body);
   // Shade on the side away from the light, and a dark panel that turns as it rolls.
-  rectPx(left + d - 2, top + d - 1, 1, 1, '#b8b8b8');
-  rectPx(left + d - 1, top + d - 2, 1, 1, '#b8b8b8');
+  rectPx(left + d - 2, top + d - 1, 1, 1, shade);
+  rectPx(left + d - 1, top + d - 2, 1, 1, shade);
   const t = Math.floor(time * 12) & 3;
   rectPx(left + 1 + (t & 1), top + 1 + (t >> 1), big ? 2 : 1, 1, '#333333');
 }
@@ -621,6 +710,7 @@ function drawHud(f, time) {
 
 // Messages, cards, prompts, pause and radar: the same in a match and in practice.
 function drawHudCommon(f, time) {
+  if (f[L.Weather] === W.Wind) drawWindSock(f, 4, f[L.Training] && !phone ? 26 : 13);
 
   // Big messages.
   const msg = MESSAGES[f[L.Message]] ?? '';

@@ -104,3 +104,49 @@ public class TrainingTests
         Assert.Equal(22, n);
     }
 }
+
+public class WeatherTests
+{
+    private static float RollDistance(Weather w)
+    {
+        var m = new Match(120f, 0, 4, new MatchOptions { Weather = w });
+        m.ForceOpenPlay();
+        foreach (var p in m.AllPlayers) p.Pos = new Vector2(30f, 40f);
+        var b = m.Ball;
+        b.Place(new Vector2(-20f, 20f));
+        b.Vel = new Vector2(0f, -10f);
+        float y0 = b.Pos.Y;
+        for (int i = 0; i < 300; i++) b.Integrate(Match.Dt);
+        return y0 - b.Pos.Y;
+    }
+
+    [Fact]
+    public void Rain_skids_the_ball_on_and_mud_and_snow_stop_it_early()
+    {
+        float dry = RollDistance(Weather.Sunny), rain = RollDistance(Weather.Rain);
+        float snow = RollDistance(Weather.Snow), mud = RollDistance(Weather.Mud);
+        Assert.InRange(dry, 12f, 13f);
+        Assert.True(rain > dry * 1.4f, $"rain {rain}");
+        Assert.True(snow < dry * 0.8f, $"snow {snow}");
+        Assert.True(mud < snow, $"mud {mud}");
+    }
+
+    [Fact]
+    public void Wind_pushes_a_high_ball_and_leaves_one_on_the_ground_alone()
+    {
+        var m = new Match(120f, 0, 4, new MatchOptions { Weather = Weather.Wind });
+        Assert.InRange(m.Wind.Length(), 2.5f, 8f);
+        var b = new Ball { Wind = new Vector2(6f, 0f) };
+        b.Place(Vector2.Zero);
+        b.Vel = new Vector2(0f, -15f);
+        b.Vz = 9f;
+        while (b.Airborne && b.Pos.Y > -60f) b.Integrate(Match.Dt);
+        Assert.True(b.Pos.X > 2f, $"drift {b.Pos.X}");
+
+        var g = new Ball { Wind = new Vector2(6f, 0f) };
+        g.Place(Vector2.Zero);
+        g.Vel = new Vector2(0f, -15f);
+        for (int i = 0; i < 120; i++) g.Integrate(Match.Dt);
+        Assert.Equal(0f, g.Pos.X, 3);
+    }
+}

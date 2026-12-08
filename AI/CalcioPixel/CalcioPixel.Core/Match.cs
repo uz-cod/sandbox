@@ -52,6 +52,7 @@ public sealed class Match
         if (humans >= 1) Teams[0].Human = new HumanController(0);
         if (humans >= 2) Teams[1].Human = new HumanController(1);
 
+        ApplyWeather();
         if (Options.Training) SetupCones();
         _firstKickOff = Options.Training ? Teams[0] : Teams[_rng.Next(2)];
         SetupKickOff(_firstKickOff);
@@ -59,6 +60,46 @@ public sealed class Match
 
     public MatchOptions Options { get; }
     public bool Training => Options.Training;
+    public Weather Weather => Options.Weather;
+
+    /// <summary>Players' speed on this pitch (snow and mud slow everyone down).</summary>
+    private float _ground = 1f;
+    /// <summary>Mean wind of the match; it gusts round this.</summary>
+    private Vector2 _wind;
+    /// <summary>Wet ball: keepers hold fewer shots and spill the rest.</summary>
+    private bool Wet => Weather == Weather.Rain;
+
+    private void ApplyWeather()
+    {
+        switch (Weather)
+        {
+            case Weather.Rain:
+                Ball.Friction = 2.6f;     // skids on wet grass
+                Ball.Bounce = 0.35f;      // and stays low
+                Ball.BounceKeep = 0.95f;
+                break;
+            case Weather.Snow:
+                Ball.Friction = 5.5f;
+                Ball.Bounce = 0.3f;
+                Ball.BounceKeep = 0.75f;
+                _ground = 0.9f;
+                break;
+            case Weather.Mud:
+                Ball.Friction = 7.5f;     // stops dead in the puddles
+                Ball.Bounce = 0.2f;
+                Ball.BounceKeep = 0.6f;
+                _ground = 0.92f;
+                break;
+            case Weather.Wind:
+                float a = _rng.NextSingle() * MathF.Tau;
+                _wind = new Vector2(MathF.Cos(a), MathF.Sin(a)) * (4f + 3f * _rng.NextSingle());
+                Ball.Wind = _wind;
+                break;
+        }
+    }
+
+    /// <summary>The wind right now: the match's wind with slow gusts.</summary>
+    public Vector2 Wind => Ball.Wind;
 
     public Team[] Teams { get; }
     public Ball Ball { get; } = new();
@@ -150,6 +191,7 @@ public sealed class Match
 
     private void StepPlay()
     {
+        if (_wind != Vector2.Zero) Ball.Wind = _wind * (0.75f + 0.35f * MathF.Sin(Clock * 0.6f) * MathF.Sin(Clock * 0.23f + 1f));
         UpdateRestart();
         UpdateHumanSelection();
         ComputeChasers();
@@ -865,6 +907,7 @@ public sealed class Match
                 p.SaveRollKick = Ball.KickId;
                 bool ownPass = Ball.LastTouch?.Team == p.Team;
                 float prob = ownPass ? 1f : Math.Clamp(0.95f - MathF.Max(0f, speed - 16f) * 0.028f - (Ball.Z > 1.9f ? 0.12f : 0f), 0.25f, 0.95f);
+                if (Wet && !ownPass) prob -= 0.06f;
                 p.SaveRollOk = _rng.NextSingle() < prob;
             }
 
@@ -888,10 +931,19 @@ public sealed class Match
             p.NoTouch = 0.7f;
             if (_rng.NextSingle() < 0.5f)
             {
-                // Parry: push the ball away from goal, out to one side.
                 float away = -MathF.Sign(p.Team.OwnGoal.Y);
-                Ball.Vel = new Vector2((_rng.NextSingle() < 0.5f ? -1f : 1f) * (4f + 5f * _rng.NextSingle()), away * (3f + 4f * _rng.NextSingle()));
-                Ball.Vz = 2.5f;
+                if (Wet)
+                {
+                    // A wet ball slips out of the gloves and drops loose in front of him: a rebound.
+                    Ball.Vel = new Vector2((_rng.NextSingle() - 0.5f) * 3f, away * (1.5f + 2f * _rng.NextSingle()));
+                    Ball.Vz = 1f;
+                }
+                else
+                {
+                    // Parry: push the ball away from goal, out to one side.
+                    Ball.Vel = new Vector2((_rng.NextSingle() < 0.5f ? -1f : 1f) * (4f + 5f * _rng.NextSingle()), away * (3f + 4f * _rng.NextSingle()));
+                    Ball.Vz = 2.5f;
+                }
                 Ball.Spin = 0f;
                 Ball.LastTouch = p;
                 Ball.IntendedReceiver = null;
@@ -1036,7 +1088,7 @@ public sealed class Match
         if (Ball.Owner != null) return Ball.Pos;
         if (Ball.Airborne) return Ball.LandingPoint();
         float s = Ball.Speed;
-        return Ball.Pos + Ball.Vel * MathF.Min(0.6f, s / (2f * Ball.RollFriction));
+        return Ball.Pos + Ball.Vel * MathF.Min(0.6f, s / (2f * Ball.Friction));
     }
 
     private void ComputeChasers()
@@ -1123,7 +1175,7 @@ public sealed class Match
 
     private void Integrate(Player p)
     {
-        p.Pos += p.Vel * Dt;
+        p.Pos += p.Vel * (Dt * _ground);
         p.Pos = new Vector2(Math.Clamp(p.Pos.X, -HalfWidth - 3f, HalfWidth + 3f), Math.Clamp(p.Pos.Y, -HalfLength - 3f, HalfLength + 3f));
         p.AnimDistance += p.Vel.Length() * Dt;
     }
@@ -1176,7 +1228,7 @@ public sealed class Match
         float s = Ball.Speed;
         if (s < 0.5f) return Ball.Pos;
         Vector2 h = Ball.Vel / s;
-        float stop = s * s / (2f * Ball.RollFriction);
+        float stop = s * s / (2f * Ball.Friction);
         float along = Math.Clamp(Vector2.Dot(p.Pos - Ball.Pos, h) - 0.5f, 0f, stop);
         return Ball.Pos + h * along;
     }
@@ -1805,7 +1857,7 @@ public sealed class Match
         from.Facing = dir;
         if (!loft)
         {
-            float speed = Math.Clamp(MathF.Sqrt(100f + 2f * Ball.RollFriction * dist), 12f, 30f);
+            float speed = Math.Clamp(MathF.Sqrt(100f + 2f * Ball.Friction * dist), 12f, 30f);
             KickBall(from, dir * speed, 0f, 0f, m);
         }
         else
