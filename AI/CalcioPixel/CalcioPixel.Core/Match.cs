@@ -2025,6 +2025,8 @@ public sealed partial class Match
         Vector2 target = TargetPosition(p);
         float d = Vector2.Distance(p.Pos, target);
         float speed = d > 4f ? Player.AiRunSpeed * 0.95f : MathF.Min(Player.AiRunSpeed, d * 1.6f);
+        // You have the ball: the attackers sprint into their runs.
+        if (d > 2f && !p.IsKeeper && p.Home.Y >= 0.35f && HumanOnBall(p.Team)) speed = Player.AiRunSpeed * HumanSupportSprint;
         RunTo(p, target, speed);
         FaceBall(p);
     }

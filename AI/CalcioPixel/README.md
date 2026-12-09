@@ -151,6 +151,11 @@ another area of the keyboard) or a gamepad.
   in possession tries a 5×4 grid of spots around his formation place and moves to the best one: a
   clear passing lane from the carrier, room from the nearest opponent, 7-28 m from the ball, not on
   top of a teammate, a little bonus for going forward. Keepers and set pieces keep the old positions.
+  **When the ball is at the feet of the player you control** the attack speeds up: they rethink
+  every 0.3 s, sprint into their runs (+12%), value getting forward twice as much and accept passes
+  up to 34 m, and each has a role: the forward nearer goal **runs in behind** (15 m ahead of you,
+  towards the middle), the other **comes short** (9 m to his side, a step ahead: the easy pass), the
+  **wingers bomb on** down the touchline (at least 10 m ahead of you), and the rest step up 4 m.
 * Keepers are CPU-controlled. The keeper predicts the path **without** spin: bending shots are the
   best way to beat him.
 
