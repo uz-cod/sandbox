@@ -36,6 +36,9 @@ public sealed class HumanController
     public float FlairArm;
     public Vector2 FlairDir;
     /// <summary>Seconds since the controlled player took the ball, and whether it came from a team-mate.</summary>
+    /// <summary>Defending a penalty: the dive chosen with the stick or a swipe (-1 left, 0 stay, +1 right).</summary>
+    public float KeeperGuess;
+    public bool KeeperGuessSet;
     public float SinceGain = 99f;
     public bool GainFromPass;
 
@@ -65,5 +68,7 @@ public sealed class HumanController
         Charging = false;
         ChargeTime = 0f;
         AftertouchTimer = 0f;
+        KeeperGuess = 0f;
+        KeeperGuessSet = false;
     }
 }

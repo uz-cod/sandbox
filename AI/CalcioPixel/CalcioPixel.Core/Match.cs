@@ -3,7 +3,7 @@ using static CalcioPixel.Core.Pitch;
 
 namespace CalcioPixel.Core;
 
-public enum MatchPhase { Play, GoalScored, HalfTime, FullTime }
+public enum MatchPhase { Play, GoalScored, HalfTime, FullTime, Shootout }
 
 public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Penalty }
 
@@ -11,7 +11,7 @@ public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Pe
 /// On-screen messages. Save, Post and the mishaps (Dog, Burst, RefKo) are no longer shown (sound and pictures
 /// say it); they stay so the numbering matches the texts in i18n.js.
 /// </summary>
-public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher, Dog, Burst, RefKo }
+public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher, Dog, Burst, RefKo, ExtraTime, Shootout }
 
 public enum FireState { None, Smoking, Burning }
 
@@ -388,7 +388,9 @@ public sealed partial class Match
     public IEnumerable<Player> AllPlayers => Teams[0].Players.Concat(Teams[1].Players);
 
     /// <summary>Match minute shown on the scoreboard (0-90).</summary>
-    public int Minute => (int)(Math.Min(Clock / HalfDuration, 1f) * 45f) + (Half == 2 ? 45 : 0);
+    public int Minute => Half <= 2
+        ? (int)(Math.Min(Clock / HalfDuration, 1f) * 45f) + (Half == 2 ? 45 : 0)
+        : (int)(Math.Min(Clock / CurrentHalfDuration, 1f) * 15f) + (Half == 3 ? 90 : 105);
 
     /// <summary>
     /// Touch controls: a swipe by human <paramref name="human"/> (0 or 1). With the ball it is a shot in
@@ -437,6 +439,7 @@ public sealed partial class Match
             case MatchPhase.GoalScored: StepGoalScored(); break;
             case MatchPhase.HalfTime: StepHalfTime(); break;
             case MatchPhase.FullTime: StepFullTime(); break;
+            case MatchPhase.Shootout: StepShootout(); break;
         }
         UpdatePeople();
         UpdateBurstFuse();
@@ -467,7 +470,7 @@ public sealed partial class Match
         if (Phase == MatchPhase.Play && Restart != RestartKind.KickOff && !SceneRunning)
         {
             Clock += Dt;
-            if (Clock >= HalfDuration) EndHalf();
+            CheckEndOfHalf();
         }
     }
 
@@ -873,18 +876,19 @@ public sealed partial class Match
         }
         UpdateBall();
 
-        if (PhaseTimer > 4f)
+        if (PhaseTimer > (Half == 1 ? 4f : 3f))
         {
-            Half = 2;
+            Half++;
             Clock = 0f;
+            _added = -1f;
             foreach (var t in Teams) t.AttacksUp = !t.AttacksUp;
-            SetupKickOff(_firstKickOff.Opponent);
+            SetupKickOff(KickOffTeamForHalf(Half));
         }
     }
 
     private void StepFullTime()
     {
-        var winner = Teams[0].Score == Teams[1].Score ? null : Teams.MaxBy(t => t.Score);
+        var winner = ShootoutWinner ?? (Teams[0].Score == Teams[1].Score ? null : Teams.MaxBy(t => t.Score));
         foreach (var p in AllPlayers)
         {
             TickTimers(p);
@@ -915,11 +919,17 @@ public sealed partial class Match
         ClearRestart();
         foreach (var t in Teams) t.Human?.Reset();
         PhaseTimer = 0f;
-        if (Half == 1)
+        if (Half == 1 || Half == 3)
         {
             Phase = MatchPhase.HalfTime;
-            ShowMessage(MatchMessage.HalfTime, 4f);
+            ShowMessage(MatchMessage.HalfTime, Half == 1 ? 4f : 3f);
         }
+        else if (Half == 2 && NeedsDecider)
+        {
+            Phase = MatchPhase.HalfTime;   // a short break, then extra time
+            ShowMessage(MatchMessage.ExtraTime, 3f);
+        }
+        else if (Half == 4 && NeedsDecider) StartShootout();
         else
         {
             Phase = MatchPhase.FullTime;
@@ -1102,7 +1112,7 @@ public sealed partial class Match
         {
             // The keeper guesses as the ball is struck: left, right or stand still.
             var k = by.Team.Opponent.Keeper;
-            int guess = _rng.Next(3) - 1;
+            int guess = HumanKeeperGuess(k.Team) is { } g ? (int)g : _rng.Next(3) - 1;   // you choose, or he guesses
             if (guess == 0) k.FrozenTimer = 0.7f;
             else
             {
@@ -1702,6 +1712,7 @@ public sealed partial class Match
         if (dir != Vector2.Zero) p.Facing = dir;
         if (Restart == RestartKind.Penalty && RestartLocked && !owns)
         {
+            if (RestartTeam != p.Team) ReadKeeperGuess(c, dir);
             p.Vel = Vector2.Zero;
             return;
         }
@@ -2436,6 +2447,9 @@ public sealed partial class Match
     }
 
     private const float BarShotVz = 7.3f;   // reaches the goal line at crossbar height
+
+    /// <summary>Sets the clock of the current half (tests).</summary>
+    internal void ForceClock(float seconds) => Clock = seconds;
 
     internal void ForceOpenPlay()
     {

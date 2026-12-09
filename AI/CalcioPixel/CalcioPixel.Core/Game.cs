@@ -332,6 +332,17 @@ public sealed class Game
         HalfLength = m.PitchHalfLength;
         if (Screen == GameScreen.Match)
             buf[RenderLayout.FlairReady] = (m.FlairReady(m.Teams[0]) ? 1 : 0) + (m.FlairReady(m.Teams[1]) ? 2 : 0);
+        buf[RenderLayout.KeeperGuess] = m.KeeperGuessCode;
+        buf[RenderLayout.PenaltyKick] = m.Restart == RestartKind.Penalty ? 1 : 0;
+        buf[RenderLayout.AddedMinutes] = m.AddedMinutes;
+        buf[RenderLayout.ShootKicksA] = m.ShootKicks[0];
+        buf[RenderLayout.ShootGoalsA] = m.ShootGoals[0];
+        buf[RenderLayout.ShootResultsA] = m.ShootResults[0];
+        buf[RenderLayout.ShootKicksB] = m.ShootKicks[1];
+        buf[RenderLayout.ShootGoalsB] = m.ShootGoals[1];
+        buf[RenderLayout.ShootResultsB] = m.ShootResults[1];
+        buf[RenderLayout.ShootTurn] = m.ShootTurn;
+        buf[RenderLayout.ShootWinner] = m.ShootoutWinner == null ? 0 : m.ShootoutWinner == m.Teams[0] ? 1 : 2;
 
         buf[RenderLayout.ScoreA] = m.Teams[0].Score;
         buf[RenderLayout.ScoreB] = m.Teams[1].Score;

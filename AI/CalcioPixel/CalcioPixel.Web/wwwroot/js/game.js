@@ -15,7 +15,10 @@ const L = {
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
   HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69, OptMishaps: 70,
   FlairKind: 71, FlairX: 72, FlairY: 73, FlairZ: 74, FlairAge: 75, ExitAsk: 76, FlairReady: 77,
-  PlayersStart: 80, Stride: 8,
+  KeeperGuess: 78, AddedMinutes: 79, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
+  ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
+  TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
+  PlayersStart: 96, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024 };
 /** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
@@ -57,6 +60,7 @@ const HAIRS = ['#2b1b0e', '#5a3a1a', '#111111', '#c9a227', '#7a3b12'];
 const MARKERS = ['', '#ffe14d', '#4dd9ff'];
 
 const MSG = { Goal: 2, FullTime: 7 };
+const PHASE = { Play: 0, GoalScored: 1, HalfTime: 2, FullTime: 3, Shootout: 4 };
 
 // ---------------------------------------------------------------- testers' feedback form
 const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSds7uhNjF4mFjo6vbIlgyvww_qHhmTueQX5mP2a19ygvWIgYg/viewform';
@@ -1537,9 +1541,43 @@ function drawHud(f, time) {
   text('-', mid, 2, '#aaaaaa', 1, null);
   text(`${sb} ${TEAMS[1]}`, mid + 8, 2, '#ffffff', 1, null);
   rectPx(mid + 8 + textWidth(`${sb} ${TEAMS[1]}`) + 3, 2, 5, 5, KITS[1].shirt);
-  const clock = `${T().half(f[L.Half])} ${String(f[L.Minute]).padStart(2, '0')}'`;
+  // Added time shows as 45'+2; in the shootout the clock gives way to the penalty count.
+  const added = f[L.AddedMinutes], shootout = f[L.Phase] === PHASE.Shootout || f[L.ShootKicksA] + f[L.ShootKicksB] > 0;
+  const clock = f[L.Phase] === PHASE.Shootout ? T().pens
+    : `${T().half(f[L.Half])} ${String(f[L.Minute]).padStart(2, '0')}'${added ? '+' + added : ''}`;
   text(clock, VW - textWidth(clock) - 4, 2, '#ffe14d', 1, null);
+  if (shootout) drawShootout(f, time);
   drawHudCommon(f, time);
+}
+
+// Penalty shootout: a row of dots per team under the scoreboard (green = scored, red = missed,
+// hollow = still to take); the side to kick next blinks.
+function drawShootout(f, time) {
+  const TEAMS = T().teams;
+  const rows = [[f[L.ShootKicksA], f[L.ShootGoalsA], f[L.ShootResultsA]], [f[L.ShootKicksB], f[L.ShootGoalsB], f[L.ShootResultsB]]];
+  const n = Math.max(5, rows[0][0], rows[1][0]);
+  const shown = Math.min(n, 10), first = n - shown;   // in a long sudden death, the last ten
+  const nameW = Math.max(textWidth(TEAMS[0]), textWidth(TEAMS[1])) + 4;
+  const w = nameW + shown * 7 + 16, x0 = Math.round((VW - w) / 2), y0 = 11;
+  rectPx(x0, y0, w, 21, 'rgba(0,0,0,0.6)');
+  rows.forEach(([kicks, goals, mask], t) => {
+    const y = y0 + 3 + t * 9;
+    const turn = !f[L.ShootWinner] && f[L.Phase] === PHASE.Shootout && f[L.ShootTurn] === t;
+    rectPx(x0 + 3, y, 5, 5, KITS[t].shirt);
+    text(TEAMS[t], x0 + 10, y, turn && Math.floor(time * 3) % 2 === 0 ? '#ffe14d' : '#ffffff', 1, null);
+    for (let i = 0; i < shown; i++) {
+      const k = first + i, x = x0 + 10 + nameW + i * 7;
+      if (k >= kicks) {
+        rectPx(x, y, 5, 1, '#8b98a9'); rectPx(x, y + 4, 5, 1, '#8b98a9');
+        rectPx(x, y, 1, 5, '#8b98a9'); rectPx(x + 4, y, 1, 5, '#8b98a9');
+      } else if (mask & (1 << Math.min(k, 30))) {
+        rectPx(x, y, 5, 5, '#3ddc5a');
+      } else {
+        for (let j = 0; j < 5; j++) { rectPx(x + j, y + j, 1, 1, '#ff4d4d'); rectPx(x + 4 - j, y + j, 1, 1, '#ff4d4d'); }
+      }
+    }
+    text(String(goals), x0 + w - 7, y, '#ffe14d', 1, null);
+  });
 }
 
 // Messages, cards, prompts, pause and radar: the same in a match and in practice.
@@ -1564,7 +1602,9 @@ function drawHudCommon(f, time) {
     textCentered(msg, isFull ? 100 : 40, '#ffffff', isFull ? 4 : 2, '#000');
     if (isFull) {
       const a = f[L.ScoreA], b = f[L.ScoreB];
-      const verdict = a === b ? tx.draw : tx.wins(a > b ? TEAMS[0] : TEAMS[1]);
+      const pw = f[L.ShootWinner];
+      const verdict = pw ? tx.winsOnPens(TEAMS[pw - 1], Math.max(f[L.ShootGoalsA], f[L.ShootGoalsB]), Math.min(f[L.ShootGoalsA], f[L.ShootGoalsB]))
+        : a === b ? tx.draw : tx.wins(a > b ? TEAMS[0] : TEAMS[1]);
       textCentered(`${TEAMS[0]} ${a} - ${b} ${TEAMS[1]}`, 128, '#ffe14d', 2);
       textCentered(verdict, 146, '#ffffff', 1);
       if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? tx.tapForMenu : tx.fireForMenu, 170, '#ffffff', 1);
@@ -1587,6 +1627,19 @@ function drawHudCommon(f, time) {
   if (waiting && !msg && Math.floor(time * 2.5) % 2 === 0) {
     const who = f[L.Humans] === 2 ? tx.player(waiting) : '';
     textCentered(touchEnabled() ? tx.tapToTake : tx.fireToTake(who), 228, MARKERS[waiting], 2);
+  }
+
+  // Penalties: how to shoot, and (against you) how to dive, with the dive you have chosen.
+  if (f[L.PenaltyKick] && !msg) {
+    const guess = f[L.KeeperGuess];
+    if (guess) {
+      rectPx(0, 206, VW, 26, 'rgba(0,0,0,0.55)');
+      textCentered(tx.dive[guess - 1], 210, '#ffe14d', 1);
+      textCentered(touchEnabled() ? tx.penSaveTouch : tx.penSaveKeys, 221, '#ffffff', 1);
+    } else if (waiting) {
+      rectPx(0, 206, VW, 14, 'rgba(0,0,0,0.55)');
+      textCentered(touchEnabled() ? tx.penShootTouch : tx.penShootKeys, 210, '#ffffff', 1);
+    }
   }
 
   if (f[L.Paused]) {

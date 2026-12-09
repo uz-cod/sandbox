@@ -62,10 +62,25 @@ public static class RenderLayout
     public const int FlairY = 73;
     public const int FlairZ = 74;
     public const int FlairAge = 75;
-    public const int ExitAsk = 76;
-    public const int FlairReady = 77;    // a showpiece is on now: bit 1 for player 1, bit 2 for player 2 (ring flashes gold)       // seconds left on the main menu's "back again to quit" prompt
+    public const int ExitAsk = 76;       // seconds left on the main menu's "back again to quit" prompt
+    public const int FlairReady = 77;    // a showpiece is on now: bit 1 for player 1, bit 2 for player 2 (ring flashes gold)
 
-    public const int PlayersStart = 80;
+    public const int KeeperGuess = 78;   // penalty against a human: his dive + 2 (1 left, 2 middle, 3 right), 0 none
+    public const int AddedMinutes = 79;  // added time announced for this half (0 = not yet)
+    public const int ShootKicksA = 80;   // penalty shootout: kicks taken, goals, bitmask of scored kicks, per team
+    public const int ShootGoalsA = 81;
+    public const int ShootResultsA = 82;
+    public const int ShootKicksB = 83;
+    public const int ShootGoalsB = 84;
+    public const int ShootResultsB = 85;
+    public const int ShootTurn = 86;     // whose kick (0/1); ShootWinner 87: 0 none, 1 team A, 2 team B
+    public const int ShootWinner = 87;
+    public const int TutorialStep = 88;  // HOW TO PLAY: step (1-based, 0 = not running), seconds into it, number of steps
+    public const int TutorialTime = 89;
+    public const int TutorialSteps = 90;
+    public const int PenaltyKick = 91;   // 1 while a penalty is waiting to be taken
+
+    public const int PlayersStart = 96;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
     public const int MaxSprites = 56;   // 22 players + cones, scene actors, referee, coaches, pigeons...
