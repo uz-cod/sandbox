@@ -17,7 +17,7 @@ public sealed class Ball
     public const float WindPush = 0.3f;       // m/s² of drift per m/s of wind, for a ball up high
 
     // The ground and the air, set per match by the weather (defaults: a dry pitch, no wind).
-    /// <summary>Rolling deceleration, m/s² (wet grass is quicker, mud and snow slower).</summary>
+    /// <summary>Rolling deceleration, m/s² (wet grass is quicker, mud slower).</summary>
     public float Friction = RollFriction;
     /// <summary>Vertical speed kept on a bounce.</summary>
     public float Bounce = Restitution;

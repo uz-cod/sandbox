@@ -37,7 +37,7 @@ let VW = BASE_W, VH = BASE_H;
 const S = 6;                  // pixels per metre
 const HW = 34;                // pitch half width
 let HL = 52.5;                // pitch half length: the match sets it (the long pitch option)
-const W = { Sunny: 1, Rain: 2, Snow: 3, Mud: 4, Wind: 5 };
+const W = { Sunny: 1, Rain: 2, Mud: 3, Wind: 4 };
 let pitchKey = '52.5|1';
 const MARGIN = 8;             // metres of stadium drawn around the lines
 const GOAL_HW = 3.66, GOAL_H = 2.44, GOAL_D = 2;
@@ -120,7 +120,9 @@ function restoreSettings() {
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { s = null; }
   if (s && Number.isInteger(s.lang)) {
     host.SetLanguage(s.lang, false);
-    host.SetOptions(s.weather ?? 0, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4, s.mishaps ?? 1);
+    // 'sky' replaced 'weather' when snow went (old values: 3 snow, 4 mud, 5 wind).
+    const sky = s.sky ?? ({ 3: 0, 4: W.Mud, 5: W.Wind }[s.weather] ?? s.weather ?? 0);
+    host.SetOptions(sky, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4, s.mishaps ?? 1);
   } else {
     host.SetLanguage(guessLang(), true);
   }
@@ -129,7 +131,7 @@ function restoreSettings() {
 function saveSettings(f) {
   if (f[L.Screen] !== 0 || f[L.MenuPage] === 2) return;   // the language page is a choice in progress
   const json = JSON.stringify({
-    lang: f[L.Language], weather: f[L.OptWeather], long: !!f[L.OptLong], holes: !!f[L.OptHoles],
+    lang: f[L.Language], sky: f[L.OptWeather], long: !!f[L.OptLong], holes: !!f[L.OptHoles],
     fire: !!f[L.OptFire], minutes: f[L.Duration], mishaps: f[L.OptMishaps],
   });
   if (json === savedJson) return;
@@ -331,7 +333,7 @@ function buildPitch(weather = W.Sunny) {
   // Stripes as wide as on a normal pitch (5.25 m), however long the pitch is.
   const band = 105 / 20, nBands = Math.ceil((2 * HL) / band);
   for (let i = -4; i < nBands + 4; i++) {
-    const stripes = weather === W.Snow ? ['#e6ecf2', '#f2f5f9'] : weather === W.Rain ? ['#357d33', '#3c8939']
+    const stripes = weather === W.Rain ? ['#357d33', '#3c8939']
       : weather === W.Mud ? ['#4a8436', '#52903c'] : ['#3f8f3a', '#479c41'];
     g.fillStyle = stripes[i & 1];
     g.fillRect(0, Y(-HL + i * band), w, Math.ceil(band * S) + 1);
@@ -366,7 +368,7 @@ function buildPitch(weather = W.Sunny) {
   }
 
   // Lines.
-  // Weather on the grass: worn mud in the goalmouths and the centre, puddles in the rain, footprints in the snow.
+  // Weather on the grass: worn mud in the goalmouths and the centre, puddles in the rain.
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const blob = (cx, cy, rx, ry, color, n) => {
@@ -386,12 +388,9 @@ function buildPitch(weather = W.Sunny) {
       const x = (rnd() - 0.5) * 2 * HW, y = (rnd() - 0.5) * 2 * HL;
       blob(x, y, 2 + rnd() * 2, 1 + rnd(), 'rgba(120,170,200,0.35)', 18);
     }
-  } else if (weather === W.Snow) {
-    for (let i = 0; i < 30; i++) blob((rnd() - 0.5) * 2 * HW, (rnd() - 0.5) * 2 * HL, 3, 2, 'rgba(160,175,195,0.35)', 10);
   }
 
-  // Lines: white, or blue on snow so they can still be seen.
-  const white = weather === W.Snow ? '#3060d0' : '#f4f4f4';
+  const white = '#f4f4f4';
   g.fillStyle = white;
   const hline = (x1, x2, y) => g.fillRect(X(x1), Y(y), X(x2) - X(x1) + 1, 1);
   const vline = (x, y1, y2) => g.fillRect(X(x), Y(y1), 1, Y(y2) - Y(y1) + 1);
@@ -459,7 +458,7 @@ function draw(f) {
   drawFlairEffects(f, false);
 
   for (const s of sprites) {
-    if (s.kind === 1) { if (f[L.BallZ] > -0.5) drawBall(f[L.BallX], ballY, f[L.BallZ], time, weather === W.Snow, f[L.FireState]); }
+    if (s.kind === 1) { if (f[L.BallZ] > -0.5) drawBall(f[L.BallX], ballY, f[L.BallZ], time, false, f[L.FireState]); }
     else if (f[s.o + 5] & F.Cone) drawCone(SX(f[s.o]), SY(f[s.o + 1]));
     else if (f[s.o + 5] & F.Actor) drawActor(f, s.o, time);
     else if (f[s.o + 5] & F.InHole) drawInHole(SX(f[s.o]), SY(f[s.o + 1]), f[s.o + 2], f[s.o + 6], time);
@@ -1157,7 +1156,7 @@ function drawTraitTag(f, time) {
   }
 }
 
-// Rain, snow and wind drawn over the pitch, in screen space; the flakes drift with the wind.
+// Rain and wind drawn over the pitch, in screen space.
 function hash(i) { const x = Math.sin(i * 127.1) * 43758.5453; return x - Math.floor(x); }
 
 function drawWeather(f, weather, time) {
@@ -1172,14 +1171,6 @@ function drawWeather(f, weather, time) {
     }
     ctx.fillStyle = 'rgba(20,30,50,0.12)';
     ctx.fillRect(0, 0, VW, VH);
-  } else if (weather === W.Snow) {
-    ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < 110; i++) {
-      const sp = 18 + hash(i + 900) * 22;
-      const x = Math.floor(((hash(i) * VW + Math.sin(time * 1.3 + i) * 6 - camPx * 0.3) % VW + VW) % VW);
-      const y = Math.floor(((hash(i + 300) * VH + time * sp - camPy * 0.3) % VH + VH) % VH);
-      ctx.fillRect(x, y, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
-    }
   } else if (weather === W.Wind) {
     // Streaks of air blowing with the wind, and the wind sock on the HUD shows how strong.
     const len = Math.hypot(wx, wy) || 1, ux = wx / len, uy = wy / len;
@@ -1555,7 +1546,6 @@ function drawHudCommon(f, time) {
     textCentered(msg, 96, colors[Math.floor(time * 8) % colors.length], 6, '#000');
   } else if (msg) {
     const isFull = msgId === MSG.FullTime;
-    if (f[L.Weather] === W.Snow) rectPx(0, (isFull ? 100 : 40) - 4, VW, isFull ? 28 : 18, 'rgba(0,0,0,0.35)');   // white on snow
     textCentered(msg, isFull ? 100 : 40, '#ffffff', isFull ? 4 : 2, '#000');
     if (isFull) {
       const a = f[L.ScoreA], b = f[L.ScoreB];

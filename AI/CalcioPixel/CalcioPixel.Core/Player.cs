@@ -63,6 +63,10 @@ public sealed class Player
     public FlairKind Flair;
     internal Vector2 FlairAim;
     internal bool FlairPending;
+    /// <summary>Off the ball: where he shows for the pass, for whom, and until when (see Match.SupportSpot).</summary>
+    internal Vector2 SupportSpot;
+    internal Player? SupportFor;
+    internal float SupportTimer;
     public bool SentOff;
 
     public int AnimFrame => (int)(AnimDistance * 2.2f) & 3;

@@ -206,10 +206,10 @@ the finger's release; from a gamepad the browser may block it. The questions are
 * **Weather** (random by default, picked at kick-off):
   * *rain*: the ball skids (friction 2.6 instead of 4 m/s²) and bounces low; the keeper holds fewer
     shots and the wet ball squirms out in front of him, good for the rebound;
-  * *snow*: white pitch with blue lines, orange ball, everyone 10% slower, ball stops sooner;
   * *mud*: patches in the boxes and midfield, the ball sticks (friction 7.5) and hardly bounces;
   * *wind*: 4-7 m/s in gusts, pushes high balls (the higher the more, up to 3-4 m on a long ball)
     and leaves ground passes alone; the arrow top left shows where it blows.
+  (Snow was removed: white on white, nothing could be seen.)
   CPU passes take the pitch's friction into account.
 * **Endless pitch**: 525 m, five times a real pitch, like in the cartoons. Everything else is the
   same as a normal match: same grass stripes, same boxes, same radar (to scale, scrolling with the
@@ -330,7 +330,7 @@ saves with a probability that drops with shot speed (one draw per kick, via `Bal
 
 **Balance.** The `Cpu_versus_cpu_plays_a_whole_match` tests play whole matches with nobody at the
 controls. Over 20 matches of 2×4 minutes (with specialities) the CPU averages about 6 goals (5-6 in
-snow, mud and wind, 7-8 in rain), 5 fouls, 2 yellows, 0.4 reds and 0.7 stretchers a match. On the
+mud and wind, 7-8 in rain), 5 fouls, 2 yellows, 0.4 reds and 0.7 stretchers a match. On the
 endless pitch goals drop below 2: it is a long way to goal. Holes do not affect CPU v CPU matches
 (only the player you control falls in), and the fireball books the CPU almost never, since it keeps
 away. Out of 40 penalties it scores between half and 90% (test).

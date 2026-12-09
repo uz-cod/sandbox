@@ -121,14 +121,13 @@ public class WeatherTests
     }
 
     [Fact]
-    public void Rain_skids_the_ball_on_and_mud_and_snow_stop_it_early()
+    public void Rain_skids_the_ball_on_and_mud_stops_it_early()
     {
         float dry = RollDistance(Weather.Sunny), rain = RollDistance(Weather.Rain);
-        float snow = RollDistance(Weather.Snow), mud = RollDistance(Weather.Mud);
+        float mud = RollDistance(Weather.Mud);
         Assert.InRange(dry, 12f, 13f);
         Assert.True(rain > dry * 1.4f, $"rain {rain}");
-        Assert.True(snow < dry * 0.8f, $"snow {snow}");
-        Assert.True(mud < snow, $"mud {mud}");
+        Assert.True(mud < dry * 0.75f, $"mud {mud}");
     }
 
     [Fact]
@@ -266,13 +265,18 @@ public class OptionTests
         m.ForceOpenPlay();
         Assert.Equal(FireState.Burning, m.Fire);
         foreach (var p in m.AllPlayers) p.Pos = new Vector2(-30f, 40f);
-        var victim = m.Teams[1].Roster[7];
+        var victim = m.Teams[1].Players.First(p => !p.IsKeeper && p.Yellows == 0);   // still on, not booked
         victim.Pos = new Vector2(0f, 0f);
+        victim.SetState(PlayerState.Normal);
         victim.Stun = victim.NoTouch = 0f;
         int yellows = victim.Yellows;
         m.Ball.Place(new Vector2(2f, 0f));
         m.Ball.Vel = new Vector2(-14f, 0f);
-        for (int i = 0; i < 20; i++) m.Step(Buttons.None, Buttons.None);
+        for (int i = 0; i < 20; i++)
+        {
+            if (victim.Yellows == yellows) victim.Pos = Vector2.Zero;   // he stands still until the ball hits him
+            m.Step(Buttons.None, Buttons.None);
+        }
         Assert.Equal(yellows + 1, victim.Yellows);
         Assert.Same(victim, m.CardPlayer);
         Assert.Null(m.Ball.Owner);

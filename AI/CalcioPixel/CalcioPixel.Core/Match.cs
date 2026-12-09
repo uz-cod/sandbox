@@ -94,7 +94,7 @@ public sealed partial class Match
     public bool Training => Options.Training;
     public Weather Weather => Options.Weather;
 
-    /// <summary>Players' speed on this pitch (snow and mud slow everyone down).</summary>
+    /// <summary>Players' speed on this pitch (mud slows everyone down).</summary>
     private float _ground = 1f;
     /// <summary>Mean wind of the match; it gusts round this.</summary>
     private Vector2 _wind;
@@ -109,12 +109,6 @@ public sealed partial class Match
                 Ball.Friction = 2.6f;     // skids on wet grass
                 Ball.Bounce = 0.35f;      // and stays low
                 Ball.BounceKeep = 0.95f;
-                break;
-            case Weather.Snow:
-                Ball.Friction = 5.5f;
-                Ball.Bounce = 0.3f;
-                Ball.BounceKeep = 0.75f;
-                _ground = 0.9f;
                 break;
             case Weather.Mud:
                 Ball.Friction = 7.5f;     // stops dead in the puddles
@@ -2011,6 +2005,9 @@ public sealed partial class Match
 
         float x = Math.Clamp(t.SideX(p.Home.X * 26f) + ballPos.X * 0.35f, -HalfWidth + 2f, HalfWidth - 2f);
         var pos = new Vector2(x, t.DepthToY(depth));
+        // A team-mate on the ball in open play: get free and show for the pass.
+        if (Restart == RestartKind.None && Ball.Owner is { } carrier && carrier.Team == t && carrier != p && !p.IsKeeper && !Ball.InHands)
+            pos = SupportSpot(p, pos, carrier);
 
         pos = KeepOffScenes(p, pos);
 

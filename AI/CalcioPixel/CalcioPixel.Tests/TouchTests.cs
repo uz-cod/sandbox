@@ -162,12 +162,12 @@ public class TouchTests
     public void Saved_options_are_restored_and_bad_values_ignored()
     {
         var g = new Game();
-        g.SetOptions((int)Weather.Snow, true, true, false, 6);
-        Assert.Equal(Weather.Snow, g.OptWeather);
+        g.SetOptions((int)Weather.Mud, true, true, false, 6);
+        Assert.Equal(Weather.Mud, g.OptWeather);
         Assert.True(g.OptLongPitch && g.OptHoles && !g.OptFireBall);
         Assert.Equal(6, Game.Durations[g.DurationIndex]);
         g.SetOptions(99, false, false, false, 7);
-        Assert.Equal(Weather.Snow, g.OptWeather);
+        Assert.Equal(Weather.Mud, g.OptWeather);
         Assert.Equal(6, Game.Durations[g.DurationIndex]);
     }
 }

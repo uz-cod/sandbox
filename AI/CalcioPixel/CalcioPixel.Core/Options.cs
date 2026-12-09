@@ -1,6 +1,6 @@
 namespace CalcioPixel.Core;
 
-public enum Weather { Random, Sunny, Rain, Snow, Mud, Wind }
+public enum Weather { Random, Sunny, Rain, Mud, Wind }   // (snow removed: you could not see a thing)
 
 /// <summary>
 /// How often something silly happens in a match: a dog on the pitch, the ball bursting, the referee

@@ -8,7 +8,7 @@ export const LANGS = ['it', 'en', 'es'];
 
 const it = {
   langName: 'ITALIANO',
-  weather: ['CASUALE', 'SERENO', 'PIOGGIA', 'NEVE', 'FANGO', 'VENTO'],
+  weather: ['CASUALE', 'SERENO', 'PIOGGIA', 'FANGO', 'VENTO'],
   teams: ['ROSSI', 'AZZURRI'],
   messages: ['', "CALCIO D'INIZIO", 'GOL!', 'RIMESSA LATERALE', "CALCIO D'ANGOLO",
     'RINVIO DAL FONDO', 'FINE PRIMO TEMPO', 'FINALE', 'PARATA!', 'PALO!',
@@ -87,7 +87,7 @@ const it = {
 
 const en = {
   langName: 'ENGLISH',
-  weather: ['RANDOM', 'SUNNY', 'RAIN', 'SNOW', 'MUD', 'WIND'],
+  weather: ['RANDOM', 'SUNNY', 'RAIN', 'MUD', 'WIND'],
   teams: ['REDS', 'BLUES'],
   messages: ['', 'KICK-OFF', 'GOAL!', 'THROW-IN', 'CORNER',
     'GOAL KICK', 'HALF TIME', 'FULL TIME', 'SAVE!', 'POST!',
@@ -165,7 +165,7 @@ const en = {
 
 const es = {
   langName: 'ESPAÑOL',
-  weather: ['AL AZAR', 'SOLEADO', 'LLUVIA', 'NIEVE', 'BARRO', 'VIENTO'],
+  weather: ['AL AZAR', 'SOLEADO', 'LLUVIA', 'BARRO', 'VIENTO'],
   teams: ['ROJOS', 'AZULES'],
   messages: ['', 'SAQUE INICIAL', '¡GOL!', 'SAQUE DE BANDA', 'CORNER',
     'SAQUE DE PUERTA', 'DESCANSO', 'FINAL', '¡PARADA!', '¡POSTE!',
