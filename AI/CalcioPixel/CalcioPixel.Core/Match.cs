@@ -7,7 +7,8 @@ public enum MatchPhase { Play, GoalScored, HalfTime, FullTime }
 
 public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Penalty }
 
-public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher, Dog, Burst, RefKo }
+public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher, Dog, Burst, RefKo,
+    Bicycle, DivingHeader, Scissor, SlideFinish, FirstTime, JumpHeader }
 
 public enum FireState { None, Smoking, Burning }
 
@@ -43,6 +44,7 @@ public enum Sfx
     LongWhistle = 64,
     Tackle = 128,
     Bang = 256,
+    Flair = 512,
 }
 
 /// <summary>
@@ -431,6 +433,7 @@ public sealed partial class Match
         }
 
         PhaseTimer += Dt;
+        TickFlair();
         switch (Phase)
         {
             case MatchPhase.Play: StepPlay(); break;
@@ -1182,6 +1185,7 @@ public sealed partial class Match
             bool diving = p.State == PlayerState.Diving;
             if (p.State != PlayerState.Normal && !diving) continue;
             if (p.NoTouch > 0f || p.Stun > 0f) continue;
+            if (p.Team.Human is { FlairArm: > 0f } fc && fc.Controlled == p) continue;   // waiting to strike it
 
             bool keeperHands = p.IsKeeper && p.Team.InOwnBox(Ball.Pos);
             float reach = keeperHands ? (diving ? 1.7f : 1.05f) : ControlReach(p);
@@ -1237,6 +1241,7 @@ public sealed partial class Match
                 float prob = ownPass ? 1f : Math.Clamp(0.95f - MathF.Max(0f, speed - 16f) * 0.028f - (Ball.Z > 1.9f ? 0.12f : 0f), 0.25f, 0.95f);
                 if (Wet && !ownPass) prob -= 0.06f;
                 if (p.Trait == Trait.Butterfingers && !ownPass) prob -= 0.12f;
+                if (Ball.KickId == _flairKick) prob -= FlairSaveMalus;   // a showpiece is harder to read
                 p.SaveRollOk = _rng.NextSingle() < prob;
             }
 
@@ -1296,6 +1301,11 @@ public sealed partial class Match
             return;
         }
 
+        if (p.Team.Human is { } hc && hc.Controlled == p)
+        {
+            hc.SinceGain = 0f;
+            hc.GainFromPass = Ball.LastTouch is { } lt && lt.Team == p.Team && lt != p;
+        }
         Ball.Owner = p;
         Ball.LastTouch = p;
         Ball.IntendedReceiver = null;
@@ -1382,6 +1392,7 @@ public sealed partial class Match
             if (c == null) continue;
 
             c.SinceSwitch += Dt;
+            c.SinceGain += Dt;
             if (c.Swipe != null && (c.SwipeAge += Dt) > HumanController.SwipeLifetime) c.Swipe = null;
 
             // 1) Forced: whoever has the ball, takes the set piece or is receiving your pass.
@@ -1403,7 +1414,7 @@ public sealed partial class Match
             var owner = Ball.Owner;
             bool turnover = owner != null && owner.Team != t && c.LastBallOwner?.Team != owner.Team;
             c.LastBallOwner = owner ?? c.LastBallOwner;
-            if (cur is { State: PlayerState.Sliding }) continue;
+            if (cur is { State: PlayerState.Sliding or PlayerState.Flair } || c.FlairArm > 0f) continue;
             var best = NearestToBall(t);
             if (cur == null || cur.IsKeeper || cur.State == PlayerState.Down)
             {
@@ -1530,6 +1541,9 @@ public sealed partial class Match
             case PlayerState.Celebrating:
                 p.SetState(PlayerState.Normal);
                 break;
+            case PlayerState.Flair:
+                UpdateFlairPlayer(p);
+                return;
         }
 
         if (p.Stun > 0f)
@@ -1716,9 +1730,13 @@ public sealed partial class Match
             else c.AftertouchTimer = 0f;
         }
 
+        UpdateFlairArm(p, c);
+        if (p.State == PlayerState.Flair) return;
+
         if (c.Swipe is { } sw && p.State == PlayerState.Normal)
         {
             c.Swipe = null;
+            if (owns && TryFirstTimeAfterGain(p, c, sw.Dir)) return;
             if (owns && !Ball.InHands)
             {
                 c.Charging = false;
@@ -1759,6 +1777,7 @@ public sealed partial class Match
             c.Charging = true;
             c.ChargeTime = 0f;
         }
+        else if (!owns && TryFlair(p, c, p.Facing)) { }
         else if (!owns && Ball.Owner == null && TryVolley(p, c)) { }
         else if (!owns && Vector2.Distance(p.Pos, Ball.Pos) > HumanController.ManualSwitchDistance)
         {
@@ -2329,6 +2348,7 @@ public sealed partial class Match
     /// </summary>
     public void Debug(string command)
     {
+        if (command.StartsWith("flair:")) { DebugFlair(command[6..]); return; }
         if (Phase != MatchPhase.Play) return;
         var near = (Team t) => t.Players.Where(p => !p.IsKeeper).MinBy(p => Vector2.DistanceSquared(p.Pos, Ball.Pos))!;
         switch (command)

@@ -32,6 +32,12 @@ public sealed class HumanController
     public Vector2 SwitchDir;
     /// <summary>The last player seen on the ball, to spot the moment it is lost (an instant change).</summary>
     public Player? LastBallOwner;
+    /// <summary>A showpiece booked by a swipe just before the ball arrives: seconds left, and the swipe's direction.</summary>
+    public float FlairArm;
+    public Vector2 FlairDir;
+    /// <summary>Seconds since the controlled player took the ball, and whether it came from a team-mate.</summary>
+    public float SinceGain = 99f;
+    public bool GainFromPass;
 
     internal void SwitchTo(Player p)
     {

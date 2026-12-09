@@ -14,16 +14,19 @@ const L = {
   MenuPage: 26, OptWeather: 27, OptLong: 28, OptHoles: 29, OptFire: 30, Training: 31, PitchHalfLength: 32,
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
   HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69, OptMishaps: 70,
-  PlayersStart: 72, Stride: 8,
+  FlairKind: 71, FlairX: 72, FlairY: 73, FlairZ: 74, FlairAge: 75,
+  PlayersStart: 80, Stride: 8,
 };
-const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Cuffed: 1024 };
+const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024 };
+/** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
+const FLAIR = { Bicycle: 1, DivingHeader: 2, Scissor: 3, SlideFinish: 4, FirstTime: 5, JumpHeader: 6 };
 const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6, Van: 7,
   Referee: 8, Coach: 9, Dog: 10, Steward: 11, BallBoy: 12, Mower: 13, Pigeon: 14, BurstBall: 15 };
 const REF_STATE = { Normal: 0, Down: 1, Dizzy: 2, Pointing: 3 };
 const MOOD = { Calm: 0, Joy: 1, Rage: 2 };
 const ARREST = { VanIn: 0, CopsOut: 1, Cuffing: 2, Escort: 3, Boarding: 4, VanOut: 5 };   // Scene arrest phases
 const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3 };   // Scene.StretcherStage
-const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128, Bang: 256 };
+const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128, Bang: 256, Flair: 512 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
 
 // ---------------------------------------------------------------- screen and world
@@ -453,6 +456,7 @@ function draw(f) {
   const ballY = f[L.BallY];
   if (f[L.Screen] === 1 || n > 0) sprites.push({ kind: 1, y: ballY + 0.01 });
   sprites.sort((a, b) => a.y - b.y);
+  drawFlairEffects(f, false);
 
   for (const s of sprites) {
     if (s.kind === 1) { if (f[L.BallZ] > -0.5) drawBall(f[L.BallX], ballY, f[L.BallZ], time, weather === W.Snow, f[L.FireState]); }
@@ -461,11 +465,13 @@ function draw(f) {
     else if (f[s.o + 5] & F.InHole) drawInHole(SX(f[s.o]), SY(f[s.o + 1]), f[s.o + 2], f[s.o + 6], time);
     else {
       const o = s.o;
+      const hm = f[o + 7] & 3;
       drawPlayer(SX(f[o]), SY(f[o + 1]), f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7],
-        f[o + 7] === 1 ? f[L.Power1] : f[o + 7] === 2 ? f[L.Power2] : 0);
+        hm === 1 ? f[L.Power1] : hm === 2 ? f[L.Power2] : 0);
     }
   }
   drawGoal(1, time);
+  drawFlairEffects(f, true);
   drawTraitTag(f, time);
   drawWeather(f, weather, time);
 
@@ -1255,7 +1261,9 @@ function drawBall(x, y, z, time, orange = false, fire = 0) {
   drawFire(sx, top, fire, time, x, y);
 }
 
-function drawPlayer(sx, sy, team, dir, frameNo, flags, number, marker, power) {
+function drawPlayer(sx, sy, team, dir, frameNo, flags, number, slot, power) {
+  const marker = slot & 3;
+  const flair = (flags & F.Flair) ? (slot >> 2) & 15 : 0, flairStage = (slot >> 6) & 3;
   const keeper = flags & F.Keeper;
   const kit = keeper ? KEEPER_KITS[team] : KITS[team];
   const skin = SKINS[(number * 7 + team * 3) % SKINS.length];
@@ -1263,7 +1271,7 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, marker, power) {
 
   // Cast shadow, falling diagonally to the bottom right (lying players get a flat one).
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  if (flags & (F.Sliding | F.Down | F.Diving)) ctx.fillRect(sx - 4, sy, 9, 1);
+  if (flags & (F.Sliding | F.Down | F.Diving | F.Flair)) ctx.fillRect(sx - 4, sy, 9, 1);
   else {
     ctx.fillRect(sx - 1, sy, 4, 1);
     ctx.fillRect(sx + 1, sy + 1, 4, 1);
@@ -1281,7 +1289,9 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, marker, power) {
     rectPx(sx - 3, sy + 2, 1, 1, c); rectPx(sx + 3, sy + 2, 1, 1, c);
   }
 
-  if (flags & (F.Sliding | F.Down | F.Diving)) {
+  if (flair) {
+    drawFlair(sx, sy, dir, flair, flairStage, kit, skin, hair);
+  } else if (flags & (F.Sliding | F.Down | F.Diving)) {
     drawLying(sx, sy, dir, flags, kit, skin, hair);
   } else {
     drawStanding(sx, sy, dir, frameNo, flags, kit, skin, hair);
@@ -1351,6 +1361,100 @@ function drawStanding(sx, sy, dir, frameNo, flags, kit, skin, hair) {
   if (facingUp) rectPx(sx - 1, sy - 10, 2, 1, hair);
   else if (dir === 0) rectPx(sx - 1, sy - 10, 1, 1, hair);
   else if (dir === 4) rectPx(sx, sy - 10, 1, 1, hair);
+}
+
+/**
+ * A showpiece, by stage 0-3 (take-off, the strike, coming down, on the floor). The acrobatic ones are
+ * drawn side-on, towards the side the player faces; the dive and the slide reuse the lying poses.
+ */
+function drawFlair(sx, sy, dir, kind, stage, kit, skin, hair) {
+  const a = dir * Math.PI / 4, fx = Math.cos(a);
+  const s = fx < -0.3 ? -1 : 1;
+  if (kind === FLAIR.DivingHeader) {
+    const air = [2, 4, 2, 0][stage];
+    drawLying(sx, sy + 4 - air, dir, F.Diving, kit, skin, hair);
+    return;
+  }
+  if (kind === FLAIR.SlideFinish) {
+    drawLying(sx, sy, dir, F.Sliding, kit, skin, hair);
+    return;
+  }
+  if (kind === FLAIR.JumpHeader) {
+    const air = [3, 6, 4, 1][stage];
+    drawStanding(sx, sy - air, dir, 0, F.Celebrating, kit, skin, hair);   // arms up for the leap
+    return;
+  }
+  if (kind === FLAIR.FirstTime) {
+    drawStanding(sx, sy, dir, 0, 0, kit, skin, hair);
+    const P = (dx, dy, w, h, c) => rectPx(s > 0 ? sx + dx : sx - dx - w + 1, sy + dy, w, h, c);
+    if (stage < 2) { P(1, -4, 3, 1, kit.legs || skin); P(4, -4, 1, 1, kit.socks); }    // the boot goes through the ball
+    else { P(1, -6, 2, 1, kit.legs || skin); P(3, -7, 1, 1, kit.socks); }              // follow-through, high
+    return;
+  }
+  if (stage === 3) {   // back down on the grass
+    drawLying(sx, sy, kind === FLAIR.Bicycle ? (dir + 4) & 7 : dir, F.Sliding, kit, skin, hair);
+    return;
+  }
+  const air = kind === FLAIR.Bicycle ? [3, 6, 4][stage] : [2, 4, 2][stage];
+  const y0 = sy - air;
+  const P = (dx, dy, w, h, c) => rectPx(s > 0 ? sx + dx : sx - dx - w + 1, y0 + dy, w, h, c);
+  const leg = kit.legs || skin;
+  if (kind === FLAIR.Bicycle) {
+    if (stage === 0) {        // leaning back, one leg swinging up
+      P(-3, -10, 2, 2, skin); P(-3, -11, 2, 1, hair);
+      P(-2, -8, 3, 3, kit.shirt); P(-1, -5, 3, 2, kit.shorts);
+      P(2, -6, 3, 1, leg); P(5, -6, 1, 1, kit.socks);
+      P(-1, -3, 1, 2, leg); P(-1, -1, 1, 1, kit.socks);
+      P(-4, -8, 1, 2, skin);
+    } else {                  // flat in the air, back to the ground, the boot up over the head
+      P(-7, -3, 2, 2, skin); P(-8, -3, 1, 2, hair);
+      P(-5, -4, 4, 3, kit.shirt); P(-1, -4, 2, 3, kit.shorts);
+      if (stage === 1) { P(1, -9, 1, 5, leg); P(0, -10, 2, 1, kit.socks); P(1, -3, 3, 1, leg); P(4, -3, 1, 1, kit.socks); }
+      else { P(-1, -8, 1, 4, leg); P(-2, -9, 2, 1, kit.socks); P(1, -2, 3, 1, leg); P(4, -2, 1, 1, kit.socks); }
+      P(-4, -1, 1, 2, skin); P(-2, -1, 1, 2, skin);   // arms down to break the fall
+    }
+  } else {   // scissor kick: side-on, tilted, the striking leg straight out at ball height
+    P(-4, -9, 2, 2, skin); P(-4, -10, 2, 1, hair);
+    P(-3, -7, 3, 3, kit.shirt); P(0, -6, 2, 2, kit.shorts);
+    if (stage === 1) { P(2, -6, 4, 1, leg); P(6, -6, 1, 1, kit.socks); P(0, -4, 1, 3, leg); P(0, -1, 1, 1, kit.socks); }
+    else { P(2, -5, 2, 1, leg); P(4, -5, 1, 1, kit.socks); P(-1, -4, 1, 3, leg); P(-1, -1, 1, 1, kit.socks); }
+    P(-5, -7, 1, 2, skin); P(1, -9, 1, 2, skin);
+  }
+}
+
+// Showpiece effects: an impact flash where the ball was struck and a streak behind the ball.
+const flairTrail = [];
+function drawFlairEffects(f, front) {
+  const kind = f[L.FlairKind], age = f[L.FlairAge];
+  if (!front) {
+    if (!kind) { flairTrail.length = 0; return; }
+    const z = Math.max(0, f[L.BallZ]);
+    flairTrail.push([SX(f[L.BallX]), SY(f[L.BallY]) - Math.round(z * S) - 2]);
+    if (flairTrail.length > 12) flairTrail.shift();
+    const fade = Math.max(0, 1 - age / 1.2);
+    for (let i = 0; i < flairTrail.length - 1; i++) {
+      const [x, y] = flairTrail[i], k = i / flairTrail.length;
+      ctx.globalAlpha = fade * (0.25 + 0.6 * k);
+      rectPx(x - 1, y - 1, 3, 3, k > 0.6 ? '#fff4a0' : '#ffb000');
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  if (!kind || age > 0.4) return;
+  const cx = SX(f[L.FlairX]), cy = SY(f[L.FlairY]) - Math.round(f[L.FlairZ] * S) - 2;
+  const r = 3 + Math.round(age * 40);
+  for (let i = 0; i < 8; i++) {
+    const an = i * Math.PI / 4 + 0.2, dx = Math.cos(an), dy = Math.sin(an);
+    for (let k = 0; k < 3; k++) {
+      const rr = r + k * 2;
+      rectPx(cx + Math.round(dx * rr), cy + Math.round(dy * rr), 1, 1, (i + k) % 2 ? '#ffffff' : '#ffe14d');
+    }
+  }
+  if (age < 0.07) {   // one frame of white: the impact
+    ctx.globalAlpha = 0.35;
+    rectPx(0, 0, VW, VH, '#ffffff');
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawLying(sx, sy, dir, flags, kit, skin, hair) {
@@ -1530,7 +1634,7 @@ function drawRadar(f, time) {
   for (let i = 0; i < f[L.PlayerCount]; i++) {
     const o = L.PlayersStart + i * L.Stride;
     const kit = (f[o + 5] & F.Keeper) ? KEEPER_KITS[f[o + 2]] : KITS[f[o + 2]];
-    const dot = (f[o + 5] & F.Cone) ? '#ff7a1a' : f[o + 7] ? MARKERS[f[o + 7]] : kit.dot;
+    const dot = (f[o + 5] & F.Cone) ? '#ff7a1a' : (f[o + 7] & 3) ? MARKERS[f[o + 7] & 3] : kit.dot;
     if (inRadar(f[o + 1]) && !(f[o + 5] & F.Actor)) rectPx(RX(f[o]), RY(f[o + 1]), 1, 1, dot);
   }
   if (inRadar(f[L.BallY]) && Math.floor(time * 6) % 2 === 0) rectPx(RX(f[L.BallX]), RY(f[L.BallY]), f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? 2 : 1, f[L.FireState] === 2 ? '#ff5a1a' : '#ffffff');
@@ -1688,6 +1792,11 @@ const audio = (() => {
     whistle: (long) => tone(2900, long ? 1.0 : 0.3, 0.18, 'sine', 120),
     goal: () => { crowd(0.9, 0.05); setTimeout(() => crowd(0.12, 1.2), 2200); },
     save: () => { crowd(0.45, 0.05); setTimeout(() => crowd(0.12, 0.8), 700); },
+    flair: () => {
+      noise(0.4, 2500, 0.5, 'highpass');
+      [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => tone(n, 0.09, 0.12, 'square'), i * 55));
+      crowd(0.6, 0.05); setTimeout(() => crowd(0.12, 1.0), 1300);
+    },
     crowd,
     get ready() { return !!ac; },
   };
@@ -1712,4 +1821,5 @@ function sound(f) {
   if (e & SFX.LongWhistle) audio.whistle(true);
   if (e & SFX.Goal) audio.goal();
   if (e & SFX.Save) audio.save();
+  if (e & SFX.Flair) audio.flair();
 }

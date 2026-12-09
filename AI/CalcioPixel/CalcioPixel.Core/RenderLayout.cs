@@ -57,8 +57,13 @@ public static class RenderLayout
     public const int FeedbackRequests = 68;   // bumps when FEEDBACK is chosen in the menu
     public const int TwoPlayers = 69;    // 1 if the main menu shows 2 PLAYERS
     public const int OptMishaps = 70;    // Mishaps enum chosen in the options
+    public const int FlairKind = 71;     // FlairKind of a showpiece just struck (0 none / over)
+    public const int FlairX = 72;        // where it was struck (x, y, height) and how long ago, s
+    public const int FlairY = 73;
+    public const int FlairZ = 74;
+    public const int FlairAge = 75;
 
-    public const int PlayersStart = 72;
+    public const int PlayersStart = 80;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
     public const int MaxSprites = 56;   // 22 players + cones, scene actors, referee, coaches, pigeons...
@@ -73,6 +78,8 @@ public static class RenderLayout
     public const int FlagCelebrating = 32;
     public const int FlagCone = 64;
     public const int FlagInHole = 128;
+    /// <summary>Doing a showpiece: marker slot = human (0-2) + 4 * FlairKind + 64 * animation stage (0-3).</summary>
+    public const int FlagFlair = 512;
     /// <summary>
     /// A scene actor, not a player: the kind is in the marker slot (low 4 bits), plus 16 when the
     /// injured man is on the stretcher / the player is in handcuffs, plus 32 * the scene phase.

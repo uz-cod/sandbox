@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace CalcioPixel.Core;
 
-public enum PlayerState { Normal, Sliding, Down, Diving, Celebrating }
+public enum PlayerState { Normal, Sliding, Down, Diving, Celebrating, Flair }
 
 public sealed class Player
 {
@@ -59,6 +59,10 @@ public sealed class Player
     public bool SlideFouled;
     public float FrozenTimer;   // keeper rooted to the spot (a penalty guess "stay in the middle")
     public int Yellows;
+    /// <summary>The showpiece being performed (state <see cref="PlayerState.Flair"/>).</summary>
+    public FlairKind Flair;
+    internal Vector2 FlairAim;
+    internal bool FlairPending;
     public bool SentOff;
 
     public int AnimFrame => (int)(AnimDistance * 2.2f) & 3;

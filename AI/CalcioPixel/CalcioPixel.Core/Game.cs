@@ -20,6 +20,8 @@ public sealed class Game
     private readonly Pad _menuPad = new();
     private Buttons _pending1, _pending2;
     private float _accumulator;
+    /// <summary>Game speed during a showpiece's slow motion.</summary>
+    public const float SlowMotion = 0.35f;
     private float _time;
 
     public GameScreen Screen { get; private set; } = GameScreen.Menu;
@@ -58,7 +60,8 @@ public sealed class Game
         // until at least one tick has seen it.
         _pending1 |= p1;
         _pending2 |= p2;
-        _accumulator += Math.Min(dt, 0.1f);
+        // A showpiece plays in slow motion for a moment.
+        _accumulator += Math.Min(dt, 0.1f) * (Screen == GameScreen.Match && Match is { SlowMo: > 0f } ? SlowMotion : 1f);
         while (_accumulator >= Match.Dt)
         {
             _accumulator -= Match.Dt;
@@ -329,6 +332,11 @@ public sealed class Game
         buf[RenderLayout.WindX] = m.Wind.X;
         buf[RenderLayout.WindY] = m.Wind.Y;
         m.Events = Sfx.None;
+        buf[RenderLayout.FlairKind] = m.FlairAge < 1.2f ? (int)m.LastFlair : 0;
+        buf[RenderLayout.FlairX] = m.FlairSpot.X;
+        buf[RenderLayout.FlairY] = m.FlairSpot.Y;
+        buf[RenderLayout.FlairZ] = m.FlairSpot.Z;
+        buf[RenderLayout.FlairAge] = m.FlairAge;
 
         int i = RenderLayout.PlayersStart, n = 0;
         foreach (var p in m.AllPlayers)
@@ -344,6 +352,11 @@ public sealed class Game
 
             int marker = 0;
             if (p.Team.Human?.Controlled == p) marker = p.Team.Human.Index + 1;
+            if (p.State == PlayerState.Flair)
+            {
+                flags |= RenderLayout.FlagFlair;
+                marker += 4 * (int)p.Flair + 64 * Match.FlairStage(p);
+            }
 
             buf[i + 0] = p.Pos.X;
             buf[i + 1] = p.Pos.Y;

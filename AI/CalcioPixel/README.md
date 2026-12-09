@@ -108,6 +108,24 @@ another area of the keyboard) or a gamepad.
 * **Without the ball**: if the ball comes at you (even high), fire = volley or header in the stick's
   direction; within 6 m of the ball fire = slide tackle; further away fire = **switch player**, to
   the team-mate nearest the ball.
+* **Showpiece finishes** (*colpi d'autore*): within 32 m of their goal, when a team-mate's pass or cross
+  is coming to you, fire / swipe **just before it arrives** (up to 0.6 s: the move is booked, the
+  player waits for the ball instead of trapping it) or within 0.3 s of an ordinary first touch.
+  What he does depends on how the ball arrives:
+
+  | ball arrives | move |
+  |---|---|
+  | at his feet (or after a first touch) | **first-time strike** |
+  | along the ground, passing 1-3.5 m away | **sliding finish** |
+  | at knee/waist height, passing 1-3.5 m away | **diving header** |
+  | waist high from the side | **scissor kick** |
+  | head high or above, over his shoulder (back to goal) | **bicycle kick** |
+  | head high or above, otherwise | **towering header** |
+
+  The strike goes where the swipe's line meets the goal line (inside the posts, a little scatter),
+  hard and pitched for the move (headers bounce down); a line straight at the keeper is placed past
+  him, and the keeper is 30% less likely to hold it. Slow motion, an impact flash, a streak behind
+  the ball, the move's name on screen and the crowd. Missed timing = an ordinary reception.
 * **Slide tackles and fouls**: take the man before the ball (ball not within reach of the boot) and
   it is a foul; take the ball but from behind and the referee blows one time in three. A tackle from
   behind risks a card much more (yellow 45%, straight red 7%) than one from the side or front
@@ -147,7 +165,8 @@ Controls designed for a phone held sideways (`wwwroot/js/touch.js`), active from
   * **curved swipe** = bending shot: the ball starts out wide and the spin brings it back in, like
     the finger did. Full spin when the curve bulges 18% of its length from the chord; under 4% it is
     ignored (a rotating thumb always draws a slight arc);
-  * **without the ball** a swipe is a "fire" in its direction: slide tackle, volley or header;
+  * **without the ball** a swipe is a "fire" in its direction: slide tackle, volley or header, or a
+    **showpiece finish** on a team-mate's ball near goal (see above);
   * set pieces work the same (penalty: the swipe picks the spot, even off target).
 * **Menu**: tap the rows (on the length row, left half = shorter, right half = longer). In a match
   there is a pause button at the top; in pause RESUME and MENU.
@@ -258,7 +277,9 @@ Always on in matches (not in training):
 With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot')`
 to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,
 a sending-off with arrest, or a shot into the top corner (to watch the net bulge); and
-`'dog' | 'burst' | 'refko' | 'mower' | 'pigeons' | 'bar'` to start a mishap now.
+`'dog' | 'burst' | 'refko' | 'mower' | 'pigeons' | 'bar'` to start a mishap now; `'flair:bicycle'`
+(also `diving`, `scissor`, `slide`, `firsttime`, `header`) has a team-mate put in the ball for that
+showpiece, already booked.
 
 ## Architecture
 
