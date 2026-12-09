@@ -147,6 +147,10 @@ another area of the keyboard) or a gamepad.
      you lose the ball, then every 0.25 s with a 1.5 m edge; within 3.5 m of the ball it never takes
      control away (you are about to tackle);
   4. or when you ask with fire away from the ball (same choice as above).
+* **Teammates without the ball get free** (`Support.cs`): every 0.45 s each outfielder of the team
+  in possession tries a 5×4 grid of spots around his formation place and moves to the best one: a
+  clear passing lane from the carrier, room from the nearest opponent, 7-28 m from the ball, not on
+  top of a teammate, a little bonus for going forward. Keepers and set pieces keep the old positions.
 * Keepers are CPU-controlled. The keeper predicts the path **without** spin: bending shots are the
   best way to beat him.
 
@@ -358,3 +362,10 @@ Android 7+ (minSdk 24, firma v2), orizzontale a schermo intero. La chiave di tes
 L'APK pubblicato è `android/dist/uz-soccer.apk` (committato già firmato, come `lecco-3d/dist`): il
 workflow di Pages lo copia in https://uz-cod.github.io/sandbox/calcio-pixel/uz-soccer.apk. Per
 aggiornarlo: `android/build.sh android/dist/uz-soccer.apk` con la stessa chiave, poi commit.
+
+**Tasto indietro** (`MainActivity.onBackPressed` → `window.uzBack()` → `GameHost.Back()` →
+`Game.Back()`): non chiude mai l'app al primo colpo. In partita/allenamento il primo back mette in
+pausa (con la scritta "INDIETRO DI NUOVO: MENU INIZIALE"), il secondo dalla pausa torna al menu; a
+fine partita va subito al menu. Nel menu da OPZIONI/lingua torna alla pagina principale; lì il primo
+back mostra "PREMI DI NUOVO INDIETRO PER USCIRE" per 3 s (annullato da qualunque altro tasto o tocco)
+e il secondo chiude l'app. Se la pagina non ha ancora caricato l'hook, back chiude come al solito.

@@ -5,11 +5,13 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.ValueCallback;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.InputStream;
+import java.lang.reflect.Method;
 import java.net.URLDecoder;
 
 /** Hosts the Blazor build bundled in assets/www, served from a fake https origin. */
@@ -78,8 +80,24 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); web.onPause(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); }
 
+    /**
+     * Back never closes the app straight away: the game decides (window.uzBack). In a match it
+     * pauses, then goes to the menu; on the main menu it asks, then answers 'exit'. If the page has
+     * not loaded the hook yet, back closes the app as usual.
+     * evaluateJavascript is API 19 and the build compiles against older stubs: call it by reflection.
+     */
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+        try {
+            Method eval = WebView.class.getMethod("evaluateJavascript", String.class, ValueCallback.class);
+            eval.invoke(web, "window.uzBack ? uzBack() : 'exit'", new ValueCallback<String>() {
+                @Override
+                public void onReceiveValue(String result) {
+                    if ("\"exit\"".equals(result)) finish();
+                }
+            });
+        } catch (Exception e) {
+            finish();
+        }
     }
 }

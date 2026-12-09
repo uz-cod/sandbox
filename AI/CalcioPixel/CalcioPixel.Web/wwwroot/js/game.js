@@ -14,7 +14,7 @@ const L = {
   MenuPage: 26, OptWeather: 27, OptLong: 28, OptHoles: 29, OptFire: 30, Training: 31, PitchHalfLength: 32,
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
   HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69, OptMishaps: 70,
-  FlairKind: 71, FlairX: 72, FlairY: 73, FlairZ: 74, FlairAge: 75,
+  FlairKind: 71, FlairX: 72, FlairY: 73, FlairZ: 74, FlairAge: 75, ExitAsk: 76,
   PlayersStart: 80, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024 };
@@ -34,6 +34,8 @@ const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 }
 // match on a phone held in landscape it takes the screen's shape (see layout()).
 const BASE_W = 384, BASE_H = 288;
 let VW = BASE_W, VH = BASE_H;
+/** Running inside the Android app (its WebView serves the game from this origin). */
+const IN_APP = location.host === 'appassets.androidplatform.net';
 const S = 6;                  // pixels per metre
 const HW = 34;                // pitch half width
 let HL = 52.5;                // pitch half length: the match sets it (the long pitch option)
@@ -101,6 +103,8 @@ export async function start() {
   const runtime = globalThis.Blazor?.runtime ?? await globalThis.getDotnetRuntime(0);
   const exports = await runtime.getAssemblyExports('CalcioPixel.Web.dll');
   host = exports.CalcioPixel.Web.GameHost;
+  // The Android app's back button asks here (MainActivity.onBackPressed): 'exit' closes the app.
+  globalThis.uzBack = () => (host.Back() ? 'exit' : 'stay');
   try { version = host.Version(); } catch { version = ''; }
   restoreSettings();
   resize();   // now C# can be told the view size
@@ -1579,6 +1583,7 @@ function drawHudCommon(f, time) {
     textCentered(tx.paused, 120, '#ffffff', 4);
     if (!touchEnabled()) textCentered(tx.pauseKeys, 150, '#cccccc', 1);
     if (!touchEnabled()) drawKeyTest(180);
+    if (IN_APP) textCentered(tx.backToMenu, VH - 30, '#ffe14d', 1);
 
   }
 
@@ -1686,6 +1691,11 @@ function drawMenu(f, time) {
   textCentered(tx.footer, 274, '#6e7d91', 1, null);
   // Which build is this? Lets testers see at a glance that the new version has loaded.
   if (version) text(version, VW - textWidth(version) - 3, 281, '#6e7d91', 1, null);
+  // Android back on the main page: a second press within a few seconds closes the app.
+  if (f[L.ExitAsk] > 0) {
+    rectPx(0, 176, VW, 18, 'rgba(0,0,0,0.85)');
+    textCentered(tx.backToQuit, 181, '#ffe14d', 1);
+  }
 }
 
 // The game's emblem, as in the icon: a big pixel ball with UZ on it, bouncing.

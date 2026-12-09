@@ -54,6 +54,10 @@ public static partial class GameHost
     [JSExport]
     internal static void Debug(string command) => TheGame.Debug(command);
 
+    /// <summary>System back button (the Android app calls it); true = close the app.</summary>
+    [JSExport]
+    internal static bool Back() => TheGame.Back();
+
     [JSExport]
     internal static void Frame(double dtMs, int p1, int p2)
     {

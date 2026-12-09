@@ -49,6 +49,10 @@ public sealed class Game
     public bool OptFireBall { get; set; }
     public Mishaps OptMishaps { get; set; } = Mishaps.Sometimes;
     public bool Paused { get; private set; }
+    /// <summary>Seconds left on the "back again to quit" prompt of the main menu (0 = not asked).</summary>
+    public float ExitAsk { get; private set; }
+    /// <summary>How long the quit prompt waits for the second back press.</summary>
+    public const float ExitAskTime = 3f;
     public Match? Match { get; private set; }
     /// <summary>CPU vs CPU match that plays behind the menu.</summary>
     public Match Demo { get; private set; } = new(90f, 0);
@@ -78,6 +82,8 @@ public sealed class Game
 
         if (Screen == GameScreen.Menu)
         {
+            // The quit prompt lapses on its own, or as soon as the menu is used for something else.
+            if (ExitAsk > 0f) ExitAsk = _menuPad.Now != Buttons.None ? 0f : MathF.Max(0f, ExitAsk - Match.Dt);
             TickMenu();
             Demo.Step(Buttons.None, Buttons.None);
             Demo.Events = Sfx.None;   // the demo plays silently
@@ -103,6 +109,35 @@ public sealed class Game
 
         if (m.Phase == MatchPhase.FullTime && m.PhaseTimer > 2f && _menuPad.Pressed(Buttons.Fire))
             Screen = GameScreen.Menu;
+    }
+
+    /// <summary>
+    /// The system back button (Android). In a match the first press pauses and the second, from the
+    /// pause, goes back to the main menu (after full time it goes straight there). In the menu it
+    /// climbs back to the main page; there the first press asks and a second one within
+    /// <see cref="ExitAskTime"/> seconds confirms. Returns true when the app should close.
+    /// </summary>
+    public bool Back()
+    {
+        if (Screen == GameScreen.Match)
+        {
+            if (Paused || Match is { Phase: MatchPhase.FullTime })
+            {
+                Screen = GameScreen.Menu;
+                Paused = false;
+                ExitAsk = 0f;
+            }
+            else Paused = true;
+            return false;
+        }
+        switch (MenuPage)
+        {
+            case 1: OpenPage(0, MainRow(4)); return false;
+            case 2: OpenPage(0, 0); return false;   // keeps the language under the cursor
+        }
+        if (ExitAsk > 0f) return true;
+        ExitAsk = ExitAskTime;
+        return false;
     }
 
     // Main page:  0 TRAINING, 1 1 PLAYER, 2 2 PLAYERS, 3 MATCH LENGTH, 4 OPTIONS, 5 FEEDBACK
@@ -208,6 +243,7 @@ public sealed class Game
     public void MenuTouch(int item, int side)
     {
         if (Screen != GameScreen.Menu || item < 0 || item >= MenuRows) return;
+        ExitAsk = 0f;
         // On the language page a row is chosen by moving onto it first, so the texts change as you go.
         if (MenuPage == 2 && item != MenuIndex) { MenuIndex = item; Language = item; return; }
         Activate(item, side < 0 ? -1 : 1);
@@ -280,6 +316,7 @@ public sealed class Game
         buf[RenderLayout.DurationMinutes] = Durations[DurationIndex];
         buf[RenderLayout.Humans] = Humans;
         buf[RenderLayout.Paused] = Paused ? 1 : 0;
+        buf[RenderLayout.ExitAsk] = ExitAsk;
         buf[RenderLayout.Time] = _time;
         buf[RenderLayout.MenuPage] = MenuPage;
         buf[RenderLayout.Language] = Language;

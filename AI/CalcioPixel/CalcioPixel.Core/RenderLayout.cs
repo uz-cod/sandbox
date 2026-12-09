@@ -62,6 +62,7 @@ public static class RenderLayout
     public const int FlairY = 73;
     public const int FlairZ = 74;
     public const int FlairAge = 75;
+    public const int ExitAsk = 76;       // seconds left on the main menu's "back again to quit" prompt
 
     public const int PlayersStart = 80;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
