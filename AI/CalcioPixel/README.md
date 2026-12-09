@@ -234,6 +234,9 @@ the finger's release; from a gamepad the browser may block it. The questions are
   * *Dog invader*: a dog runs on, grabs the ball and zig-zags off with it. Two stewards in hi-vis
     vests chase it, creep up on it from both sides, dive... and crash into each other (stars). The
     dog drops the ball at the referee's feet, sits wagging its tail and trots off.
+    The dog is slower than a player (6.3 m/s against 8): while it has the ball, the player you
+    control (the only one not frozen watching) can run up to it and take it back (within 1.3 m).
+    Then play just goes on, no free kick, the clock runs again and the dog and the stewards leave.
   * *Ball burst*: on the next really hard shot, BANG: the ball whizzes about like a let-go balloon
     and lands flat. A ball boy runs on with a new one and takes the dead one away.
   * *Mower*: the groundsman crosses the pitch on his yellow ride-on mower during play, slowly,
@@ -244,7 +247,8 @@ the finger's release; from a gamepad the browser may block it. The questions are
 
   The dog and the burst ball stop play like the stretcher (players stand
   and watch, the clock stops) and it restarts with a free kick without a wall to the side that had
-  the ball; the mower and the pigeons happen while play goes on.
+  the ball (for the dog only if nobody took the ball back: the free kick is given when it heads for
+  the referee); the mower and the pigeons happen while play goes on.
 
 Always on in matches (not in training):
 

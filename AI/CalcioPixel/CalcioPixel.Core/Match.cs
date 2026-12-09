@@ -457,7 +457,7 @@ public sealed partial class Match
         if (Options.Holes || _holes.Count > 0) UpdateHoles();
         if (Options.FireBall || Fire != FireState.None) UpdateFire();
 
-        if (Restart == RestartKind.None)
+        if (Restart == RestartKind.None && !DogHasBall)   // the ball the dog runs off with is the dog's
         {
             CheckPickup();
             CheckTackles();

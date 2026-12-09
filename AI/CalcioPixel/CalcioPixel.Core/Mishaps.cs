@@ -92,7 +92,9 @@ public abstract class Gag
 /// <summary>
 /// A dog runs on, grabs the ball and zig-zags off with it; two stewards chase it, try to trap it from
 /// both sides and crash into each other. The dog drops the ball at the referee's feet and trots off
-/// wagging its tail.
+/// wagging its tail; the referee restarts with a free kick.
+/// While it trots about with the ball (it is slower than a player) the player you control may run up
+/// and take it off it: play simply goes on from there, and the dog and the stewards leave.
 /// </summary>
 public sealed class DogGag : Gag
 {
@@ -108,7 +110,15 @@ public sealed class DogGag : Gag
     private int _wp;
     private float _stageTime, _downTime = -1f;
     private bool _s1Off, _s2Off, _dogOff;
-    public const float DogSpeed = 10.5f, StewardSpeed = 8.5f, DownTime = 1.8f;
+    public const float DogSpeed = 6.3f, StewardSpeed = 8.5f, ChaseStewardSpeed = 5.8f, DownTime = 1.8f;
+    /// <summary>How close to the dog the player you control must get to take the ball.</summary>
+    public const float StealReach = 1.3f;
+    /// <summary>Somebody took the ball off the dog: play goes on, everyone leaves.</summary>
+    public bool Robbed { get; private set; }
+    /// <summary>The dog has the ball and can still be robbed (until it heads for the referee).</summary>
+    public bool Robbable => Carrying && Now is Stage.Chase or Stage.Trap or Stage.Charge or Stage.Bump;
+    /// <summary>Before the dog heads back to the referee play is not yet a free kick.</summary>
+    public bool BeforeRestart => Now < Stage.Deliver && !Robbed;
 
     /// <param name="spot">Where the set piece will be: the referee stands there and gets the ball.</param>
     public DogGag(Vector2 ball, Vector2 spot, Random rng)
@@ -162,8 +172,8 @@ public sealed class DogGag : Gag
             case Stage.Chase:
                 Vector2 target = _wp < _path.Length ? _path[_wp] : _trap;
                 if (Dog.MoveTo(target, DogSpeed, dt) && ++_wp > _path.Length) Next(Stage.Trap);
-                S1.MoveTo(Dog.Pos + new Vector2(0f, -1f), StewardSpeed, dt);
-                S2.MoveTo(Dog.Pos + new Vector2(0f, 1f), StewardSpeed, dt);
+                S1.MoveTo(Dog.Pos + new Vector2(0f, -1f), ChaseStewardSpeed, dt);
+                S2.MoveTo(Dog.Pos + new Vector2(0f, 1f), ChaseStewardSpeed, dt);
                 break;
             case Stage.Trap:
             {
@@ -195,7 +205,11 @@ public sealed class DogGag : Gag
             }
             case Stage.Bump:
                 Dog.Look((S1.Pos + S2.Pos) * 0.5f);
-                if (_stageTime > 0.9f) Next(Stage.Deliver);
+                if (_stageTime > 0.9f)
+                {
+                    m.DogGoesToReferee(_spot);   // nobody stopped it: now it is a free kick
+                    Next(Stage.Deliver);
+                }
                 break;
             case Stage.Deliver:
                 if (Dog.MoveTo(_spot + new Vector2(-0.9f, 0.3f), 7f, dt))
@@ -212,6 +226,15 @@ public sealed class DogGag : Gag
             case Stage.Leave:
                 _dogOff = Dog.MoveTo(new Vector2(MathF.Sign(Dog.Pos.X == 0f ? 1f : Dog.Pos.X) * (HalfWidth + 7f), Dog.Pos.Y), 7.5f, dt);
                 break;
+        }
+
+        if (Robbable && m.DogThief(Dog.Pos) is { } thief)
+        {
+            Carrying = false;
+            Robbed = true;
+            m.RobDog(thief);
+            if (_downTime < 0f) _downTime = DownTime;   // the stewards give up and walk off at once
+            Next(Stage.Leave);
         }
 
         // Once they have picked themselves up, the stewards limp off.
@@ -733,7 +756,7 @@ public sealed partial class Match
         Ball.Z = 0f;
         var dog = new DogGag(Ball.Pos, spot, _rng);
         _gags.Add(dog);
-        AwardRestart(RestartKind.FreeKick, team, spot, MatchMessage.None, wall: false);
+        _dogTeam = team;   // the free kick comes only if nobody gets the ball back off the dog
         Ball.Vel = Vector2.Zero;
         if (Referee != null)
         {
@@ -741,6 +764,42 @@ public sealed partial class Match
             Referee.W.Pos = spot + new Vector2(0.4f, -0.5f);
         }
     }
+
+    private Team? _dogTeam;
+
+    /// <summary>A dog has (or is about to grab) the ball and play has not become a free kick yet.</summary>
+    internal bool DogHasBall => _gags.OfType<DogGag>().Any(g => g.BeforeRestart);
+
+    /// <summary>The dog got away with it and trots to the referee: free kick to the side that had the ball.</summary>
+    internal void DogGoesToReferee(Vector2 spot)
+    {
+        AwardRestart(RestartKind.FreeKick, _dogTeam ?? Teams[0], spot, MatchMessage.None, wall: false);
+        Ball.Vel = Vector2.Zero;
+    }
+
+    /// <summary>A player the human controls close enough to the dog to take the ball off it.</summary>
+    internal Player? DogThief(Vector2 dog)
+    {
+        foreach (var t in Teams)
+            if (t.Human?.Controlled is { State: PlayerState.Normal, Stun: <= 0f } p && Vector2.Distance(p.Pos, dog) < DogGag.StealReach)
+                return p;
+        return null;
+    }
+
+    /// <summary>Ball taken off the dog: it is his, and play goes on from there.</summary>
+    internal void RobDog(Player p)
+    {
+        Ball.Z = 0f;
+        Ball.Vz = 0f;
+        Ball.Vel = Vector2.Zero;
+        Gain(p);
+        if (Referee != null) Referee.Held = false;
+        Events |= Sfx.Tackle;
+    }
+
+    /// <summary>The player you control may chase the dog while everyone else watches.</summary>
+    private bool MayChaseDog(Player p) =>
+        p.Team.Human?.Controlled == p && _gags.OfType<DogGag>().Any(g => g.Robbable);
 
     private void StartPigeons()
     {
@@ -887,6 +946,7 @@ public sealed partial class Match
     /// </summary>
     private bool WatchGag(Player p)
     {
+        if (MayChaseDog(p)) return false;
         Vector2 avoid, focus;
         float r;
         var sc = _scenes.FirstOrDefault(x => x.Blocking);

@@ -37,21 +37,64 @@ public class MishapTests
         m.Debug("dog");
         var dog = Assert.IsType<DogGag>(Assert.Single(m.Gags));
         Assert.True(m.SceneRunning);
-        Assert.Equal(RestartKind.FreeKick, m.Restart);
+        Assert.Equal(RestartKind.None, m.Restart);   // not yet: somebody may still get the ball back
         Assert.NotEqual(MatchMessage.Dog, m.Message);   // no caption: the dog says it
         float clock = m.Clock;
 
-        bool carried = false, bumped = false;
-        for (int i = 0; i < 60 * 30 && m.Gags.Count > 0; i++)
+        bool carried = false, bumped = false, freeKick = false;
+        for (int i = 0; i < 60 * 40 && m.Gags.Count > 0; i++)
         {
             m.Step(Buttons.None, Buttons.None);
             carried |= dog.Carrying;
             bumped |= dog.StewardsDown;
+            freeKick |= m.Restart == RestartKind.FreeKick;
+            if (dog.Carrying) Assert.Null(m.Ball.Owner);   // nobody else touches the dog's ball
         }
         Assert.True(carried, "the dog never got the ball");
         Assert.True(bumped, "the stewards never crashed into each other");
+        Assert.True(freeKick, "nobody stopped the dog: it should end in a free kick");
+        Assert.False(dog.Robbed);
         Assert.Empty(m.Gags);
         Assert.True(m.Clock - clock < 10f, "the clock should stop while the dog is on");
+    }
+
+    [Fact]
+    public void The_player_you_control_can_take_the_ball_off_the_slower_dog_and_play_goes_on()
+    {
+        var m = new Match(120f, 1, 5);
+        m.ForceOpenPlay();
+        m.PrimeInput(Buttons.None, Buttons.None);
+        m.Debug("dog");
+        var dog = Assert.IsType<DogGag>(Assert.Single(m.Gags));
+        for (int i = 0; i < 60 * 10 && !dog.Carrying; i++) m.Step(Buttons.None, Buttons.None);
+        Assert.True(dog.Carrying);
+        Assert.True(DogGag.DogSpeed < Player.HumanRunSpeed, "a player must be able to catch it");
+
+        // Our man starts 6 m away and runs at the dog with the stick.
+        var me = m.Teams[0].Players[9];
+        me.Pos = dog.Dog.Pos + new Vector2(6f, 0f);
+        m.Teams[0].Human!.Controlled = me;
+        Player? owner = null;
+        for (int i = 0; i < 60 * 8 && owner == null; i++)
+        {
+            Vector2 d = dog.Dog.Pos - me.Pos;
+            var b = Buttons.None;
+            if (d.X > 0.3f) b |= Buttons.Right; else if (d.X < -0.3f) b |= Buttons.Left;
+            if (d.Y > 0.3f) b |= Buttons.Down; else if (d.Y < -0.3f) b |= Buttons.Up;
+            m.Step(b, Buttons.None);
+            owner = m.Ball.Owner;
+        }
+        Assert.Same(me, owner);
+        Assert.True(dog.Robbed);
+        Assert.Equal(RestartKind.None, m.Restart);   // no free kick: play goes on
+        Assert.False(m.SceneRunning);
+        Assert.False(m.Referee!.Held);
+
+        float clock = m.Clock;
+        Run(m, 1f);
+        Assert.True(m.Clock > clock, "the clock runs again");
+        Run(m, 15f);
+        Assert.Empty(m.Gags);   // the dog and the stewards have gone
     }
 
     [Fact]
