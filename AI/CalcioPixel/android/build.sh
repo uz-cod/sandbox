@@ -4,7 +4,7 @@
 # Usage: android/build.sh [out.apk]   (needs dotnet, a JDK, python3, curl)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/.." && pwd)
-WORK=${WORK:-$HERE/.build}; OUT=${1:-$WORK/uz-soccer.apk}
+WORK=${WORK:-$HERE/.build}; OUT=$(realpath -m "${1:-$WORK/uz-soccer.apk}")
 mkdir -p "$WORK/lib"; cd "$WORK"
 M=https://repo1.maven.org/maven2
 [ -f lib/android.jar ] || curl -sfo lib/android.jar $M/com/google/android/android/4.1.1.4/android-4.1.1.4.jar
