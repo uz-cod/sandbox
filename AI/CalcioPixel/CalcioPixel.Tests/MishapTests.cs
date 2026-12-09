@@ -38,7 +38,7 @@ public class MishapTests
         var dog = Assert.IsType<DogGag>(Assert.Single(m.Gags));
         Assert.True(m.SceneRunning);
         Assert.Equal(RestartKind.FreeKick, m.Restart);
-        Assert.Equal(MatchMessage.Dog, m.Message);
+        Assert.NotEqual(MatchMessage.Dog, m.Message);   // no caption: the dog says it
         float clock = m.Clock;
 
         bool carried = false, bumped = false;

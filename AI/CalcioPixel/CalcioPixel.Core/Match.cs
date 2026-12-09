@@ -7,7 +7,10 @@ public enum MatchPhase { Play, GoalScored, HalfTime, FullTime }
 
 public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Penalty }
 
-/// <summary>On-screen messages. Save is no longer shown (the crowd and the dive say it); kept so the numbering stays.</summary>
+/// <summary>
+/// On-screen messages. Save, Post and the mishaps (Dog, Burst, RefKo) are no longer shown (sound and pictures
+/// say it); they stay so the numbering matches the texts in i18n.js.
+/// </summary>
 public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher, Dog, Burst, RefKo }
 
 public enum FireState { None, Smoking, Burning }
@@ -574,7 +577,7 @@ public sealed partial class Match
             }
         }
 
-        ShowMessage(msg, 2f);
+        if (msg != MatchMessage.None) ShowMessage(msg, 2f);   // mishaps restart without a caption
         Events |= Sfx.Whistle;
         foreach (var t in Teams) t.Human?.Reset();
     }
@@ -1046,7 +1049,6 @@ public sealed partial class Match
         {
             Ball.KickId++;
             Events |= Sfx.Post;
-            if (Ball.Speed > 6f) ShowMessage(MatchMessage.Post, 1.2f);
         }
         return hit;
     }

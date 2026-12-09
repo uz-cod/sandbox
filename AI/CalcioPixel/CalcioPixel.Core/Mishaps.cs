@@ -733,7 +733,7 @@ public sealed partial class Match
         Ball.Z = 0f;
         var dog = new DogGag(Ball.Pos, spot, _rng);
         _gags.Add(dog);
-        AwardRestart(RestartKind.FreeKick, team, spot, MatchMessage.Dog, wall: false);
+        AwardRestart(RestartKind.FreeKick, team, spot, MatchMessage.None, wall: false);
         Ball.Vel = Vector2.Zero;
         if (Referee != null)
         {
@@ -784,7 +784,7 @@ public sealed partial class Match
         Vector2 spot = GagSpot(Ball.Pos);
         var gag = new BurstGag(Ball.Pos, Ball.Z, Ball.Vel, spot, _rng);
         _gags.Add(gag);
-        AwardRestart(RestartKind.FreeKick, _burstTeam ?? PossessionTeam, spot, MatchMessage.Burst, wall: false);
+        AwardRestart(RestartKind.FreeKick, _burstTeam ?? PossessionTeam, spot, MatchMessage.None, wall: false);
         Ball.Place(spot);
         Events |= Sfx.Bang;
     }
@@ -810,7 +810,7 @@ public sealed partial class Match
         Events |= Sfx.Tackle;
         var team = Ball.LastTouch?.Team ?? PossessionTeam;
         _gags.Add(new RefKoGag(r));
-        AwardRestart(RestartKind.FreeKick, team, GagSpot(r.W.Pos + new Vector2(1.5f, 0f)), MatchMessage.RefKo, wall: false);
+        AwardRestart(RestartKind.FreeKick, team, GagSpot(r.W.Pos + new Vector2(1.5f, 0f)), MatchMessage.None, wall: false);
         r.Held = true;
         r.State = RefereeState.Down;
         _refKoDone = true;
