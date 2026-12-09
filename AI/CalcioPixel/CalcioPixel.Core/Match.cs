@@ -1884,6 +1884,11 @@ public sealed partial class Match
             else if (mate != null) ExecutePass(p, mate, false);
             else KickBall(p, dir * 13f, 0f, 0f, null);
         }
+        else if (LongBallMate(p, dir) is { } target)
+        {
+            LongBall(p, target);   // a big hoof from the back: a soft long ball to a man up the pitch instead
+            return;
+        }
         else
         {
             float speed = 22f + 14f * pw, vz = 1.0f + 6.0f * pw;

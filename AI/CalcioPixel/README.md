@@ -108,9 +108,11 @@ another area of the keyboard) or a gamepad.
 * **Without the ball**: if the ball comes at you (even high), fire = volley or header in the stick's
   direction; within 6 m of the ball fire = slide tackle; further away fire = **switch player**, to
   the team-mate nearest the ball.
-* **Showpiece finishes** (*colpi d'autore*): within 32 m of their goal, when a team-mate's pass or cross
-  is coming to you, fire / swipe **just before it arrives** (up to 0.6 s: the move is booked, the
-  player waits for the ball instead of trapping it) or within 0.3 s of an ordinary first touch.
+* **Showpiece finishes** (*colpi d'autore*): within 35 m of their goal, when a team-mate's pass or cross
+  is coming to you, fire / swipe **while it is on its way** (the move is booked and waits until the
+  ball gets there, however early you swiped; the player waits for it instead of trapping it) or
+  within 0.45 s of an ordinary first touch. **While one is on, the ring at your feet flashes gold and
+  white**: that is the moment to swipe.
   What he does depends on how the ball arrives:
 
   | ball arrives | move |
@@ -153,9 +155,19 @@ another area of the keyboard) or a gamepad.
   top of a teammate, a little bonus for going forward. Keepers and set pieces keep the old positions.
   **When the ball is at the feet of the player you control** the attack speeds up: they rethink
   every 0.3 s, sprint into their runs (+12%), value getting forward twice as much and accept passes
-  up to 34 m, and each has a role: the forward nearer goal **runs in behind** (15 m ahead of you,
-  towards the middle), the other **comes short** (9 m to his side, a step ahead: the easy pass), the
-  **wingers bomb on** down the touchline (at least 10 m ahead of you), and the rest step up 4 m.
+  up to 34 m, and each has a role: the forward on the far side **runs in behind** (15 m ahead of you,
+  towards the middle), the one on the ball's side **comes short** (9 m to his side, a step ahead: the
+  easy pass), the **wingers bomb on** down the touchline (at least 10 m ahead of you), and the rest
+  step up 4 m. **Within 40 m of goal they attack the box**, sprinting (+18%, faster than any
+  defender): one forward to the near post, the other to the penalty spot, the far winger to the far
+  post.
+* **Crosses**: your pass from out wide in the last 36 m to a team-mate in the box goes in the air and
+  arrives at his height (knee to over the head) just ahead of him: swipe while it comes for a volley,
+  scissor kick, header or diving header.
+* **Long ball from the back**: a hard shot from your own half (deeper than 45% of the pitch) does not
+  fly off into nowhere: it becomes a high, soft long ball dropping 3 m in front of the team-mate up the
+  pitch (12-60 m away) nearest to where you aimed and with the most room, and control jumps to him.
+  Nobody there roughly in that direction (within ~70°) = an ordinary clearance.
 * Keepers are CPU-controlled. The keeper predicts the path **without** spin: bending shots are the
   best way to beat him.
 
