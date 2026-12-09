@@ -12,11 +12,11 @@ public enum FlairKind { None, Bicycle, DivingHeader, Scissor, SlideFinish, First
 public sealed partial class Match
 {
     /// <summary>Only near the opponents' goal: a showpiece is a finish, not a way of passing.</summary>
-    public const float FlairRange = 32f;
+    public const float FlairRange = 35f;
     /// <summary>A swipe this long before the ball arrives books the move (the player waits for the ball).</summary>
     public const float FlairArmTime = 0.6f;
     /// <summary>After an ordinary first touch, a swipe within this window still strikes it first time.</summary>
-    public const float FlairAfterGain = 0.3f;
+    public const float FlairAfterGain = 0.45f;
 
     /// <summary>Seconds of slow motion left (the host runs the game slower while it is above 0).</summary>
     public float SlowMo { get; private set; }
@@ -106,7 +106,9 @@ public sealed partial class Match
             return true;
         }
         if (!coming || Vector2.Distance(p.Pos, Ball.Pos) > Ball.Speed * (FlairArmTime + 0.3f) + 3f) return false;
-        c.FlairArm = FlairArmTime;
+        // Booked: it waits until the ball gets here (an early swipe used to lapse on a long cross).
+        float arrive = Vector2.Distance(p.Pos, Ball.Pos) / MathF.Max(Ball.Speed, 1f);
+        c.FlairArm = Math.Clamp(arrive + 0.25f, FlairArmTime, 1.6f);
         c.FlairDir = aim;
         return true;
     }
@@ -135,6 +137,64 @@ public sealed partial class Match
         c.GainFromPass = false;
         StartFlair(p, FlairKind.FirstTime, aim, Ball.Pos);
         return true;
+    }
+
+    /// <summary>
+    /// A showpiece is on for the player <paramref name="t"/>'s human controls right now: a swipe (or
+    /// fire) would book or strike one. The renderer makes his ring flash gold, so you know when.
+    /// </summary>
+    public bool FlairReady(Team t)
+    {
+        var c = t.Human;
+        if (c?.Controlled is not { } p) return false;
+        if (c.FlairArm > 0f) return true;
+        if (Ball.Owner == p)
+            return c.SinceGain <= FlairAfterGain && c.GainFromPass && Restart == RestartKind.None && !Ball.InHands
+                   && Vector2.Distance(p.Pos, t.OppGoal) < FlairRange;
+        if (!CanFlair(p) || Ball.Speed < 3f) return false;
+        if (PickFlair(p, out _) != FlairKind.None) return true;
+        return Vector2.Dot(Ball.Vel, p.Pos - Ball.Pos) > 0f
+               && Vector2.Distance(p.Pos, Ball.Pos) <= Ball.Speed * (FlairArmTime + 0.3f) + 3f;
+    }
+
+    // ------------------------------------------------------------------ crosses
+
+    private Vector2 _crossTarget;
+    private int _crossKick = -1;
+
+    /// <summary>
+    /// Your pass from out wide in the last 36 m to a team-mate in the box is a cross: in the air,
+    /// arriving at his height (from knee to above the head) just ahead of him, so he can meet it with a
+    /// volley, a scissor kick, a header or a diving header.
+    /// </summary>
+    private bool IsCross(Player from, Player to)
+    {
+        if (Restart != RestartKind.None) return false;
+        float gy = from.Team.OppGoal.Y;
+        bool wide = MathF.Abs(from.Pos.X) > Pitch.BoxHalfWidth - 3f && MathF.Abs(gy - from.Pos.Y) < 36f;
+        bool inBox = MathF.Abs(to.Pos.X) < Pitch.BoxHalfWidth && MathF.Abs(gy - to.Pos.Y) < Pitch.BoxDepth + 2f;
+        return wide && inBox;
+    }
+
+    private void Cross(Player from, Player to)
+    {
+        Vector2 toGoal = Vec.NormOr(to.Team.OppGoal - to.Pos, Vector2.UnitY);
+        float dist0 = Vector2.Distance(from.Pos, to.Pos);
+        // Just ahead of him, where his run takes him, a step towards goal.
+        Vector2 target = to.Pos + to.Vel * MathF.Min(0.6f, dist0 / 20f) + toGoal * 1f;
+        Vector2 d = target - from.Pos;
+        float dist = MathF.Max(d.Length(), 1f);
+        float v = Math.Clamp(13f + dist * 0.35f, 15f, 25f);
+        // Air drag slows it on the way: time to cover dist is -ln(1 - k dist / v) / k.
+        float k = Ball.AirDrag, f = MathF.Min(0.9f, k * dist / v);
+        float tFlight = k > 0f ? -MathF.Log(1f - f) / k : dist / v;
+        if (f >= 0.9f) v = k * dist / 0.9f;
+        float h = 0.7f + 1.6f * _rng.NextSingle();   // knee height to over the head
+        float vz = (h + 0.5f * Ball.Gravity * tFlight * tFlight) / tFlight;
+        from.Facing = Vec.NormOr(d, from.Facing);
+        KickBall(from, Vec.NormOr(d, from.Facing) * v, vz, 0f, to);
+        _crossTarget = target;
+        _crossKick = Ball.KickId;
     }
 
     private void StartFlair(Player p, FlairKind kind, Vector2 aim, Vector2 meet)

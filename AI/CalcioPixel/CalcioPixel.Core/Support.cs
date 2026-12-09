@@ -11,6 +11,23 @@ public sealed partial class Match
     public const float HumanSupportRethink = 0.3f;
     /// <summary>How much faster team-mates make their runs when you have the ball.</summary>
     public const float HumanSupportSprint = 1.12f;
+    /// <summary>Within this distance of goal (you on the ball) the forwards attack the box.</summary>
+    public const float BoxAttackRange = 40f;
+    /// <summary>...and sprint there: faster than any defender, so they arrive first.</summary>
+    public const float BoxRunSprint = 1.18f;
+
+    /// <summary>You have the ball within <see cref="BoxAttackRange"/> of goal.</summary>
+    private bool InFinalThird(Player carrier) => Vector2.Distance(carrier.Pos, carrier.Team.OppGoal) < BoxAttackRange;
+
+    /// <summary>Box runners (forwards, and the far winger) in the final third: they head for a precise spot.</summary>
+    private bool AttacksBox(Player p, Player carrier) =>
+        InFinalThird(carrier) && (IsForward(p) || (IsWinger(p) && IsFarWinger(p, carrier)));
+
+    private static bool IsFarWinger(Player p, Player carrier)
+    {
+        float s = carrier.Pos.X >= 0f ? 1f : -1f;
+        return MathF.Sign(p.Team.SideX(p.Home.X)) != s;
+    }
 
     /// <summary>
     /// The ball is at the feet of the player a human controls, in open play: his team-mates attack
@@ -26,30 +43,42 @@ public sealed partial class Match
     /// With you on the ball each team-mate looks for space around a spot that depends on his role
     /// instead of his formation place:
     /// <list type="bullet">
-    /// <item>the forward nearer goal runs in behind, 15 m ahead of you towards goal;</item>
-    /// <item>the other forward comes towards you, 9 m to one side and a step ahead: the easy pass;</item>
+    /// <item>the forward on the far side from the ball runs in behind, 15 m ahead of you towards goal;</item>
+    /// <item>the forward on the ball's side comes towards you, 9 m to one side and a step ahead: the easy pass;</item>
     /// <item>the wingers bomb on down their touchline, 10 m further up than usual and at least 10 m ahead of you;</item>
     /// <item>everybody else steps up 4 m (the midfield follows, the back line pushes up).</item>
     /// </list>
+    /// Within <see cref="BoxAttackRange"/> of goal the box is attacked instead: one forward to the near
+    /// post, the other to the penalty spot, the far winger to the far post, all sprinting, so a cross
+    /// or a cut-back finds somebody arriving: that is where the showpieces come from.
     /// </summary>
     private Vector2 AttackAnchor(Player p, Vector2 home, Player carrier, Vector2 fwd, Vector2 side)
     {
         var t = p.Team;
         float up = MathF.Sign(t.OppGoal.Y);
         Vector2 ClampIn(Vector2 v) => new(Math.Clamp(v.X, -HalfWidth + 2f, HalfWidth - 2f), Math.Clamp(v.Y, -HalfLength + 6f, HalfLength - 6f));
+        Vector2 goal = t.OppGoal;
+        float ballSide = carrier.Pos.X >= 0f ? 1f : -1f;
+        Vector2 Out(float x, float metres) => new(goal.X + x, goal.Y - up * metres);
+        if (InFinalThird(carrier) && IsWinger(p) && IsFarWinger(p, carrier))
+            return Out(-ballSide * 7f, 8f);   // far post
         if (IsForward(p))
         {
+            // Roles by side, so they stay put from one rethink to the next: the forward on the ball's
+            // side takes the near post (or comes short), the other the penalty spot (or the run in behind).
             Player? other = null;
             foreach (var q in t.Players)
                 if (q != p && q != carrier && IsForward(q) && q.State != PlayerState.Down && !q.InHole) { other = q; break; }
-            bool deep = other == null
-                        || Vector2.Distance(p.Pos, t.OppGoal) < Vector2.Distance(other.Pos, t.OppGoal) - 0.01f
-                        || (MathF.Abs(Vector2.Distance(p.Pos, t.OppGoal) - Vector2.Distance(other.Pos, t.OppGoal)) < 0.01f && p.Slot < other.Slot);
+            float mySide = MathF.Sign(t.SideX(p.Home.X));
+            bool ballSideMan = mySide == ballSide;
+            if (InFinalThird(carrier))
+                return other == null || ballSideMan ? Out(ballSide * 2.5f, 6.5f) : Out(-ballSide * 2f, 11f);   // near post / penalty spot
+            bool deep = other == null || IsForward(carrier) || !ballSideMan;
             if (deep)
             {
                 // In behind: towards goal, drifting to the middle so the through ball is on.
                 Vector2 v = carrier.Pos + fwd * 15f;
-                return ClampIn(new Vector2(v.X * 0.6f + MathF.Sign(p.Home.X) * 3f, v.Y));
+                return ClampIn(new Vector2(v.X * 0.6f + MathF.Sign(t.SideX(p.Home.X)) * 3f, v.Y));
             }
             // Come short, on his own side of the carrier.
             float sgn = MathF.Sign(Vector2.Dot(p.Pos - carrier.Pos, side));
@@ -88,14 +117,19 @@ public sealed partial class Match
         Vector2 fwd = Vec.NormOr(t.OppGoal - carrier.Pos, Vector2.UnitY);
         if (MathF.Abs(fwd.Y) < 0.5f) fwd = new Vector2(0f, MathF.Sign(t.OppGoal.Y));
         Vector2 side = Vec.Perp(fwd);
-        if (boost) home = AttackAnchor(p, home, carrier, fwd, side);
+        float step = 1f;
+        if (boost)
+        {
+            home = AttackAnchor(p, home, carrier, fwd, side);
+            if (AttacksBox(p, carrier)) step = 0.35f;   // a precise run: only fine-tune the spot
+        }
 
         Vector2 best = home;
         float bestScore = float.MinValue;
         for (int i = -2; i <= 2; i++)
         for (int j = -1; j <= 2; j++)
         {
-            Vector2 c = home + side * (i * 3.5f) + fwd * (j * 4f);
+            Vector2 c = home + side * (i * 3.5f * step) + fwd * (j * 4f * step);
             c = new Vector2(Math.Clamp(c.X, -HalfWidth + 1.5f, HalfWidth - 1.5f), Math.Clamp(c.Y, -HalfLength + 2f, HalfLength - 2f));
             float s = SupportScore(p, c, carrier, fwd, boost) - 0.12f * Vector2.Distance(c, home);
             if (s > bestScore)

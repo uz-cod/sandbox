@@ -330,6 +330,8 @@ public sealed class Game
 
         var m = Screen == GameScreen.Menu ? Demo : Match!;
         HalfLength = m.PitchHalfLength;
+        if (Screen == GameScreen.Match)
+            buf[RenderLayout.FlairReady] = (m.FlairReady(m.Teams[0]) ? 1 : 0) + (m.FlairReady(m.Teams[1]) ? 2 : 0);
 
         buf[RenderLayout.ScoreA] = m.Teams[0].Score;
         buf[RenderLayout.ScoreB] = m.Teams[1].Score;

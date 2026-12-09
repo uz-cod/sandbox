@@ -14,7 +14,7 @@ const L = {
   MenuPage: 26, OptWeather: 27, OptLong: 28, OptHoles: 29, OptFire: 30, Training: 31, PitchHalfLength: 32,
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
   HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69, OptMishaps: 70,
-  FlairKind: 71, FlairX: 72, FlairY: 73, FlairZ: 74, FlairAge: 75, ExitAsk: 76,
+  FlairKind: 71, FlairX: 72, FlairY: 73, FlairZ: 74, FlairAge: 75, ExitAsk: 76, FlairReady: 77,
   PlayersStart: 80, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024 };
@@ -470,7 +470,7 @@ function draw(f) {
       const o = s.o;
       const hm = f[o + 7] & 3;
       drawPlayer(SX(f[o]), SY(f[o + 1]), f[o + 2], f[o + 3], f[o + 4], f[o + 5], f[o + 6], f[o + 7],
-        hm === 1 ? f[L.Power1] : hm === 2 ? f[L.Power2] : 0);
+        hm === 1 ? f[L.Power1] : hm === 2 ? f[L.Power2] : 0, hm && (f[L.FlairReady] & hm) ? time : -1);
     }
   }
   drawGoal(1, time);
@@ -1256,7 +1256,7 @@ function drawBall(x, y, z, time, orange = false, fire = 0) {
   drawFire(sx, top, fire, time, x, y);
 }
 
-function drawPlayer(sx, sy, team, dir, frameNo, flags, number, slot, power) {
+function drawPlayer(sx, sy, team, dir, frameNo, flags, number, slot, power, readyTime = -1) {
   const marker = slot & 3;
   const flair = (flags & F.Flair) ? (slot >> 2) & 15 : 0, flairStage = (slot >> 6) & 3;
   const keeper = flags & F.Keeper;
@@ -1275,7 +1275,18 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, slot, power) {
 
   // The player you control: a coloured ring on the grass under the feet, drawn below the sprite.
   if (marker) {
-    const c = MARKERS[marker];
+    // A showpiece is on (swipe now!): the ring flashes gold and white, with a wider halo round it.
+    const ready = readyTime >= 0, blink = ready && Math.floor(readyTime * 12) % 2 === 0;
+    const c = ready ? (blink ? '#ffe14d' : '#ffffff') : MARKERS[marker];
+    if (ready) {
+      const h = blink ? '#ffffff' : '#ffe14d';
+      rectPx(sx - 4, sy - 3, 9, 1, h);
+      rectPx(sx - 4, sy + 4, 9, 1, h);
+      rectPx(sx - 7, sy - 1, 1, 4, h);
+      rectPx(sx + 7, sy - 1, 1, 4, h);
+      rectPx(sx - 6, sy - 2, 2, 1, h); rectPx(sx + 5, sy - 2, 2, 1, h);
+      rectPx(sx - 6, sy + 3, 2, 1, h); rectPx(sx + 5, sy + 3, 2, 1, h);
+    }
     rectPx(sx - 2, sy - 1, 5, 1, c);
     rectPx(sx - 2, sy + 2, 5, 1, c);
     rectPx(sx - 4, sy, 1, 2, c);

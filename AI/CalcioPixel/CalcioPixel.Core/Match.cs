@@ -1622,6 +1622,7 @@ public sealed partial class Match
     /// </summary>
     private Vector2 ReceivePoint(Player p)
     {
+        if (Ball.KickId == _crossKick && Ball.IntendedReceiver == p && Ball.Airborne) return _crossTarget;   // attack the cross
         if (Ball.Airborne) return Ball.LandingPoint();
         float s = Ball.Speed;
         if (s < 0.5f) return Ball.Pos;
@@ -1879,7 +1880,8 @@ public sealed partial class Match
         if (tap)
         {
             var mate = FindHumanPass(p, dir, 40f);
-            if (mate != null) ExecutePass(p, mate, false);
+            if (mate != null && IsCross(p, mate)) Cross(p, mate);
+            else if (mate != null) ExecutePass(p, mate, false);
             else KickBall(p, dir * 13f, 0f, 0f, null);
         }
         else
@@ -2026,7 +2028,8 @@ public sealed partial class Match
         float d = Vector2.Distance(p.Pos, target);
         float speed = d > 4f ? Player.AiRunSpeed * 0.95f : MathF.Min(Player.AiRunSpeed, d * 1.6f);
         // You have the ball: the attackers sprint into their runs.
-        if (d > 2f && !p.IsKeeper && p.Home.Y >= 0.35f && HumanOnBall(p.Team)) speed = Player.AiRunSpeed * HumanSupportSprint;
+        if (d > 2f && !p.IsKeeper && p.Home.Y >= 0.35f && HumanOnBall(p.Team))
+            speed = Player.AiRunSpeed * (AttacksBox(p, Ball.Owner!) ? BoxRunSprint : HumanSupportSprint);
         RunTo(p, target, speed);
         FaceBall(p);
     }
