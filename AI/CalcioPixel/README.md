@@ -334,3 +334,6 @@ uncompressed), almost all .NET runtime. The game logic (`CalcioPixel.Core.wasm`)
 da Maven Central; manifest binario e `resources.arsc` scritti da `android/mkapk.py`.
 Android 7+ (minSdk 24, firma v2), orizzontale a schermo intero. La chiave di test `android/uz.p12`
 è generata al primo build e resta fuori da git.
+L'APK pubblicato è `android/dist/uz-soccer.apk` (committato già firmato, come `lecco-3d/dist`): il
+workflow di Pages lo copia in https://uz-cod.github.io/sandbox/calcio-pixel/uz-soccer.apk. Per
+aggiornarlo: `android/build.sh android/dist/uz-soccer.apk` con la stessa chiave, poi commit.

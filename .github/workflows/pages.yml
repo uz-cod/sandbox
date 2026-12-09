@@ -3,6 +3,7 @@
 #   /               redirect to /lecco-3d/ (.github/pages/index.html; old links keep working)
 #   /lecco-3d/      Lecco 3D (AI/lecco-3d/dist, prebuilt and committed, no build step)
 #   /calcio-pixel/  UZ Soccer (AI/CalcioPixel, Blazor WebAssembly, built and tested here)
+#                   + /calcio-pixel/uz-soccer.apk (prebuilt test APK, AI/CalcioPixel/android/dist)
 # One-time setup: repository Settings -> Pages -> Source: GitHub Actions.
 # Site: https://uz-cod.github.io/sandbox/lecco-3d/  and  https://uz-cod.github.io/sandbox/calcio-pixel/
 name: Deploy to GitHub Pages
@@ -59,12 +60,14 @@ jobs:
           cp -r .github/pages/. site/
           cp -r AI/lecco-3d/dist/. site/lecco-3d/
           cp -r build/calcio-pixel/wwwroot site/calcio-pixel
+          # Test Android APK, prebuilt with AI/CalcioPixel/android/build.sh (the signing key stays off git).
+          cp AI/CalcioPixel/android/dist/uz-soccer.apk site/calcio-pixel/uz-soccer.apk
           # Pages compresses on its own; the precompressed copies only make the artifact bigger.
           find site/calcio-pixel -name '*.br' -delete
           find site/calcio-pixel -name '*.gz' -delete
           # _framework/ starts with an underscore: make sure nothing treats the site as Jekyll.
           touch site/.nojekyll
-          test -f site/index.html && test -f site/lecco-3d/index.html && test -f site/calcio-pixel/index.html
+          test -f site/index.html && test -f site/lecco-3d/index.html && test -f site/calcio-pixel/index.html && test -f site/calcio-pixel/uz-soccer.apk
           du -sh site site/lecco-3d site/calcio-pixel
 
       - uses: actions/configure-pages@v5
