@@ -253,15 +253,6 @@ public sealed partial class Match
         LastFlair = kind;
         FlairAge = 0f;
         _flairKick = Ball.KickId;
-        ShowMessage(kind switch
-        {
-            FlairKind.Bicycle => MatchMessage.Bicycle,
-            FlairKind.DivingHeader => MatchMessage.DivingHeader,
-            FlairKind.Scissor => MatchMessage.Scissor,
-            FlairKind.SlideFinish => MatchMessage.SlideFinish,
-            FlairKind.FirstTime => MatchMessage.FirstTime,
-            _ => MatchMessage.JumpHeader,
-        }, 1.6f);
         Events |= Sfx.Flair;
     }
 

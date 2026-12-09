@@ -125,7 +125,7 @@ another area of the keyboard) or a gamepad.
   The strike goes where the swipe's line meets the goal line (inside the posts, a little scatter),
   hard and pitched for the move (headers bounce down); a line straight at the keeper is placed past
   him, and the keeper is 30% less likely to hold it. Slow motion, an impact flash, a streak behind
-  the ball, the move's name on screen and the crowd. Missed timing = an ordinary reception.
+  the ball and the crowd (no caption: the pose says it). Missed timing = an ordinary reception.
 * **Slide tackles and fouls**: take the man before the ball (ball not within reach of the boot) and
   it is a foul; take the ball but from behind and the referee blows one time in three. A tackle from
   behind risks a card much more (yellow 45%, straight red 7%) than one from the side or front

@@ -7,8 +7,8 @@ public enum MatchPhase { Play, GoalScored, HalfTime, FullTime }
 
 public enum RestartKind { None, KickOff, ThrowIn, Corner, GoalKick, FreeKick, Penalty }
 
-public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher, Dog, Burst, RefKo,
-    Bicycle, DivingHeader, Scissor, SlideFinish, FirstTime, JumpHeader }
+/// <summary>On-screen messages. Save is no longer shown (the crowd and the dive say it); kept so the numbering stays.</summary>
+public enum MatchMessage { None, KickOff, Goal, ThrowIn, Corner, GoalKick, HalfTime, FullTime, Save, Post, Foul, Penalty, HoleGoal, Burnt, Stretcher, Dog, Burst, RefKo }
 
 public enum FireState { None, Smoking, Burning }
 
@@ -1256,7 +1256,6 @@ public sealed partial class Match
                 p.HandsTimer = 0.9f;
                 if (speed > 12f && fromOpponent)
                 {
-                    ShowMessage(MatchMessage.Save, 1.2f);
                     Events |= Sfx.Save;
                 }
                 return;
@@ -1282,7 +1281,6 @@ public sealed partial class Match
                 Ball.LastTouch = p;
                 Ball.IntendedReceiver = null;
                 Ball.KickId++;
-                ShowMessage(MatchMessage.Save, 1.2f);
                 Events |= Sfx.Save;
             }
             return;
