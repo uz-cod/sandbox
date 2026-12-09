@@ -1531,6 +1531,7 @@ function drawTrainingHud(f, time) {
 }
 
 function drawHud(f, time) {
+  if (f[L.TutorialStep]) { drawTutorial(f, time); drawHudCommon(f, time); return; }
   if (f[L.Training]) { drawTrainingHud(f, time); drawHudCommon(f, time); return; }
   // Scoreboard.
   rectPx(0, 0, VW, 9, 'rgba(0,0,0,0.6)');
@@ -1543,11 +1544,34 @@ function drawHud(f, time) {
   rectPx(mid + 8 + textWidth(`${sb} ${TEAMS[1]}`) + 3, 2, 5, 5, KITS[1].shirt);
   // Added time shows as 45'+2; in the shootout the clock gives way to the penalty count.
   const added = f[L.AddedMinutes], shootout = f[L.Phase] === PHASE.Shootout || f[L.ShootKicksA] + f[L.ShootKicksB] > 0;
-  const clock = f[L.Phase] === PHASE.Shootout ? T().pens
+  const clock = f[L.Phase] === PHASE.Shootout || (f[L.Phase] === PHASE.FullTime && shootout) ? T().pens
     : `${T().half(f[L.Half])} ${String(f[L.Minute]).padStart(2, '0')}'${added ? '+' + added : ''}`;
   text(clock, VW - textWidth(clock) - 4, 2, '#ffe14d', 1, null);
   if (shootout) drawShootout(f, time);
   drawHudCommon(f, time);
+}
+
+// HOW TO PLAY: the caption of the scene on show, with how to do it on this device, and progress.
+function drawTutorial(f, time) {
+  const tut = T().tutorial, step = f[L.TutorialStep], n = f[L.TutorialSteps];
+  const [title, keys, touch] = tut.steps[step - 1] ?? ['', '', ''];
+  // At the bottom: the scenes attack the goal at the top, and the camera leans that way.
+  const top = VH - 46;
+  rectPx(0, top, VW, 46, 'rgba(0,0,0,0.7)');
+  text(`${tut.title}  ${step}/${n}`, 4, top + 3, '#8b98a9', 1, null);
+  if (Math.floor(time * 2) % 2 === 0) {
+    const next = touchEnabled() ? tut.nextTouch : tut.nextKeys;
+    text(next, VW - textWidth(next) - 4, top + 3, '#ffe14d', 1, null);
+  }
+  textCentered(title, top + 12, '#ffe14d', 2);
+  textCentered(touchEnabled() ? touch : keys, top + 29, '#ffffff', 1);
+  // Progress through the tour: a thin bar, this scene filling up.
+  const seg = (VW - 8) / n;
+  for (let i = 0; i < n; i++) {
+    const done = i < step - 1 ? 1 : i === step - 1 ? f[L.TutorialTime] : 0;
+    rectPx(4 + Math.round(i * seg), top + 40, Math.round(seg) - 2, 2, '#3a4656');
+    if (done > 0) rectPx(4 + Math.round(i * seg), top + 40, Math.max(1, Math.round((seg - 2) * done)), 2, '#ffe14d');
+  }
 }
 
 // Penalty shootout: a row of dots per team under the scoreboard (green = scored, red = missed,
@@ -1558,7 +1582,8 @@ function drawShootout(f, time) {
   const n = Math.max(5, rows[0][0], rows[1][0]);
   const shown = Math.min(n, 10), first = n - shown;   // in a long sudden death, the last ten
   const nameW = Math.max(textWidth(TEAMS[0]), textWidth(TEAMS[1])) + 4;
-  const w = nameW + shown * 7 + 16, x0 = Math.round((VW - w) / 2), y0 = 11;
+  // At the bottom, clear of the goal at the top of the screen and of the hints above it.
+  const w = nameW + shown * 7 + 16, x0 = Math.round((VW - w) / 2), y0 = VH - 25;
   rectPx(x0, y0, w, 21, 'rgba(0,0,0,0.6)');
   rows.forEach(([kicks, goals, mask], t) => {
     const y = y0 + 3 + t * 9;
@@ -1624,21 +1649,22 @@ function drawHudCommon(f, time) {
   }
 
   const waiting = f[L.WaitingTaker];
-  if (waiting && !msg && Math.floor(time * 2.5) % 2 === 0) {
+  if (waiting && !msg && !f[L.TutorialStep] && Math.floor(time * 2.5) % 2 === 0) {
     const who = f[L.Humans] === 2 ? tx.player(waiting) : '';
-    textCentered(touchEnabled() ? tx.tapToTake : tx.fireToTake(who), 228, MARKERS[waiting], 2);
+    textCentered(touchEnabled() ? tx.tapToTake : tx.fireToTake(who), VH - 44, MARKERS[waiting], 2);   // from the bottom: phones are short
   }
 
   // Penalties: how to shoot, and (against you) how to dive, with the dive you have chosen.
-  if (f[L.PenaltyKick] && !msg) {
+  if (f[L.PenaltyKick] && !msg && !f[L.TutorialStep]) {
     const guess = f[L.KeeperGuess];
+    const y = VH - 70;
     if (guess) {
-      rectPx(0, 206, VW, 26, 'rgba(0,0,0,0.55)');
-      textCentered(tx.dive[guess - 1], 210, '#ffe14d', 1);
-      textCentered(touchEnabled() ? tx.penSaveTouch : tx.penSaveKeys, 221, '#ffffff', 1);
+      rectPx(0, y, VW, 26, 'rgba(0,0,0,0.55)');
+      textCentered(tx.dive[guess - 1], y + 4, '#ffe14d', 1);
+      textCentered(touchEnabled() ? tx.penSaveTouch : tx.penSaveKeys, y + 15, '#ffffff', 1);
     } else if (waiting) {
-      rectPx(0, 206, VW, 14, 'rgba(0,0,0,0.55)');
-      textCentered(touchEnabled() ? tx.penShootTouch : tx.penShootKeys, 210, '#ffffff', 1);
+      rectPx(0, y + 6, VW, 14, 'rgba(0,0,0,0.55)');
+      textCentered(touchEnabled() ? tx.penShootTouch : tx.penShootKeys, y + 10, '#ffffff', 1);
     }
   }
 
@@ -1651,7 +1677,7 @@ function drawHudCommon(f, time) {
 
   }
 
-  drawRadar(f, time);
+  if (!f[L.TutorialStep]) drawRadar(f, time);   // in the tour the caption sits there
 }
 
 // Key test for the pause screen: what the game actually receives, live. If a direction + fire chord
@@ -1717,7 +1743,8 @@ function drawMenu(f, time) {
   textCentered(subtitle, 60, '#cfe8ff', 1);
 
   const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
-  const items = page === 0 ? tx.main(f[L.Duration]).filter((_, i) => i !== 2 || f[L.TwoPlayers]) : page === 1 ? [
+  // Main page in Game.MainItems order (item ids index tx.main; 6 = HOW TO PLAY).
+  const items = page === 0 ? (f[L.TwoPlayers] ? [0, 1, 2, 6, 3, 4, 5] : [0, 1, 6, 3, 4, 5]).map(i => tx.main(f[L.Duration])[i]) : page === 1 ? [
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
     `${rows[1]}: ${yesNo(f[L.OptLong])}`,
     `${rows[2]}: ${yesNo(f[L.OptHoles])}`,
@@ -1757,8 +1784,8 @@ function drawMenu(f, time) {
   if (version) text(version, VW - textWidth(version) - 3, 281, '#6e7d91', 1, null);
   // Android back on the main page: a second press within a few seconds closes the app.
   if (f[L.ExitAsk] > 0) {
-    rectPx(0, 176, VW, 18, 'rgba(0,0,0,0.85)');
-    textCentered(tx.backToQuit, 181, '#ffe14d', 1);
+    rectPx(0, 184, VW, 13, 'rgba(0,0,0,0.85)');
+    textCentered(tx.backToQuit, 187, '#ffe14d', 1);
   }
 }
 

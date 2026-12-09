@@ -76,7 +76,7 @@ public static class RenderLayout
     public const int ShootTurn = 86;     // whose kick (0/1); ShootWinner 87: 0 none, 1 team A, 2 team B
     public const int ShootWinner = 87;
     public const int TutorialStep = 88;  // HOW TO PLAY: step (1-based, 0 = not running), seconds into it, number of steps
-    public const int TutorialTime = 89;
+    public const int TutorialTime = 89;  // (fraction of the current scene done, 0-1)
     public const int TutorialSteps = 90;
     public const int PenaltyKick = 91;   // 1 while a penalty is waiting to be taken
 

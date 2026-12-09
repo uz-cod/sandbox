@@ -2371,6 +2371,15 @@ public sealed partial class Match
         var near = (Team t) => t.Players.Where(p => !p.IsKeeper).MinBy(p => Vector2.DistanceSquared(p.Pos, Ball.Pos))!;
         switch (command)
         {
+            case "pens":
+                // Straight to a penalty shootout (level score first).
+                Teams[1].Score = Teams[0].Score;
+                ClearRestart();
+                StartShootout();
+                return;
+            case "added":
+                ForceClock(CurrentHalfDuration - 2f);
+                return;
             case "hole":
                 // In front of the player you control (or of the ball), so you can try falling in.
                 var me = Teams[0].Human?.Controlled;

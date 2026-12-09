@@ -249,4 +249,23 @@ public sealed partial class Match
             return (int)c.KeeperGuess + 2;
         }
     }
+
+    // ------------------------------------------------------------------ tutorial hooks
+
+    /// <summary>A penalty for <paramref name="shooter"/>, set up at once (HOW TO PLAY).</summary>
+    internal void TutorialPenalty(Team shooter)
+    {
+        var spot = shooter.OppGoal - new Vector2(0f, MathF.Sign(shooter.OppGoal.Y) * 11f);
+        Ball.Place(spot);
+        AwardRestart(RestartKind.Penalty, shooter, spot, MatchMessage.None);
+        _restartTimer = 0f;
+        SetupPenalty();
+        if (shooter.Human != null) shooter.Human.Controlled = Taker;
+    }
+
+    internal void ClearMessage()
+    {
+        Message = MatchMessage.None;
+        _messageTimer = 0f;
+    }
 }

@@ -35,7 +35,7 @@ public sealed class Game
     /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
     public static readonly bool TwoPlayersEnabled = false;
     /// <summary>Main-page items in row order (item ids as in Activate: 2 = 2 PLAYERS).</summary>
-    public static readonly int[] MainItems = TwoPlayersEnabled ? [0, 1, 2, 3, 4, 5] : [0, 1, 3, 4, 5];
+    public static readonly int[] MainItems = TwoPlayersEnabled ? [0, 1, 2, 6, 3, 4, 5] : [0, 1, 6, 3, 4, 5];
     /// <summary>The main-page row that shows <paramref name="item"/>.</summary>
     public static int MainRow(int item) => Array.IndexOf(MainItems, item);
     public int MenuRows => MenuPage == 0 ? MainItems.Length : PageRows[MenuPage];
@@ -54,6 +54,8 @@ public sealed class Game
     /// <summary>How long the quit prompt waits for the second back press.</summary>
     public const float ExitAskTime = 3f;
     public Match? Match { get; private set; }
+    /// <summary>HOW TO PLAY running (its scenes are shown as the match).</summary>
+    public Tutorial? Tutorial { get; private set; }
     /// <summary>CPU vs CPU match that plays behind the menu.</summary>
     public Match Demo { get; private set; } = new(90f, 0);
     public Vector2 Camera { get; private set; }
@@ -92,6 +94,19 @@ public sealed class Game
             return;
         }
 
+        if (Tutorial is { } tut)
+        {
+            if (_menuPad.Pressed(Buttons.Menu)) { LeaveTutorial(); return; }
+            if (_menuPad.Pressed(Buttons.Pause)) Paused = !Paused;
+            if (Paused) return;
+            if (_menuPad.Pressed(Buttons.Fire)) tut.Next();   // skip to the next scene
+            else tut.Tick(Match.Dt);
+            if (tut.Done) { LeaveTutorial(); return; }
+            Match = tut.Match;
+            FollowBall(tut.Match);
+            return;
+        }
+
         var m = Match!;
         if (_menuPad.Pressed(Buttons.Menu))
         {
@@ -119,6 +134,11 @@ public sealed class Game
     /// </summary>
     public bool Back()
     {
+        if (Tutorial != null)
+        {
+            LeaveTutorial();   // the tour has nothing to lose: straight back to the menu
+            return false;
+        }
         if (Screen == GameScreen.Match)
         {
             if (Paused || Match is { Phase: MatchPhase.FullTime })
@@ -207,6 +227,7 @@ public sealed class Game
                     case 3: DurationIndex = Step(DurationIndex, Durations.Length, side); break;
                     case 4: OpenPage(1, 0); break;
                     case 5: FeedbackRequests++; break;   // the renderer opens the feedback form
+                    case 6: StartTutorial(); break;
                 }
                 break;
             case 1:
@@ -233,7 +254,9 @@ public sealed class Game
     /// <summary>Touch swipe for player 1 (see <see cref="Match.QueueSwipe"/>). Ignored outside a running match.</summary>
     public void TouchSwipe(Vector2 dir, float power, float curl)
     {
-        if (Screen == GameScreen.Match && !Paused) Match?.QueueSwipe(0, dir, power, curl);
+        if (Screen != GameScreen.Match || Paused) return;
+        if (Tutorial is { } tut) { tut.Next(); return; }   // in the tour a swipe, like a tap, moves on
+        Match?.QueueSwipe(0, dir, power, curl);
     }
 
     /// <summary>
@@ -264,11 +287,33 @@ public sealed class Game
 
     public void StartMatch(int humans, int seed = 0) => Begin(humans, seed, training: false);
 
+    /// <summary>HOW TO PLAY: the guided tour (see <see cref="Core.Tutorial"/>).</summary>
+    public void StartTutorial()
+    {
+        Humans = 1;
+        Tutorial = new Tutorial();
+        Match = Tutorial.Match;
+        Screen = GameScreen.Match;
+        Paused = false;
+        ExitAsk = 0f;
+        Camera = Vector2.Zero;
+        _menuPad.Prime(_menuPad.Now);   // the press that chose it must not skip the first scene
+    }
+
+    private void LeaveTutorial()
+    {
+        Tutorial = null;
+        Screen = GameScreen.Menu;
+        Paused = false;
+        OpenPage(0, MainRow(6));
+    }
+
     /// <summary>Practice against cones (one player, no clock). The options apply here too.</summary>
     public void StartTraining(int seed = 0) => Begin(1, seed, training: true);
 
     private void Begin(int humans, int seed, bool training)
     {
+        Tutorial = null;
         Humans = humans;
         float half = Durations[DurationIndex] * 60f / 2f;
         var rng = seed == 0 ? Random.Shared : new Random(seed);
@@ -290,19 +335,39 @@ public sealed class Game
         Camera = Vector2.Zero;
     }
 
+    /// <summary>Metres the tutorial camera leans towards the goal being attacked.</summary>
+    private const float TutorialLead = 6f;
+
     private void FollowBall(Match m)
     {
         HalfLength = m.PitchHalfLength;
         var ball = m.Ball;
         Vector2 target = ball.Owner?.Pos ?? ball.Pos + ball.Vel * 0.35f;
+        // Penalty shootout: the camera stays on the goal (top of the pitch), cut there at once.
+        if (m.Phase == MatchPhase.Shootout)
+        {
+            // The goal line 12 m below the top of the view (a little past the usual limit, into the
+            // stands), so the goal clears the scoreboard and the phone's pause button.
+            float camY = -HalfLength - 12f + ViewHalfHeight;
+            Camera = new Vector2(0f, Camera.Y + (camY - Camera.Y) * MathF.Min(1f, 20f * Match.Dt));
+            return;
+        }
         // A stretcher or an arrest on: the camera goes to watch it.
         if (m.SceneFocus is { } focus) target = focus;
+        // HOW TO PLAY: the camera leans towards the goal being attacked, and may go a little further
+        // into the stands there, so shots and penalties end in sight above the caption at the bottom.
+        float extraUp = 0f, extraDown = 0f;
+        if (Tutorial is { } tut && m == tut.Match)
+        {
+            target.Y += tut.AttackSign * TutorialLead;
+            if (tut.AttackSign < 0f) extraUp = TutorialLead; else extraDown = TutorialLead;
+        }
         Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
         const float margin = 6f;
         // A view wider than the pitch (phone layout) just stays centred on that axis.
         float maxX = MathF.Max(0f, HalfWidth + margin - ViewHalfWidth);
         float maxY = MathF.Max(0f, HalfLength + margin - ViewHalfHeight);
-        Camera = new Vector2(Math.Clamp(cam.X, -maxX, maxX), Math.Clamp(cam.Y, -maxY, maxY));
+        Camera = new Vector2(Math.Clamp(cam.X, -maxX, maxX), Math.Clamp(cam.Y, -maxY - extraUp, maxY + extraDown));
     }
 
     /// <summary>Fills <paramref name="buf"/> (at least <see cref="RenderLayout.Capacity"/> long), returns the used length, clears the sound events.</summary>
@@ -334,6 +399,12 @@ public sealed class Game
             buf[RenderLayout.FlairReady] = (m.FlairReady(m.Teams[0]) ? 1 : 0) + (m.FlairReady(m.Teams[1]) ? 2 : 0);
         buf[RenderLayout.KeeperGuess] = m.KeeperGuessCode;
         buf[RenderLayout.PenaltyKick] = m.Restart == RestartKind.Penalty ? 1 : 0;
+        if (Screen == GameScreen.Match && Tutorial is { } tut)
+        {
+            buf[RenderLayout.TutorialStep] = tut.Step + 1;
+            buf[RenderLayout.TutorialTime] = Math.Min(1f, tut.Time / tut.StepDuration);
+            buf[RenderLayout.TutorialSteps] = Tutorial.Lessons.Length;
+        }
         buf[RenderLayout.AddedMinutes] = m.AddedMinutes;
         buf[RenderLayout.ShootKicksA] = m.ShootKicks[0];
         buf[RenderLayout.ShootGoalsA] = m.ShootGoals[0];
@@ -347,7 +418,8 @@ public sealed class Game
         buf[RenderLayout.ScoreA] = m.Teams[0].Score;
         buf[RenderLayout.ScoreB] = m.Teams[1].Score;
         buf[RenderLayout.Minute] = m.Minute;
-        buf[RenderLayout.Message] = (int)m.Message;
+        // In the tour only GOAL! is shown: the other banners (goal kick...) would just get in the way.
+        buf[RenderLayout.Message] = Tutorial != null && m.Message != MatchMessage.Goal ? 0 : (int)m.Message;
         buf[RenderLayout.Half] = m.Half;
         buf[RenderLayout.Phase] = (int)m.Phase;
         buf[RenderLayout.BallX] = m.Ball.Pos.X;

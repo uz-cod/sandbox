@@ -138,6 +138,10 @@ another area of the keyboard) or a gamepad.
 * **Penalty**: a foul in your own box. The stick picks the side (centred = middle, left or right =
   that post). Tap = low side-foot, hold = hard shot. The keeper chooses when you shoot: dive left,
   dive right or stay in the middle.
+  **Saving one** (the CPU shoots and your keeper is in goal): hold left or right to dive that way,
+  nothing (or up) to stay in the middle; on a phone a sideways swipe does the same. The choice is
+  read until the kick, shown at the bottom ("< DIVE LEFT") and the keeper commits when the ball is
+  struck: guess the side and he gets a hand to it most of the time.
 * **Who you control** (arrow over the head and ring at the feet, yellow for P1, cyan for P2):
   1. whoever has the ball, takes a set piece or receives your pass, at once;
   2. otherwise the outfield player nearest to where the ball is going (landing point if it is in
@@ -209,8 +213,8 @@ the player is on the ground). With `?debug` in the URL the page exposes the last
 
 ## Modes and options
 
-The main menu has five rows: **TRAINING**, **1 PLAYER VS CPU**, **MATCH LENGTH**, **OPTIONS** and
-**TELL US WHAT YOU THINK**. **2 PLAYERS** is hidden for now: the code is all there, and
+The main menu has six rows: **TRAINING**, **1 PLAYER VS CPU**, **HOW TO PLAY**, **MATCH LENGTH**,
+**OPTIONS** and **TELL US WHAT YOU THINK**. **2 PLAYERS** is hidden for now: the code is all there, and
 `Game.TwoPlayersEnabled = true` brings the row back (with its line in the keyboard help) (arrows + fire, or touch; in the options left/right changes
 the value, Esc goes back). Options apply to matches and to training.
 
@@ -219,6 +223,12 @@ tab. Browsers only allow a new tab from a user gesture, so it is opened inside t
 the finger's release; from a gamepad the browser may block it. The questions are built by
 `tools/feedback-form.gs`, a Google Apps Script run once from script.google.com.
 
+* **How to play**: a quick guided demo, about 40 seconds, in the menu language. Eight short scenes
+  played by the real engine with scripted inputs: moving, passing, shooting, curling the ball,
+  the long ball from the back, a showpiece finish (the flashing ring), the slide tackle and a
+  penalty. Each scene shows its title and the keys or gestures for the device in use (keyboard and
+  gamepad, or touch), with a progress bar. Fire / tap / swipe skips to the next scene, Esc / back
+  leaves, P pauses; at the end it returns to the menu (`Tutorial.cs`).
 * **Training**: you against ten cones and a real keeper, no clock. The cones are fixed: a slalom in
   the middle, two "defenders" at the edge of the box, two on the wings and one at the near post for
   crosses. The ball bounces off the cones, and dribble into one and you lose it. Restarts are always
@@ -269,6 +279,18 @@ the finger's release; from a gamepad the browser may block it. The questions are
 
 Always on in matches (not in training):
 
+* **Stoppage time**: each half gets a little added time at random (about 1-4 match minutes, scaled to
+  the chosen length), shown on the clock as `45'+2`. When it runs out the referee waits if play is
+  interesting: a penalty, a corner or free kick near a box, the ball near a box or a shot on its way
+  to goal. That "let play" window is capped (12% of the half), so a half can never drag on.
+* **Extra time and penalties**: a drawn match goes to two short halves of extra time (a third of a
+  normal half each, ends changed, `ET1`/`ET2` on the clock). Still level: a **penalty shoot-out**,
+  best of five, stopping early once one side can no longer catch up, then sudden death in pairs.
+  The camera frames the goal, a panel at the bottom shows each kick (green = scored, red X =
+  missed, hollow = to take) and blinks on the side shooting. When you shoot: stick for the side,
+  tap or hold Fire (or swipe). When you save: hold left/right to dive (see Penalty above). The
+  final screen says who won on penalties and by how much; the clock shows "PENS".
+
 * **Referee**: a man in black on the pitch, following play from a diagonal; he walks over and holds
   up the card at every booking.
 * **Coaches**: one per team on the left touchline, level with his own half, pacing and shouting
@@ -304,7 +326,8 @@ to make a hole appear in front of your player, light the fireball, or trigger a 
 a sending-off with arrest, or a shot into the top corner (to watch the net bulge); and
 `'dog' | 'burst' | 'refko' | 'mower' | 'pigeons' | 'bar'` to start a mishap now; `'flair:bicycle'`
 (also `diving`, `scissor`, `slide`, `firsttime`, `header`) has a team-mate put in the ball for that
-showpiece, already booked.
+showpiece, already booked; `'added'` jumps to two seconds before the end of the half (to watch
+stoppage time) and `'pens'` levels the score and starts the shoot-out at once.
 
 ## Architecture
 
@@ -320,7 +343,8 @@ CalcioPixel.Tests   xUnit on the Core
 **The C# ↔ JS boundary.** JavaScript keeps the `requestAnimationFrame` loop and calls
 `GameHost.Frame(dt, p1, p2)` (`[JSExport]`) every frame, passing the keys as a bitmask. C# advances
 the simulation and fills a single `double[]` (layout in `RenderLayout.cs`: camera, score, ball,
-weather, holes, fire, language, up to 32 sprites × 8 values for players, cones and scene actors),
+weather, holes, fire, language, stoppage time, shoot-out and tutorial state, then from slot
+`PlayersStart` = 96 up to 32 sprites × 8 values for players, cones and scene actors),
 handed over with **one** `[JSImport] Render(Span<double>)` call marshalled as `JSType.MemoryView`:
 a view on WASM memory, no per-sprite copies or serialisation. JS takes a `slice()` and draws. So
 there are two interop calls per frame, whatever the number of objects on the pitch.
@@ -336,7 +360,7 @@ flight the ball is integrated in 4 substeps per tick, so at 30 m/s it does not "
 (6 cm radius).
 
 **Rules.** Goals (ball over the line between the posts and under the bar), posts and bar,
-throw-ins, corners, goal kicks, kick-off, two halves with change of ends, advertising boards, sliding
+throw-ins, corners, goal kicks, kick-off, two halves with change of ends (plus stoppage time, extra time and a penalty shoot-out on a draw), advertising boards, sliding
 fouls with free kicks (wall), penalties, yellow and red cards. No offside, as in the arcade games of
 the time.
 

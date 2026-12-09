@@ -94,6 +94,7 @@ function goFullscreen() {
 const minDim = () => Math.min(innerWidth, innerHeight);
 const inMatch = () => deps.getFrame()?.[deps.L.Screen] === 1;
 const paused = () => !!deps.getFrame()?.[deps.L.Paused];
+const inTutorial = () => !!deps.getFrame()?.[deps.L.TutorialStep];
 
 function onDown(e) {
   if (e.pointerType !== 'touch' && !enabled) return;
@@ -184,7 +185,7 @@ function finishGesture(pts) {
 export const MENU_Y0 = 82;
 /** Row spacing: the options page has one row more, so its rows sit closer to clear the help box. */
 export const menuDY = page => (page === 1 ? 16 : 18);
-const MENU_ROWS = [6, 7, 3];   // per page: main, options, language (Game.PageRows)
+const MENU_ROWS = [7, 7, 3];   // per page: main (with 2 PLAYERS), options, language
 
 function menuTap(x, y) {
   const host = deps.getHost(), f = deps.getFrame();
@@ -194,7 +195,7 @@ function menuTap(x, y) {
   const vx = (x - r.left) / r.width * VW, vy = (y - r.top) / r.height * VH;
   // Rows as drawn by drawMenu: y = MENU_Y0 + i * menuDY(page), text 10 px high at scale 2.
   const page = f[deps.L.MenuPage];
-  const rows = page === 0 ? (f[deps.L.TwoPlayers] ? 6 : 5) : MENU_ROWS[page];
+  const rows = page === 0 ? (f[deps.L.TwoPlayers] ? 7 : 6) : MENU_ROWS[page];
   for (let i = 0; i < rows; i++) {
     const dy = menuDY(page), top = MENU_Y0 + i * dy - 3;
     if (vy >= top && vy < top + dy) {
@@ -254,10 +255,10 @@ export function drawTouch() {
     octx.beginPath(); octx.arc(joy.ox, joy.oy, r, 0, Math.PI * 2); octx.stroke();
     octx.fillStyle = 'rgba(255,225,77,0.55)';
     octx.beginPath(); octx.arc(joy.x, joy.y, r * 0.42, 0, Math.PI * 2); octx.fill();
-  } else {
+  } else if (!inTutorial()) {   // in the tour the caption explains, and a tap just moves on
     hint(w * 0.13, h * 0.78, r, T().move);
   }
-  if (swipe.id === -1 && !trail) hint(w * 0.87, h * 0.78, r, T().tapPass, T().swipeShoot);
+  if (swipe.id === -1 && !trail && !inTutorial()) hint(w * 0.87, h * 0.78, r, T().tapPass, T().swipeShoot);
 
   // The finger's path: while drawing it, and fading out after the shot.
   const now = performance.now();
