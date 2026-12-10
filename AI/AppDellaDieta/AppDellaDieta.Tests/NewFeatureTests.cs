@@ -288,3 +288,86 @@ public class EverydayFoodTests
         Assert.Equal(540, e.Totals.Kcal, 6);
     }
 }
+
+public class CorrectionTests
+{
+    private static Dish D(string label) => Dishes.ByLabel(label)!;
+
+    [Fact]
+    public void Search_finds_every_known_dish_by_italian_name_ignoring_accents()
+    {
+        Assert.Equal(147, Dishes.Known.Count);
+        Assert.Equal("Tè", Dishes.Search("te").First().Name);
+        Assert.Equal("Tiramisù", Dishes.Search("TIRAMISU").First().Name);
+        Assert.Contains(Dishes.Search("riso"), d => d.Name == "Riso in bianco");
+        Assert.Contains(Dishes.Search("pasta pesto"), d => d.Name == "Pasta al pesto");
+        Assert.Empty(Dishes.Search("  "));
+    }
+
+    [Fact]
+    public void A_correction_is_learned_and_offered_first_next_time()
+    {
+        var corrections = new Dictionary<string, string>();
+        Dishes.Learn(corrections, D("risotto"), D("white_rice"));
+
+        var model = new Recognition([new(D("risotto"), 0.9), new(D("paella"), 0.05)], true);
+        var r = Dishes.Remember(model, corrections);
+
+        Assert.Equal("Riso in bianco", r.Best.Dish.Name);
+        Assert.True(r.Best.Remembered);
+        Assert.False(r.Confident);
+        Assert.Equal("risotto", r.ModelGuess.Label);
+        Assert.Equal(["white_rice", "risotto", "paella"], r.Candidates.Select(c => c.Dish.Label));
+    }
+
+    [Fact]
+    public void Choosing_the_model_guess_forgets_the_correction()
+    {
+        var corrections = new Dictionary<string, string> { ["risotto"] = "white_rice" };
+        Dishes.Learn(corrections, D("risotto"), D("risotto"));
+        Assert.Empty(corrections);
+        var model = new Recognition([new(D("risotto"), 0.9)], true);
+        Assert.Same(model, Dishes.Remember(model, corrections));
+    }
+
+    [Fact]
+    public void A_remembered_dish_already_among_candidates_is_not_repeated()
+    {
+        var corrections = new Dictionary<string, string> { ["risotto"] = "paella" };
+        var r = Dishes.Remember(new Recognition([new(D("risotto"), 0.6), new(D("paella"), 0.3)], true), corrections);
+        Assert.Equal(["paella", "risotto"], r.Candidates.Select(c => c.Dish.Label));
+    }
+
+    [Fact]
+    public void Recent_dishes_are_newest_first_without_duplicates()
+    {
+        var recent = new List<string>();
+        foreach (var l in new[] { "pizza", "tea", "milk", "pizza", "a1", "a2", "a3", "a4" }.Where(l => Dishes.ByLabel(l) is not null))
+            Dishes.Touch(recent, D(l));
+        Assert.Equal(["pizza", "milk", "tea"], recent);
+        for (var i = 0; i < 10; i++) Dishes.Touch(recent, Dishes.Extras[i]);
+        Assert.Equal(6, recent.Count);
+        Assert.Equal(Dishes.Extras[9].Label, recent[0]);
+    }
+
+    [Fact]
+    public void Setting_kcal_scales_macros_and_keeps_grams()
+    {
+        var e = MealEntry.From(FoodCatalog.Builtin[0], new DateOnly(2026, 1, 1), MealType.Lunch, 80);
+        var before = e.Totals;
+        e.SetKcal(before.Kcal * 2);
+        Assert.Equal(80, e.Grams);
+        Assert.Equal(before.Kcal * 2, e.Totals.Kcal, 6);
+        Assert.Equal(before.Protein * 2, e.Totals.Protein, 6);
+        Assert.Equal(before.Fat * 2, e.Totals.Fat, 6);
+    }
+
+    [Fact]
+    public void Corrections_and_recent_dishes_survive_a_save()
+    {
+        var s = new AppState { RecentDishes = ["tea"], DishCorrections = new() { ["risotto"] = "white_rice" } };
+        var back = AppState.Deserialize(s.Serialize())!;
+        Assert.Equal(["tea"], back.RecentDishes);
+        Assert.Equal("white_rice", back.DishCorrections["risotto"]);
+    }
+}

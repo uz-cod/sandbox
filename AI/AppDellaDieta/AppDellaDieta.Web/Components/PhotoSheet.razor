@@ -36,22 +36,21 @@
                 }
             </div>
         }
-        else if (manual || recognition is null)
+        else if (manual || selected is null)
         {
             @if (recognition is null && fallbackReason is not null)
             {
                 <p class="hint center">@fallbackReason</p>
             }
             <label>Cos'era?
-                <input @bind="manualName" placeholder="es. Pasta al pomodoro" maxlength="50" />
+                <input class="search" @bind="manualName" @bind:event="oninput" placeholder="Scrivi: pasta, riso, latte…" maxlength="50" autofocus />
             </label>
-            <p class="big-number center">@kcal<small> kcal</small></p>
-            <label>Quante calorie, a occhio?
-                <input type="range" min="0" max="1500" step="10" @bind="kcal" @bind:event="oninput" />
-            </label>
+            <DishSuggestions Query="@manualName" Recent="State.RecentDishes" OnPick="Pick" />
+            <p class="hint">Non è in elenco? Lascia il nome che hai scritto e metti le calorie a occhio.</p>
+            <KcalEditor @bind-Value="kcal" />
             <MealPicker @bind-Value="meal" />
             <div class="actions">
-                @if (recognition is not null)
+                @if (selected is not null)
                 {
                     <button class="ghost" @onclick="() => manual = false">Indietro</button>
                 }
@@ -64,11 +63,20 @@
         }
         else
         {
-            var dish = selected!;
+            var dish = selected;
+            var candidates = recognition?.Candidates ?? [];
             <p class="guess-label">
-                @if (recognition.Confident && dish == recognition.Best.Dish)
+                @if (candidates.Count > 0 && candidates[0].Remembered && dish == candidates[0].Dish)
+                {
+                    <span>Come l'ultima volta che l'hai corretto:</span>
+                }
+                else if (recognition is { Confident: true } && dish == recognition.Best.Dish)
                 {
                     <span>Sembra proprio…</span>
+                }
+                else if (candidates.All(c => c.Dish != dish))
+                {
+                    <span>Scelto da te:</span>
                 }
                 else
                 {
@@ -76,14 +84,28 @@
                 }
             </p>
             <div class="candidates">
-                @foreach (var c in recognition.Candidates)
+                @if (candidates.All(c => c.Dish != dish))
+                {
+                    <button class="candidate on"><b>@dish.Name</b><span>✓</span></button>
+                }
+                @foreach (var c in candidates)
                 {
                     <button class="candidate @(c.Dish == dish ? "on" : "")" @onclick="() => Select(c.Dish)">
                         <b>@c.Dish.Name</b>
-                        <span>@((c.Probability * 100).ToString("0"))%</span>
+                        <span>@(c.Remembered ? "↺ tua correzione" : (c.Probability * 100).ToString("0") + "%")</span>
                     </button>
                 }
             </div>
+            @if (searching)
+            {
+                <input class="search" @bind="query" @bind:event="oninput" placeholder="Cerca: riso, tè, merendina…" maxlength="50" autofocus />
+                <DishSuggestions Query="@query" Recent="State.RecentDishes" OnPick="Pick" />
+                <button class="link small" @onclick="WriteItMyself">✍️ Non c'è: lo scrivo io@(string.IsNullOrWhiteSpace(query) ? "" : $" («{query.Trim()}»)")</button>
+            }
+            else
+            {
+                <button class="fix-button" @onclick="() => searching = true">🔎 Non è questo? Cercalo o scrivilo tu</button>
+            }
             <div class="segmented">
                 @foreach (var size in Enum.GetValues<PortionSize>())
                 {
@@ -94,15 +116,11 @@
             {
                 <button class="chip dressing @(dressed ? "on" : "")" @onclick="ToggleDressing">🫒 + condimento (olio, burro, sugo) · @dressing kcal</button>
             }
-            <p class="big-number center">@kcal<small> kcal</small></p>
+            <KcalEditor @bind-Value="kcal" />
             <p class="muted center">@dish.Portion@(portion == PortionSize.Normal ? "" : $" × {Dishes.Multiplier(portion).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}")</p>
             <p class="center coach-quote">“@Dishes.Comment(dish.Category, State.Reminders.Tone)”</p>
-            <label>Correggi le calorie
-                <input type="range" min="0" max="1500" step="10" @bind="kcal" @bind:event="oninput" />
-            </label>
             <MealPicker @bind-Value="meal" />
             <div class="actions">
-                <button class="ghost" @onclick="StartManual">Nessuno di questi</button>
                 <button class="primary" disabled="@(kcal <= 0)" @onclick="AddDishAsync">Aggiungi</button>
             </div>
         }
@@ -129,6 +147,8 @@
     private bool manual;
     private string manualName = "";
     private string? fallbackReason;
+    private bool searching;
+    private string query = "";
 
     protected override void OnInitialized()
     {
@@ -167,7 +187,7 @@
             var scores = await Store.RecognizeFoodAsync(preview, self!);
             var dishes = scores[..Dishes.All.Count];
             var clip = scores.Length > Dishes.All.Count ? scores[Dishes.All.Count..] : null;
-            recognition = Dishes.Recognize(dishes, clip);
+            recognition = Dishes.Remember(Dishes.Recognize(dishes, clip), State.DishCorrections);
             Select(recognition.Best.Dish);
         }
         catch (Exception ex) when (ex is JSException or TaskCanceledException or ArgumentException)
@@ -215,10 +235,20 @@
         kcal = Dishes.KcalFor(selected!, portion, dressed);
     }
 
-    private void StartManual()
+    /// <summary>A dish picked by hand (search, recent): becomes the selection, keeping portion and condiment.</summary>
+    private void Pick(Dish dish)
     {
+        Select(dish);
+        manual = false;
+        searching = false;
+        query = "";
+    }
+
+    private void WriteItMyself()
+    {
+        manualName = query.Trim();
         manual = true;
-        manualName = "";
+        searching = false;
     }
 
     private static async Task<string> ToDataUrlAsync(IBrowserFile file)
@@ -234,6 +264,8 @@
         recognition = null;
         selected = null;
         manual = false;
+        searching = false;
+        query = manualName = "";
         fallbackReason = null;
         portion = PortionSize.Normal;
         dressed = false;
@@ -241,7 +273,10 @@
 
     private async Task AddDishAsync()
     {
-        State.Meals.Add(Dishes.ToEntry(selected!, portion, kcal, Day, meal, thumb, dressed && Dishes.DressingKcal(selected!.Category) > 0));
+        var dish = selected!;
+        State.Meals.Add(Dishes.ToEntry(dish, portion, kcal, Day, meal, thumb, dressed && Dishes.DressingKcal(dish.Category) > 0));
+        if (recognition is not null) Dishes.Learn(State.DishCorrections, recognition.ModelGuess, dish);
+        Dishes.Touch(State.RecentDishes, dish);
         await Store.SaveAsync();
         await OnClose.InvokeAsync();
     }

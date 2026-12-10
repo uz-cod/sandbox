@@ -30,7 +30,15 @@ Pubblicata su GitHub Pages: https://uz-cod.github.io/sandbox/app-della-dieta/
   (piccola ×0,7 / normale / abbondante ×1,4), le calorie tipiche (correggibili) e un tasto **"+ condimento"**
   (olio, burro, sugo: +90 kcal su pasta, riso, insalate e verdure, +45 su secondi e pizza), perché la foto non lo vede.
   ~0,4 s a foto. I modelli (~80 MB) si scaricano alla prima foto e restano in cache (Cache API). Se non sono
-  disponibili (offline al primo uso) si torna alla stima a occhio dai colori; per il resto c'è "Nessuno di questi".
+  disponibili (offline al primo uso) si torna alla stima a occhio dai colori.
+- **Correggere a mano**, quando il modello sbaglia:
+  - "🔎 Non è questo?" apre la ricerca tra tutti i 147 piatti conosciuti (senza accenti, "te" trova "Tè"), con i
+    piatti **usati di recente** come scorciatoie; se non c'è, "lo scrivo io" passa a nome e calorie a mano;
+  - le calorie si correggono con −50 / −10 / +10 / +50 o scrivendo il numero;
+  - l'app **ricorda le correzioni**: se correggi "Alette di pollo" in "Bastoncini di pesce", la prossima volta che
+    il modello dice "Alette di pollo" propone per primi i bastoncini ("↺ tua correzione"); se scegli il piatto del
+    modello, la correzione si dimentica;
+  - nel **diario** tocchi una voce e la correggi anche dopo: nome (o un altro piatto), calorie o grammi, pasto.
 - **Recap serale**: il controllo prima di dormire riepiloga il diario e propone gli extra fuori pasto con un tocco
   (default: biscotti, cracker, merendina, frutta; modificabili nelle impostazioni).
 - **Peso in home**: "Solo andamento" (default, discreto: freccia ▼ verde / ▲ rossa con la differenza dall'inizio)

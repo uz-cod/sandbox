@@ -16,6 +16,10 @@ public sealed class AppState
     /// <summary>Home page shows the weight itself, or only the trend arrow (for whom prefers not to see the number).</summary>
     public bool ShowWeightOnHome { get; set; }
     public ReminderSettings Reminders { get; set; } = new();
+    /// <summary>Photo dishes the user logged lately (labels, newest first): quick picks when the model is wrong.</summary>
+    public List<string> RecentDishes { get; set; } = [];
+    /// <summary>"When the model says X, it was Y": model label to the label the user chose instead.</summary>
+    public Dictionary<string, string> DishCorrections { get; set; } = [];
     public List<CheckIn> CheckIns { get; set; } = [];
     public DateTime? SnoozedUntil { get; set; }
     /// <summary>Last prompt slot a browser notification was sent for, so each is sent once.</summary>

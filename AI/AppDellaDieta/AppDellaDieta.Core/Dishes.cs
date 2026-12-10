@@ -7,11 +7,14 @@ public sealed record Dish(string Label, string Name, string Portion, int Kcal, D
 
 public enum PortionSize { Small, Normal, Large }
 
-public sealed record DishCandidate(Dish Dish, double Probability);
+/// <param name="Remembered">Put first because the user corrected the model this way before, not by the model.</param>
+public sealed record DishCandidate(Dish Dish, double Probability, bool Remembered = false);
 
-public sealed record Recognition(IReadOnlyList<DishCandidate> Candidates, bool Confident)
+/// <param name="ModelBest">What the model itself said first, before any remembered correction.</param>
+public sealed record Recognition(IReadOnlyList<DishCandidate> Candidates, bool Confident, Dish? ModelBest = null)
 {
     public DishCandidate Best => Candidates[0];
+    public Dish ModelGuess => ModelBest ?? Candidates[0].Dish;
 }
 
 /// <summary>
@@ -180,6 +183,56 @@ public static class Dishes
         new("cookies", "Biscotti", "4 biscotti", 200, DishCategory.Snack),
         new("snack_cake", "Merendina", "1 merendina", 170, DishCategory.Snack),
     ];
+
+    /// <summary>The 101 dishes and the everyday extras: everything a photo can be matched to by hand.</summary>
+    public static IReadOnlyList<Dish> Known { get; } = [.. All, .. Extras];
+
+    private static readonly Dictionary<string, Dish> ByLabelMap = Known.ToDictionary(d => d.Label);
+
+    public static Dish? ByLabel(string label) => ByLabelMap.GetValueOrDefault(label);
+
+    /// <summary>Known dishes whose Italian name contains every word of the query, accents and case ignored.</summary>
+    public static IEnumerable<Dish> Search(string? query)
+    {
+        var words = FoodCatalog.Normalize(query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return [];
+        return Known
+            .Select(d => (Dish: d, Name: FoodCatalog.Normalize(d.Name)))
+            .Where(x => words.All(x.Name.Contains))
+            .OrderBy(x => x.Name.StartsWith(words[0]) ? 0 : 1)
+            .ThenBy(x => x.Name.Length)
+            .Select(x => x.Dish);
+    }
+
+    /// <summary>
+    /// If the user once corrected the model's best guess to another dish, offer that dish first
+    /// (marked as remembered, with the model's own options after it) and stop claiming to be sure.
+    /// </summary>
+    public static Recognition Remember(Recognition r, IReadOnlyDictionary<string, string> corrections)
+    {
+        if (!corrections.TryGetValue(r.Best.Dish.Label, out var label) || ByLabel(label) is not { } fix || fix == r.Best.Dish)
+            return r;
+        var candidates = r.Candidates.Where(c => c.Dish != fix).Prepend(new DishCandidate(fix, 1, Remembered: true)).ToList();
+        return new Recognition(candidates, false, r.Best.Dish);
+    }
+
+    /// <summary>
+    /// Learns from what the user finally logged: a different dish becomes the correction for the model's guess,
+    /// the model's own guess forgets any earlier correction.
+    /// </summary>
+    public static void Learn(IDictionary<string, string> corrections, Dish modelGuess, Dish chosen)
+    {
+        if (chosen == modelGuess) corrections.Remove(modelGuess.Label);
+        else corrections[modelGuess.Label] = chosen.Label;
+    }
+
+    /// <summary>Most recent first, no duplicates, at most <paramref name="max"/>.</summary>
+    public static void Touch(List<string> recent, Dish dish, int max = 6)
+    {
+        recent.Remove(dish.Label);
+        recent.Insert(0, dish.Label);
+        if (recent.Count > max) recent.RemoveRange(max, recent.Count - max);
+    }
 
     /// <summary>CLIP overrides the dish model only when it is this sure the photo is one of the <see cref="Extras"/>.</summary>
     public const double ExtrasThreshold = 0.7;
