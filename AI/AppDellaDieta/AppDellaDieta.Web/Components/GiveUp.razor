@@ -1,0 +1,34 @@
+@inherits StoreComponent
+
+<div class="sheet-backdrop" @onclick="OnStay"></div>
+<div class="sheet giveup" role="dialog" aria-label="Abbandonare la dieta">
+    <SadPlant />
+    <h2>Davvero vuoi lasciar perdere?</h2>
+    <p>Ci sono giorni in cui sembra tutto in salita. È normale, capita a chiunque ci provi davvero.</p>
+    <p class="muted">Finora hai cambiato il peso di <b>@Fmt.Signed(State.CurrentWeight(Store.Today) - State.Plan!.StartWeightKg) kg</b>. Non è poco.</p>
+    <div class="actions column">
+        <button class="primary" @onclick="OnStay">Ci riprovo ancora</button>
+        <button class="ghost" @onclick="StayGentlyAsync">Ci riprovo, ma con meno pressione</button>
+        <button class="danger-link" @onclick="AbandonAsync">Abbandono</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnStay { get; set; }
+
+    /// <summary>A softer way to stay: gentle tone and fewer check-ins.</summary>
+    private async Task StayGentlyAsync()
+    {
+        var s = State.Reminders;
+        s.Tone = CoachTone.Gentle;
+        s.CheckInEveryHours = Math.Max(s.CheckInEveryHours, 6);
+        await Store.SaveAsync();
+        await OnStay.InvokeAsync();
+    }
+
+    private async Task AbandonAsync()
+    {
+        State.Plan!.AbandonedOn = Store.Today;
+        await Store.SaveAsync();
+    }
+}

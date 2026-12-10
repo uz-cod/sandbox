@@ -1,0 +1,112 @@
+@inherits StoreComponent
+
+<div class="sheet-backdrop" @onclick="OnClose"></div>
+<div class="sheet" role="dialog" aria-label="Aggiungi cibo">
+    <div class="sheet-grip"></div>
+
+    @if (creating)
+    {
+        <h2>Nuovo alimento</h2>
+        <label>Nome <input @bind="custom.Name" placeholder="es. Piadina della nonna" maxlength="60" /></label>
+        <p class="hint">Valori per 100 g (li trovi sull'etichetta).</p>
+        <div class="row4">
+            <label>kcal <input type="number" inputmode="decimal" min="0" @bind="custom.Kcal" /></label>
+            <label>Prot. <input type="number" inputmode="decimal" min="0" @bind="custom.Protein" /></label>
+            <label>Carb. <input type="number" inputmode="decimal" min="0" @bind="custom.Carbs" /></label>
+            <label>Grassi <input type="number" inputmode="decimal" min="0" @bind="custom.Fat" /></label>
+        </div>
+        <label>Porzione abituale (g) <input type="number" inputmode="decimal" min="1" @bind="custom.Portion" /></label>
+        <div class="actions">
+            <button class="ghost" @onclick="() => creating = false">Indietro</button>
+            <button class="primary" disabled="@(string.IsNullOrWhiteSpace(custom.Name) || custom.Kcal <= 0)" @onclick="SaveCustomAsync">Salva</button>
+        </div>
+    }
+    else if (selected is null)
+    {
+        <div class="segmented small">
+            @foreach (var m in Enum.GetValues<MealType>())
+            {
+                <button class="@(meal == m ? "on" : "")" @onclick="() => meal = m">@Labels.Of(m)</button>
+            }
+        </div>
+        <input class="search" @bind="query" @bind:event="oninput" placeholder="Cerca: pasta, mela, yogurt…" autofocus />
+        <div class="results">
+            @foreach (var f in FoodCatalog.Search(State.AllFoods, query).Take(30))
+            {
+                <button class="result" @onclick="() => Select(f)">
+                    <span>@f.Name @(f.IsCustom ? "★" : "")</span>
+                    <span class="muted">@Fmt.Kcal(f.Kcal) kcal/100 g</span>
+                </button>
+            }
+        </div>
+        <button class="link" @onclick="StartCustom">Non lo trovi? Crea un alimento</button>
+    }
+    else
+    {
+        var preview = MealEntry.From(selected, Day, meal, grams);
+        <h2>@selected.Name</h2>
+        <p class="muted">@Labels.Of(meal) · @Labels.LongDate(Day)</p>
+        <div class="grams">
+            <button class="icon" @onclick="() => Step(-10)">−</button>
+            <input type="number" inputmode="decimal" min="1" @bind="grams" @bind:event="oninput" />
+            <span>g</span>
+            <button class="icon" @onclick="() => Step(10)">+</button>
+        </div>
+        <p class="big-number center">@Fmt.Kcal(preview.Totals.Kcal)<small> kcal</small></p>
+        <p class="muted center">P @Math.Round(preview.Totals.Protein) g · C @Math.Round(preview.Totals.Carbs) g · G @Math.Round(preview.Totals.Fat) g</p>
+        <div class="actions">
+            <button class="ghost" @onclick="() => selected = null">Indietro</button>
+            <button class="primary" disabled="@(grams <= 0)" @onclick="AddAsync">Aggiungi</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public DateOnly Day { get; set; }
+    [Parameter] public MealType Meal { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private MealType meal;
+    private string query = "";
+    private Food? selected;
+    private double grams;
+    private bool creating;
+    private Food custom = new();
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        meal = Meal;
+    }
+
+    private void Select(Food f)
+    {
+        selected = f;
+        grams = f.Portion;
+    }
+
+    private void Step(double delta) => grams = Math.Max(1, Math.Round(grams + delta));
+
+    private async Task AddAsync()
+    {
+        State.Meals.Add(MealEntry.From(selected!, Day, meal, grams));
+        await Store.SaveAsync();
+        await OnClose.InvokeAsync();
+    }
+
+    private void StartCustom()
+    {
+        custom = new Food { Name = query.Trim(), Portion = 100, IsCustom = true, Category = "I miei alimenti" };
+        creating = true;
+    }
+
+    private async Task SaveCustomAsync()
+    {
+        custom.Id = "c:" + Guid.NewGuid().ToString("N");
+        custom.Name = custom.Name.Trim();
+        State.CustomFoods.Add(custom);
+        await Store.SaveAsync();
+        creating = false;
+        Select(custom);
+    }
+}

@@ -1,0 +1,58 @@
+@using System.Globalization
+@* The weight curve: the planned straight line (dashed), morning weigh-ins (solid), evening ones (dots). *@
+@{
+    const double W = 340, H = 190, L = 34, R = 10, T = 12, B = 26;
+    var start = Plan.StartDate.DayNumber;
+    var span = Math.Max(1, Plan.EndDate.DayNumber - start);
+    var kgs = Entries.Select(e => e.Kg).Append(Plan.StartWeightKg).Append(Plan.TargetWeightKg).ToList();
+    var min = Math.Floor(kgs.Min() - 0.5);
+    var max = Math.Ceiling(kgs.Max() + 0.5);
+    double X(double day) => L + (day - start) / span * (W - L - R);
+    double Y(double kg) => T + (max - kg) / (max - min) * (H - T - B);
+    double DayOf(WeightEntry e) => e.Date.DayNumber + e.At.TimeOfDay.TotalDays;
+    var morning = Entries.Where(e => e.Moment != WeighMoment.Evening).OrderBy(e => e.At).ToList();
+    var evening = Entries.Where(e => e.Moment == WeighMoment.Evening).ToList();
+    var step = Math.Max(1, (int)Math.Ceiling((max - min) / 4));
+    var today = Today.DayNumber;
+}
+<svg class="chart" viewBox="0 0 @N(W) @N(H)" role="img" aria-label="Andamento del peso">
+    @for (var g = min; g <= max; g += step)
+    {
+        <line x1="@N(L)" x2="@N(W - R)" y1="@N(Y(g))" y2="@N(Y(g))" class="grid" />
+        <g><text x="@N(L - 6)" y="@N(Y(g) + 4)" class="axis" text-anchor="end">@g</text></g>
+    }
+    <g><text x="@N(L)" y="@N(H - 6)" class="axis">@Plan.StartDate.Day/@Plan.StartDate.Month</text></g>
+    <g><text x="@N(W - R)" y="@N(H - 6)" class="axis" text-anchor="end">@Plan.EndDate.Day/@Plan.EndDate.Month</text></g>
+    @if (today > start && today < start + span)
+    {
+        <line x1="@N(X(today))" x2="@N(X(today))" y1="@N(T)" y2="@N(H - B)" class="today" />
+    }
+    <line x1="@N(X(start))" y1="@N(Y(Plan.StartWeightKg))" x2="@N(X(start + span))" y2="@N(Y(Plan.TargetWeightKg))" class="plan" />
+    <circle cx="@N(X(start + span))" cy="@N(Y(Plan.TargetWeightKg))" r="5" class="goal" />
+    @if (morning.Count > 1)
+    {
+        <polyline points="@string.Join(' ', morning.Select(e => $"{N(X(Clamp(DayOf(e), start)))},{N(Y(e.Kg))}"))" class="actual" />
+    }
+    @foreach (var e in morning)
+    {
+        <circle cx="@N(X(Clamp(DayOf(e), start)))" cy="@N(Y(e.Kg))" r="3.5" class="dot" />
+    }
+    @foreach (var e in evening)
+    {
+        <circle cx="@N(X(Clamp(DayOf(e), start)))" cy="@N(Y(e.Kg))" r="3" class="dot-evening" />
+    }
+</svg>
+<div class="legend">
+    <span><i class="lg-actual"></i>mattino</span>
+    <span><i class="lg-evening"></i>sera</span>
+    <span><i class="lg-plan"></i>percorso previsto</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DietPlan Plan { get; set; } = default!;
+    [Parameter, EditorRequired] public List<WeightEntry> Entries { get; set; } = [];
+    [Parameter] public DateOnly Today { get; set; }
+
+    private static double Clamp(double day, int start) => Math.Max(day, start);
+    private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

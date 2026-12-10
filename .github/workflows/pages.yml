@@ -4,8 +4,10 @@
 #   /lecco-3d/      Lecco 3D (AI/lecco-3d/dist, prebuilt and committed, no build step)
 #   /calcio-pixel/  UZ Soccer (AI/CalcioPixel, Blazor WebAssembly, built and tested here)
 #                   + /calcio-pixel/uz-soccer.apk (prebuilt test APK, AI/CalcioPixel/android/dist)
+#   /app-della-dieta/ AppDellaDieta (AI/AppDellaDieta, Blazor WebAssembly, built and tested here)
 # One-time setup: repository Settings -> Pages -> Source: GitHub Actions.
-# Site: https://uz-cod.github.io/sandbox/lecco-3d/  and  https://uz-cod.github.io/sandbox/calcio-pixel/
+# Site: https://uz-cod.github.io/sandbox/lecco-3d/ , https://uz-cod.github.io/sandbox/calcio-pixel/
+#       and https://uz-cod.github.io/sandbox/app-della-dieta/
 name: Deploy to GitHub Pages
 
 on:
@@ -14,6 +16,7 @@ on:
     paths:
       - 'AI/lecco-3d/dist/**'
       - 'AI/CalcioPixel/**'
+      - 'AI/AppDellaDieta/**'
       - '.github/pages/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
@@ -41,6 +44,7 @@ jobs:
           sparse-checkout: |
             AI/lecco-3d/dist
             AI/CalcioPixel
+            AI/AppDellaDieta
             .github/pages
 
       - uses: actions/setup-dotnet@v4
@@ -54,21 +58,29 @@ jobs:
       - name: Publish UZ Soccer
         run: dotnet publish AI/CalcioPixel/CalcioPixel.Web -c Release -o build/calcio-pixel
 
+      - name: Test AppDellaDieta
+        run: dotnet test AI/AppDellaDieta/AppDellaDieta.Tests -c Release
+
+      - name: Publish AppDellaDieta
+        run: dotnet publish AI/AppDellaDieta/AppDellaDieta.Web -c Release -o build/app-della-dieta
+
       - name: Assemble site
         run: |
           mkdir -p site/lecco-3d
           cp -r .github/pages/. site/
           cp -r AI/lecco-3d/dist/. site/lecco-3d/
           cp -r build/calcio-pixel/wwwroot site/calcio-pixel
+          cp -r build/app-della-dieta/wwwroot site/app-della-dieta
           # Test Android APK, prebuilt with AI/CalcioPixel/android/build.sh (the signing key stays off git).
           cp AI/CalcioPixel/android/dist/uz-soccer.apk site/calcio-pixel/uz-soccer.apk
           # Pages compresses on its own; the precompressed copies only make the artifact bigger.
-          find site/calcio-pixel -name '*.br' -delete
-          find site/calcio-pixel -name '*.gz' -delete
+          find site/calcio-pixel site/app-della-dieta -name '*.br' -delete
+          find site/calcio-pixel site/app-della-dieta -name '*.gz' -delete
           # _framework/ starts with an underscore: make sure nothing treats the site as Jekyll.
           touch site/.nojekyll
           test -f site/index.html && test -f site/lecco-3d/index.html && test -f site/calcio-pixel/index.html && test -f site/calcio-pixel/uz-soccer.apk
-          du -sh site site/lecco-3d site/calcio-pixel
+          test -f site/app-della-dieta/index.html
+          du -sh site site/lecco-3d site/calcio-pixel site/app-della-dieta
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

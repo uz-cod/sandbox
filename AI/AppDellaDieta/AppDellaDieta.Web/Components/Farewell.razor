@@ -1,0 +1,16 @@
+@inherits StoreComponent
+
+<div class="farewell">
+    <SadPlant />
+    <h1>Va bene. Per ora ci fermiamo.</h1>
+    <p>Un po' mi mancheranno i nostri controlli, sai?</p>
+    <p>Anche le piante più belle, a volte, si piegano. Poi tornano a crescere, un germoglio alla volta.</p>
+    <p class="muted">Quando ti senti pronto, io sono qui. I tuoi dati sono ancora tutti al loro posto.</p>
+    <button class="primary" @onclick="RestartAsync">Riprovo</button>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnRestart { get; set; }
+
+    private Task RestartAsync() => OnRestart.InvokeAsync();
+}
