@@ -19,7 +19,7 @@ const L = {
   KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, SubsUsedA: 94, SubsUsedB: 95, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
   ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
   TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
-  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99, Haptics: 100, OptVibrate: 101,
+  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99, Haptics: 100, OptVibrate: 101, OptDifficulty: 102,
   PlayersStart: 104, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
@@ -72,7 +72,7 @@ const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'Shift
 let feedbackOpenedAt = -1e9, feedbackSeen = 0;
 const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === mainRows(frame) - 1;
 /** Main menu rows: 2 PLAYERS (item 2) is hidden unless C# says otherwise. */
-export const mainRows = f => (f[L.TwoPlayers] ? 6 : 5);
+export const mainRows = f => (f[L.TwoPlayers] ? 7 : 6);
 function openFeedback() {
   if (performance.now() - feedbackOpenedAt < 1000) return;
   // Without a user gesture the browser returns null (blocked): only a real opening counts.
@@ -136,7 +136,7 @@ function restoreSettings() {
     host.SetLanguage(s.lang, false);
     // 'sky' replaced 'weather' when snow went (old values: 3 snow, 4 mud, 5 wind).
     const sky = s.sky ?? ({ 3: 0, 4: W.Mud, 5: W.Wind }[s.weather] ?? s.weather ?? 0);
-    host.SetOptions(sky, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4, s.mishaps ?? 1, s.vibrate ?? true);
+    host.SetOptions(sky, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4, s.mishaps ?? 1, s.vibrate ?? true, s.cpu ?? 1);
   } else {
     host.SetLanguage(guessLang(), true);
   }
@@ -146,7 +146,7 @@ function saveSettings(f) {
   if (f[L.Screen] !== 0 || f[L.MenuPage] === 2) return;   // the language page is a choice in progress
   const json = JSON.stringify({
     lang: f[L.Language], sky: f[L.OptWeather], long: !!f[L.OptLong], holes: !!f[L.OptHoles],
-    fire: !!f[L.OptFire], minutes: f[L.Duration], mishaps: f[L.OptMishaps], vibrate: !!f[L.OptVibrate],
+    fire: !!f[L.OptFire], minutes: f[L.Duration], mishaps: f[L.OptMishaps], vibrate: !!f[L.OptVibrate], cpu: f[L.OptDifficulty],
   });
   if (json === savedJson) return;
   savedJson = json;
@@ -2190,7 +2190,7 @@ function drawMenu(f, time) {
 
   const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
   // Main page in Game.MainItems order (item ids index tx.main; 6 = HOW TO PLAY).
-  const items = page === 0 ? (f[L.TwoPlayers] ? [0, 1, 2, 6, 3, 4, 5] : [0, 1, 6, 3, 4, 5]).map(i => tx.main(f[L.Duration])[i]) : page === 1 ? [
+  const items = page === 0 ? (f[L.TwoPlayers] ? [0, 1, 2, 6, 3, 7, 4, 5] : [0, 1, 6, 3, 7, 4, 5]).map(i => tx.main(f[L.Duration], tx.cpuLevels[f[L.OptDifficulty]])[i]) : page === 1 ? [
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
     `${rows[1]}: ${yesNo(f[L.OptLong])}`,
     `${rows[2]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
@@ -2230,7 +2230,12 @@ function drawMenu(f, time) {
   }
   textCentered(tx.footer, 274, '#6e7d91', 1, null);
   // Which build is this? Lets testers see at a glance that the new version has loaded.
-  if (version) text(version, VW - textWidth(version) - 3, 281, '#8b98a9', 1, null);
+  // Kept clear of the corner (phones round it off) and on a dark strip over the stands.
+  if (version) {
+    const vx = VW - textWidth(version) - 16;
+    rectPx(vx - 3, 278, textWidth(version) + 6, 10, 'rgba(0,0,0,0.6)');
+    text(version, vx, 280, '#b8c4d4', 1, null);
+  }
   // Android back on the main page: a second press within a few seconds closes the app.
   if (f[L.ExitAsk] > 0) {
     rectPx(0, 184, VW, 13, 'rgba(0,0,0,0.85)');

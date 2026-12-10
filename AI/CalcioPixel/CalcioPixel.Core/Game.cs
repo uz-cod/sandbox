@@ -35,7 +35,7 @@ public sealed class Game
     /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
     public static readonly bool TwoPlayersEnabled = false;
     /// <summary>Main-page items in row order (item ids as in Activate: 2 = 2 PLAYERS).</summary>
-    public static readonly int[] MainItems = TwoPlayersEnabled ? [0, 1, 2, 6, 3, 4, 5] : [0, 1, 6, 3, 4, 5];
+    public static readonly int[] MainItems = TwoPlayersEnabled ? [0, 1, 2, 6, 3, 7, 4, 5] : [0, 1, 6, 3, 7, 4, 5];
     /// <summary>The main-page row that shows <paramref name="item"/>.</summary>
     public static int MainRow(int item) => Array.IndexOf(MainItems, item);
     public int MenuRows => MenuPage == 0 ? MainItems.Length : PageRows[MenuPage];
@@ -50,6 +50,8 @@ public sealed class Game
     public Mishaps OptMishaps { get; set; } = Mishaps.Sometimes;
     /// <summary>Phone vibration on the big moments (the renderer does the buzzing).</summary>
     public bool OptVibrate { get; set; } = true;
+    /// <summary>How good the CPU is in 1 PLAYER (main page, CPU LEVEL).</summary>
+    public Difficulty OptDifficulty { get; set; } = Difficulty.Normal;
     public bool Paused { get; private set; }
     /// <summary>Seconds left on the "back again to quit" prompt of the main menu (0 = not asked).</summary>
     public float ExitAsk { get; private set; }
@@ -165,7 +167,7 @@ public sealed class Game
         return false;
     }
 
-    // Main page:  0 TRAINING, 1 1 PLAYER, 2 2 PLAYERS, 3 MATCH LENGTH, 4 OPTIONS, 5 FEEDBACK
+    // Main page:  0 TRAINING, 1 1 PLAYER, 2 2 PLAYERS, 3 MATCH LENGTH, 4 OPTIONS, 5 FEEDBACK, 6 HOW TO PLAY, 7 CPU LEVEL
     // Options:    0 WEATHER, 1 ENDLESS PITCH, 2 HOLES, 3 FIREBALL, 4 MISHAPS, 5 LANGUAGE, 6 BACK
     // Language:   0 ITALIANO, 1 ENGLISH, 2 ESPANOL
     private void TickMenu()
@@ -184,7 +186,7 @@ public sealed class Game
         else if (fire) Activate(MenuIndex, 1);
     }
 
-    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] == 3, 1 => row < 5, _ => false };
+    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] is 3 or 7, 1 => row < 5, _ => false };
 
     private void OpenPage(int page, int index)
     {
@@ -196,9 +198,10 @@ public sealed class Game
     /// Restores the settings the renderer saved last time (localStorage). Out-of-range values are
     /// ignored, so a stale or edited save cannot break the menu.
     /// </summary>
-    public void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps = (int)Mishaps.Sometimes, bool vibrate = true)
+    public void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps = (int)Mishaps.Sometimes, bool vibrate = true, int difficulty = (int)Difficulty.Normal)
     {
         OptVibrate = vibrate;
+        if (difficulty >= 0 && difficulty < Enum.GetValues<Difficulty>().Length) OptDifficulty = (Difficulty)difficulty;
         if (weather >= 0 && weather < Enum.GetValues<Weather>().Length) OptWeather = (Weather)weather;
         OptLongPitch = longPitch;
         // Holes and the fireball used to be options of their own; now they come as mishaps, so an old
@@ -235,6 +238,7 @@ public sealed class Game
                     case 4: OpenPage(1, 0); break;
                     case 5: FeedbackRequests++; break;   // the renderer opens the feedback form
                     case 6: StartTutorial(); break;
+                    case 7: OptDifficulty = (Difficulty)Step((int)OptDifficulty, Enum.GetValues<Difficulty>().Length, side); break;
                 }
                 break;
             case 1:
@@ -334,6 +338,7 @@ public sealed class Game
             FireBall = OptFireBall,
             Mishaps = training ? Mishaps.Off : OptMishaps,
             Traits = !training,
+            Difficulty = OptDifficulty,
         };
         Match = new Match(half, humans, seed, options);
         Match.PrimeInput(_menuPad.Now, _menuPad.Now);
@@ -409,6 +414,7 @@ public sealed class Game
         buf[RenderLayout.OptWeather] = (int)OptWeather;
         buf[RenderLayout.OptLong] = OptLongPitch ? 1 : 0;
         buf[RenderLayout.OptVibrate] = OptVibrate ? 1 : 0;
+        buf[RenderLayout.OptDifficulty] = (int)OptDifficulty;
         buf[RenderLayout.OptHoles] = OptHoles ? 1 : 0;
         buf[RenderLayout.OptFire] = OptFireBall ? 1 : 0;
         buf[RenderLayout.OptMishaps] = (int)OptMishaps;

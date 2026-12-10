@@ -79,7 +79,8 @@ const it = {
   tapChange: 'TOCCA A SINISTRA O A DESTRA DI UNA VOCE PER CAMBIARLA', keysChange: 'SINISTRA / DESTRA O FUOCO PER CAMBIARE',
   subtitle: 'CALCIO PIXEL COME UNA VOLTA', options: 'OPZIONI',
   yes: 'SI', no: 'NO',
-  main: d => ['ALLENAMENTO', '1 GIOCATORE CONTRO CPU', '2 GIOCATORI', `DURATA PARTITA: < ${d} MIN >`, 'OPZIONI', 'DICCI COSA NE PENSI', 'COME SI GIOCA'],
+  main: (d, c) => ['ALLENAMENTO', '1 GIOCATORE CONTRO CPU', '2 GIOCATORI', `DURATA PARTITA: < ${d} MIN >`, 'OPZIONI', 'DICCI COSA NE PENSI', 'COME SI GIOCA', `LIVELLO CPU: < ${c} >`],
+  cpuLevels: ['FACILE', 'NORMALE', 'DIFFICILE'],
   optionRows: ['METEO', 'CAMPO LUNGHISSIMO', 'IMPREVISTI', 'VIBRAZIONE', 'LINGUA', 'INDIETRO'],
   mishaps: ['NO', 'OGNI TANTO', 'SPESSO'],
   helpKeys: [
@@ -167,7 +168,8 @@ const en = {
   tapChange: 'TAP LEFT OR RIGHT OF A ROW TO CHANGE IT', keysChange: 'LEFT / RIGHT OR FIRE TO CHANGE',
   subtitle: 'PIXEL FOOTBALL LIKE IT USED TO BE', options: 'OPTIONS',
   yes: 'YES', no: 'NO',
-  main: d => ['TRAINING', '1 PLAYER VS CPU', '2 PLAYERS', `MATCH LENGTH: < ${d} MIN >`, 'OPTIONS', 'TELL US WHAT YOU THINK', 'HOW TO PLAY'],
+  main: (d, c) => ['TRAINING', '1 PLAYER VS CPU', '2 PLAYERS', `MATCH LENGTH: < ${d} MIN >`, 'OPTIONS', 'TELL US WHAT YOU THINK', 'HOW TO PLAY', `CPU LEVEL: < ${c} >`],
+  cpuLevels: ['EASY', 'NORMAL', 'HARD'],
   optionRows: ['WEATHER', 'ENDLESS PITCH', 'MISHAPS', 'VIBRATION', 'LANGUAGE', 'BACK'],
   mishaps: ['NO', 'NOW AND THEN', 'OFTEN'],
   helpKeys: [
@@ -254,7 +256,8 @@ const es = {
   tapChange: 'TOCA A LA IZQUIERDA O DERECHA DE UNA FILA PARA CAMBIARLA', keysChange: 'IZQUIERDA / DERECHA O FUEGO PARA CAMBIAR',
   subtitle: 'FUTBOL PIXEL COMO LOS DE ANTES', options: 'OPCIONES',
   yes: 'SI', no: 'NO',
-  main: d => ['ENTRENAMIENTO', '1 JUGADOR CONTRA CPU', '2 JUGADORES', `DURACION: < ${d} MIN >`, 'OPCIONES', 'DINOS QUE OPINAS', 'COMO SE JUEGA'],
+  main: (d, c) => ['ENTRENAMIENTO', '1 JUGADOR CONTRA CPU', '2 JUGADORES', `DURACION: < ${d} MIN >`, 'OPCIONES', 'DINOS QUE OPINAS', 'COMO SE JUEGA', `NIVEL CPU: < ${c} >`],
+  cpuLevels: ['FACIL', 'NORMAL', 'DIFICIL'],
   optionRows: ['TIEMPO', 'CAMPO INFINITO', 'IMPREVISTOS', 'VIBRACION', 'IDIOMA', 'VOLVER'],
   mishaps: ['NO', 'A VECES', 'A MENUDO'],
   helpKeys: [

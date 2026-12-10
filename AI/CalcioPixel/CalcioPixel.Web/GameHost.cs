@@ -47,8 +47,8 @@ public static partial class GameHost
 
     /// <summary>Settings saved by the browser on a previous visit.</summary>
     [JSExport]
-    internal static void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps, bool vibrate) =>
-        TheGame.SetOptions(weather, longPitch, holes, fireBall, durationMinutes, mishaps, vibrate);
+    internal static void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps, bool vibrate, int difficulty) =>
+        TheGame.SetOptions(weather, longPitch, holes, fireBall, durationMinutes, mishaps, vibrate, difficulty);
 
     /// <summary>Developer shortcuts for the ?debug page: "hole", "fire", "foul", "red".</summary>
     [JSExport]

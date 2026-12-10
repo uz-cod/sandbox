@@ -32,4 +32,6 @@ public sealed record MatchOptions
     public Mishaps Mishaps { get; init; }
     /// <summary>Some players have a speciality (striker, flying winger, hard man, butterfingers keeper).</summary>
     public bool Traits { get; init; }
+    /// <summary>How good the CPU is against a human (see <see cref="Skill"/>).</summary>
+    public Difficulty Difficulty { get; init; } = Difficulty.Normal;
 }

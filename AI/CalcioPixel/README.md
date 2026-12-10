@@ -126,7 +126,9 @@ another area of the keyboard) or a gamepad.
 
   The strike goes where the swipe's line meets the goal line (inside the posts, a little scatter),
   hard and pitched for the move (headers bounce down); a line straight at the keeper is placed past
-  him, and the keeper is 30% less likely to hold it. Slow motion, an impact flash, a streak behind
+  him, and the keeper is 45% less likely to hold it; when he fails to, he gets a hand to it 30% of the
+  time instead of 50% (simulated: about 80% of showpieces go in, the far bicycle and first-time 60%,
+  against 26% for a plain shot from the same spots). Slow motion, an impact flash, a streak behind
   the ball and the crowd (no caption: the pose says it). Missed timing = an ordinary reception.
 * **Slide tackles and fouls**: take the man before the ball (ball not within reach of the boot) and
   it is a foul; take the ball but from behind and the referee blows one time in three. A tackle from
@@ -347,6 +349,14 @@ Always on in matches (not in training):
   and celebrate there for about six seconds, one of four at random: a jumping huddle, a conga line,
   aeroplanes, or a row bowing to the fans (in a Mexican-wave ripple). The camera goes to watch and the
   FULL TIME panel moves out of the way. The advertising boards carry made-up logos (`?noads` for plain strips).
+
+**Livello CPU.** Riga del menu principale, sotto la durata: FACILE / NORMALE (default) / DIFFICILE.
+Tocca solo la squadra CPU che affronta un umano (`Difficulty.cs`, `Match.SkillOf`): i compagni
+dell'umano, la demo e CPU contro CPU restano normali. Le leve: velocità di corsa e dribbling
+(0.88 / 1 / 1.1), accelerazione e cambi di direzione (0.75 / 1 / 1.35), tempo per decidere con la
+palla (×1.5 / 1 / 0.6), errore al tiro (×2 / 1 / 0.5), presa del portiere (-12 / 0 / +8 punti),
+voglia di entrare in scivolata (×0.6 / 1 / 1.5). Simulazione con un umano automatico che va sulla
+palla e tira da 20 m (200 tempi di 2 minuti): gol dell'umano 1.48 / 0.80 / 0.65 a tempo.
 
 **Vibrazione (haptics).** Il match alza flag `Haptic` (`Haptics.cs`) dal punto di vista del lato umano:
 gol fatto, gol subito, palo/traversa, parata del proprio portiere, contrasto vinto, colpo d'autore,

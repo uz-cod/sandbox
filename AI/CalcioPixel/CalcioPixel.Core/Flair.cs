@@ -26,7 +26,14 @@ public sealed partial class Match
     public float FlairAge { get; private set; } = 99f;
     /// <summary>KickId of the last showpiece strike: the keeper is less likely to hold it.</summary>
     private int _flairKick = -1;
-    public const float FlairSaveMalus = 0.3f;
+    /// <summary>Taken off the keeper's chance of holding a showpiece (it is harder to read).</summary>
+    public const float FlairSaveMalus = 0.45f;
+    /// <summary>
+    /// When the keeper fails to hold a showpiece, how often he still gets a hand to it (an ordinary
+    /// shot: one in two). Simulated with the six showpieces, random keeper spot and aim: about 80%
+    /// go in (bicycle and first-time, the far ones, 60%), against 26% for a plain shot from there.
+    /// </summary>
+    public const float FlairParry = 0.3f;
 
     private static float FlairDuration(FlairKind k) => k switch
     {

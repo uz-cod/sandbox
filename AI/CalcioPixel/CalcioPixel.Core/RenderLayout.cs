@@ -91,6 +91,7 @@ public static class RenderLayout
     public const int TeaserTime = 99;
     public const int Haptics = 100;      // Haptic flags of this tick (the phone vibrates), cleared once sent
     public const int OptVibrate = 101;   // 1 if the phone vibrates on the big moments (options)
+    public const int OptDifficulty = 102;   // CPU level: 0 easy, 1 normal, 2 hard
     public const int PlayersStart = 104;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 

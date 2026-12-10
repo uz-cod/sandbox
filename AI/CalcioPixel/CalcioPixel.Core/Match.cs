@@ -143,7 +143,8 @@ public sealed partial class Match
 
     /// <summary>Knocked players run at this fraction of their speed (see <see cref="Player.Hurt"/>).</summary>
     public const float HurtSpeed = 0.82f;
-    private static float SpeedFactor(Player p) => (p.Trait == Trait.Winger ? 1.1f : 1f) * (p.Hurt > 0f ? HurtSpeed : 1f);
+    private float SpeedFactor(Player p) => (p.Trait == Trait.Winger ? 1.1f : 1f) * (p.Hurt > 0f ? HurtSpeed : 1f)
+        * (IsHumanControlled(p) ? 1f : SkillOf(p.Team).Pace);
 
     // ------------------------------------------------------------------ fire ball
 
@@ -1267,6 +1268,7 @@ public sealed partial class Match
                 if (Wet && !ownPass) prob -= 0.06f;
                 if (p.Trait == Trait.Butterfingers && !ownPass) prob -= 0.12f;
                 if (Ball.KickId == _flairKick) prob -= FlairSaveMalus;   // a showpiece is harder to read
+                if (!ownPass) prob = Math.Clamp(prob + SkillOf(p.Team).Save, 0.15f, 0.97f);
                 p.SaveRollOk = _rng.NextSingle() < prob;
             }
 
@@ -1288,7 +1290,7 @@ public sealed partial class Match
             }
 
             p.NoTouch = 0.7f;
-            if (_rng.NextSingle() < 0.5f)
+            if (_rng.NextSingle() < (Ball.KickId == _flairKick ? FlairParry : 0.5f))
             {
                 float away = -MathF.Sign(p.Team.OwnGoal.Y);
                 if (Wet || p.Trait == Trait.Butterfingers)
@@ -1337,7 +1339,7 @@ public sealed partial class Match
         Ball.Z = 0f;
         Ball.Vz = 0f;
         Ball.Spin = 0f;
-        p.DecisionTimer = 0.15f + 0.2f * _rng.NextSingle();
+        p.DecisionTimer = (0.15f + 0.2f * _rng.NextSingle()) * SkillOf(p.Team).Think;
         AnnounceTrait(p);
     }
 
@@ -1640,6 +1642,7 @@ public sealed partial class Match
     private void Steer(Player p, Vector2 desired, float accel = Player.AiAccel)
     {
         Vector2 dv = desired - p.Vel;
+        if (!IsHumanControlled(p)) accel *= SkillOf(p.Team).Accel;
         float max = accel * Dt;
         float l = dv.Length();
         if (l > max) dv *= max / l;
@@ -2015,7 +2018,7 @@ public sealed partial class Match
             target = Ball.Pos + Vec.NormOr(p.Team.OwnGoal - Ball.Pos, Vector2.Zero) * 0.3f;
             float d = Vector2.Distance(p.Pos, Ball.Pos);
             bool behind = Vector2.Dot(Vec.NormOr(Ball.Pos - p.Pos, p.Facing), owner.Facing) > 0.5f;
-            if (d < 1.8f && d > 0.7f && !Ball.InHands && _rng.NextSingle() < (behind ? 0.001f : 0.012f) * (p.Trait == Trait.HardMan ? 3f : 1f))
+            if (d < 1.8f && d > 0.7f && !Ball.InHands && _rng.NextSingle() < (behind ? 0.001f : 0.012f) * (p.Trait == Trait.HardMan ? 3f : 1f) * SkillOf(p.Team).Tackle)
             {
                 StartSlide(p, Ball.Pos - p.Pos);
                 return;
@@ -2089,7 +2092,7 @@ public sealed partial class Match
         p.DecisionTimer -= Dt;
         if (p.DecisionTimer <= 0f)
         {
-            p.DecisionTimer = 0.3f + 0.25f * _rng.NextSingle();
+            p.DecisionTimer = (0.3f + 0.25f * _rng.NextSingle()) * SkillOf(t).Think;
             Vector2 fwd = Vec.NormOr(toGoal, Vector2.UnitY);
             bool pressured = t.Opponent.Players.Any(o =>
             {
@@ -2142,7 +2145,7 @@ public sealed partial class Match
         float aimX = (_rng.NextSingle() < 0.5f ? -1f : 1f) * (1.8f + 1.4f * _rng.NextSingle());
         var target = new Vector2(aimX, goal.Y);
         float dist = Vector2.Distance(p.Pos, target);
-        float err = (_rng.NextSingle() - 0.5f) * (0.06f + dist * 0.004f);
+        float err = (_rng.NextSingle() - 0.5f) * (0.06f + dist * 0.004f) * SkillOf(p.Team).Aim;
         Vector2 dir = Vec.Rotate(Vec.NormOr(target - p.Pos, Vector2.UnitY), err);
 
         float speed = 25f + 7f * _rng.NextSingle();
