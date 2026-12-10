@@ -5,6 +5,10 @@
 {
     <div class="splash"><img src="icon.svg" alt="" width="72" height="72" /><div class="splash-name">AppDellaDieta</div></div>
 }
+else if (!State.IsLoggedIn)
+{
+    <Login />
+}
 else if (State.Plan is null || editingPlan)
 {
     <PlanSetup Editing="State.Plan is not null && State.Plan.IsActive" CanCancel="State.Plan is not null" OnDone="() => editingPlan = false" />
@@ -19,6 +23,7 @@ else
         <header class="topbar">
             <img src="icon.svg" alt="" width="28" height="28" />
             <span class="brand">AppDellaDieta</span>
+            <span class="avatar" title="@State.Profile.Name">@Fmt.Initial(State.Profile.Name)</span>
             <span class="topbar-day">Giorno @Math.Clamp(State.Plan.DayNumberOf(Store.Today), 0, State.Plan.TotalDays) di @State.Plan.TotalDays</span>
         </header>
 
@@ -26,7 +31,7 @@ else
             @switch (tab)
             {
                 case Tab.Today:
-                    <Today OnAddFood="() => tab = Tab.Diary" OnCheckIn="OpenCheckIn" />
+                    <Today OnAddFood="() => tab = Tab.Diary" OnPhoto="() => photo = true" OnCheckIn="OpenCheckIn" />
                     break;
                 case Tab.Diary:
                     <Diary />
@@ -52,6 +57,11 @@ else
         </nav>
     </div>
 
+    @if (photo)
+    {
+        <PhotoSheet Day="Store.Today" OnClose="() => photo = false" />
+    }
+
     @if (prompts.Count > 0)
     {
         <PromptSheet Prompts="prompts" OnClose="ClosePrompts" />
@@ -66,6 +76,7 @@ else
     private Tab tab = Tab.Today;
     private List<DuePrompt> prompts = [];
     private bool manualCheckIn;
+    private bool photo;
     private readonly CancellationTokenSource cts = new();
 
     protected override async Task OnInitializedAsync()
@@ -100,7 +111,7 @@ else
         {
             var first = due[^1];
             var text = first.Kind == PromptKind.CheckIn
-                ? Coach.CheckInQuestion(State.Reminders.Tone, Store.Now, first.Slot.TimeOfDay == State.Reminders.EveningTime.ToTimeSpan())
+                ? Coach.CheckInQuestion(State.Reminders.Tone, Store.Now, State.Reminders.IsEvening(first.Slot))
                 : Coach.WeighQuestion(State.Reminders.Tone, first.Kind);
             await Store.NotifyAsync("AppDellaDieta", text);
             State.LastNotifiedSlot = newest;

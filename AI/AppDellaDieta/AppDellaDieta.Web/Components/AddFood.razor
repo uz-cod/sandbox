@@ -29,6 +29,7 @@
                 <button class="@(meal == m ? "on" : "")" @onclick="() => meal = m">@Labels.Of(m)</button>
             }
         </div>
+        <button class="photo-cta" @onclick="OnPhoto">📷 Fotografa il piatto e indovino le calorie</button>
         <input class="search" @bind="query" @bind:event="oninput" placeholder="Cerca: pasta, mela, yogurt…" autofocus />
         <div class="results">
             @foreach (var f in FoodCatalog.Search(State.AllFoods, query).Take(30))
@@ -65,6 +66,7 @@
     [Parameter] public DateOnly Day { get; set; }
     [Parameter] public MealType Meal { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnPhoto { get; set; }
 
     private MealType meal;
     private string query = "";

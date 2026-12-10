@@ -40,7 +40,8 @@ public static class Labels
         MealType.MorningSnack => "Spuntino",
         MealType.Lunch => "Pranzo",
         MealType.AfternoonSnack => "Merenda",
-        _ => "Cena",
+        MealType.Dinner => "Cena",
+        _ => "Fuori pasto",
     };
 
     public static string Of(Adherence a) => a switch

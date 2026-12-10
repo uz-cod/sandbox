@@ -3,7 +3,7 @@
 @{
     var s = State.Reminders;
     var current = Prompts[0];
-    var isEvening = current.Kind == PromptKind.CheckIn && current.Slot.TimeOfDay == s.EveningTime.ToTimeSpan();
+    var isEvening = current.Kind == PromptKind.CheckIn && s.IsEvening(current.Slot);
 }
 
 <div class="sheet-backdrop"></div>
@@ -17,7 +17,40 @@
         var assessment = Coach.Assess(NutritionTotals.Sum(meals), meals.Count, State.TargetFor(today)!, today, Store.Now, s, State.LastAnswerOn(today));
         <div class="prompt-emoji">@(s.Tone == CoachTone.Relentless ? "🧐" : s.Tone == CoachTone.Firm ? "🥗" : "🙂")</div>
         <h2>@Coach.CheckInQuestion(s.Tone, Store.Now, isEvening)</h2>
-        <p class="muted">Finora: @Fmt.Kcal(assessment.ConsumedKcal) di @Fmt.Kcal(assessment.TargetKcal) kcal, @meals.Count @(meals.Count == 1 ? "alimento registrato" : "alimenti registrati").</p>
+        @if (isEvening)
+        {
+            <div class="recap">
+                @if (meals.Count == 0)
+                {
+                    <p class="muted">Il diario di oggi è vuoto. Davvero non hai mangiato niente?</p>
+                }
+                @foreach (var m in meals.OrderBy(m => m.Meal))
+                {
+                    <div class="recap-row"><span>@Labels.Of(m.Meal)</span><span>@m.FoodName</span><b>@Fmt.Kcal(m.Totals.Kcal)</b></div>
+                }
+                <div class="recap-row total"><span></span><span>Totale</span><b>@Fmt.Kcal(assessment.ConsumedKcal + ExtrasKcal) / @Fmt.Kcal(assessment.TargetKcal)</b></div>
+            </div>
+            <p class="extras-q">@ExtrasQuestion(s.Tone)</p>
+            <div class="extras">
+                @foreach (var x in State.Extras)
+                {
+                    var n = extraCounts.GetValueOrDefault(x);
+                    <button class="extra @(n > 0 ? "on" : "")" @onclick="() => extraCounts[x] = n + 1" title="@x.Portion, ~@Fmt.Kcal(x.Kcal) kcal">
+                        <span class="extra-emoji">@x.Emoji</span>
+                        <span>@x.Name</span>
+                        @if (n > 0) { <span class="badge">@n</span> }
+                    </button>
+                }
+            </div>
+            @if (extraCounts.Count > 0)
+            {
+                <button class="link small" @onclick="() => extraCounts.Clear()">Annulla gli extra</button>
+            }
+        }
+        else
+        {
+            <p class="muted">Finora: @Fmt.Kcal(assessment.ConsumedKcal) di @Fmt.Kcal(assessment.TargetKcal) kcal, @meals.Count @(meals.Count == 1 ? "alimento registrato" : "alimenti registrati").</p>
+        }
         <div class="answers">
             <button class="answer good" @onclick="() => AnswerAsync(Adherence.Strict)">😇<span>Ligio</span></button>
             <button class="answer meh" @onclick="() => AnswerAsync(Adherence.Partial)">😐<span>Così così</span></button>
@@ -45,8 +78,22 @@
     private string note = "";
     private double? kg;
 
+    private readonly Dictionary<QuickExtra, int> extraCounts = [];
+
+    private double ExtrasKcal => extraCounts.Sum(kv => kv.Key.Kcal * kv.Value);
+
+    private static string ExtrasQuestion(CoachTone tone) => tone switch
+    {
+        CoachTone.Gentle => "Qualche extra fuori pasto? Nessun giudizio.",
+        CoachTone.Firm => "E fuori pasto? Tocca quello che hai mangiato.",
+        _ => "E non dirmi che non hai aperto la dispensa. Cosa hai preso?",
+    };
+
     private async Task AnswerAsync(Adherence a)
     {
+        foreach (var (extra, count) in extraCounts)
+            State.Meals.Add(extra.ToEntry(Store.Today, count));
+        extraCounts.Clear();
         State.CheckIns.Add(new CheckIn { At = Store.Now, Adherence = a, Note = note.Trim() });
         State.SnoozedUntil = null;
         await Store.SaveAsync();

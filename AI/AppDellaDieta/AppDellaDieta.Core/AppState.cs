@@ -12,11 +12,17 @@ public sealed class AppState
     public List<WeightEntry> Weights { get; set; } = [];
     public List<MealEntry> Meals { get; set; } = [];
     public List<Food> CustomFoods { get; set; } = [];
+    public List<QuickExtra> Extras { get; set; } = QuickExtra.Defaults();
+    /// <summary>Home page shows the weight itself, or only the trend arrow (for whom prefers not to see the number).</summary>
+    public bool ShowWeightOnHome { get; set; }
     public ReminderSettings Reminders { get; set; } = new();
     public List<CheckIn> CheckIns { get; set; } = [];
     public DateTime? SnoozedUntil { get; set; }
     /// <summary>Last prompt slot a browser notification was sent for, so each is sent once.</summary>
     public DateTime? LastNotifiedSlot { get; set; }
+
+    /// <summary>The "login": just a name kept on this device. Empty means "ask who you are".</summary>
+    [JsonIgnore] public bool IsLoggedIn => !string.IsNullOrWhiteSpace(Profile.Name);
 
     [JsonIgnore] public IEnumerable<Food> AllFoods => CustomFoods.Concat(FoodCatalog.Builtin);
 
@@ -31,6 +37,11 @@ public sealed class AppState
         CheckIns.Where(c => DateOnly.FromDateTime(c.At) == date).MaxBy(c => c.At)?.Adherence;
 
     public string Serialize() => JsonSerializer.Serialize(this, AppJsonContext.Default.AppState);
+
+    /// <summary>Indented JSON for the export file: the same document, readable by a person.</summary>
+    public string Export() => JsonSerializer.Serialize(this, Indented.AppState);
+
+    private static readonly AppJsonContext Indented = new(new JsonSerializerOptions(AppJsonContext.Default.Options) { WriteIndented = true });
 
     /// <summary>Null when the JSON is unreadable, so the caller can keep a copy instead of overwriting it.</summary>
     public static AppState? Deserialize(string? json)
