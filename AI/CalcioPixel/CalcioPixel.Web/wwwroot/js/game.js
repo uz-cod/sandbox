@@ -352,6 +352,49 @@ function textCentered(str, y, color, scale = 1, shadow = '#000') {
   text(str, Math.round((VW - textWidth(str, scale)) / 2), y, color, scale, shadow);
 }
 
+// Main-page tagline: a new one every TAG_PERIOD seconds (never the same twice running; the first is
+// always the plain one), typed out like on an old computer, with a beat before each "(" so the
+// asides land as afterthoughts, and a blinking block cursor.
+const TAG_PERIOD = 6.5, TAG_CPS = 22, TAG_BEAT = 0.5;
+const tagOrder = [0];
+function tagIndex(slot, n) {
+  while (tagOrder.length <= slot) {
+    const prev = tagOrder[tagOrder.length - 1];
+    let k = Math.floor(Math.random() * (n - 1));
+    tagOrder.push(k >= prev ? k + 1 : k);
+  }
+  return tagOrder[slot] % n;
+}
+function drawTagline(taglines, t) {
+  const slot = Math.floor(t / TAG_PERIOD), s = taglines[tagIndex(slot, taglines.length)];
+  let left = t - slot * TAG_PERIOD, shown = 0;
+  for (const ch of s) {
+    left -= (ch === '(' ? TAG_BEAT : 0) + 1 / TAG_CPS;
+    if (left < 0) break;
+    shown++;
+  }
+  // Big type (as the menu rows); where a line is too wide, its asides go to a second line.
+  const lines = tagLayout(s);
+  let cx = 0, cy = TAG_Y;
+  lines.forEach((ln, i) => {
+    const y = TAG_Y + i * 12, x = Math.round((VW - textWidth(ln, 2)) / 2);
+    const part = ln.slice(0, Math.max(0, shown));
+    if (part) text(part, x, y, '#cfe8ff', 2);
+    if (shown >= 0 && (shown <= ln.length || i === lines.length - 1)) { cx = x + (part ? textWidth(part, 2) + 3 : 0); cy = y; }
+    shown -= ln.length + (i < lines.length - 1 ? 1 : 0);   // the space the wrap ate
+  });
+  if (Math.floor(t * 3) % 2 === 0) rectPx(cx, cy, 5, 10, '#ffe14d');
+}
+const TAG_Y = 60;
+function tagLayout(s) {
+  const max = VW - 48;
+  if (textWidth(s, 2) <= max) return [s];
+  let cut = -1;
+  for (let i = s.indexOf(' ('); i > 0; i = s.indexOf(' (', i + 1)) if (textWidth(s.slice(0, i), 2) <= max) { cut = i; break; }
+  if (cut < 0) for (let i = s.lastIndexOf(' '); i > 0; i = s.lastIndexOf(' ', i - 1)) if (textWidth(s.slice(0, i), 2) <= max) { cut = i; break; }
+  return cut < 0 ? [s] : [s.slice(0, cut), s.slice(cut + 1)];
+}
+
 // The title has its own, bigger letters (5x7): in the 3x5 font the Z of UZ read as a 2.
 const LOGO_GLYPHS = {
   U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
@@ -2185,8 +2228,8 @@ function drawMenu(f, time) {
   const tx = T(), page = f[L.MenuPage];
 
   drawLogo('UZ SOCCER', 16, 5, '#ffe14d', '#b3261e');
-  const subtitle = page === 1 ? tx.options : page === 2 ? 'LINGUA - LANGUAGE - IDIOMA' : tx.subtitle;
-  textCentered(subtitle, 60, '#cfe8ff', 1);
+  if (page === 0) drawTagline(tx.taglines, time);
+  else textCentered(page === 1 ? tx.options : 'LINGUA - LANGUAGE - IDIOMA', 60, '#cfe8ff', 1);
 
   const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
   // Main page in Game.MainItems order (item ids index tx.main; 6 = HOW TO PLAY).
@@ -2228,14 +2271,9 @@ function drawMenu(f, time) {
     rectPx(0, y0 - 5, VW, help.length * 10 + 8, 'rgba(0,0,0,0.5)');
     help.forEach((s, i) => textCentered(s, y0 + i * 10, '#dddddd', 1));
   }
-  textCentered(tx.footer, 274, '#6e7d91', 1, null);
-  // Which build is this? Lets testers see at a glance that the new version has loaded.
-  // Kept clear of the corner (phones round it off) and on a dark strip over the stands.
-  if (version) {
-    const vx = VW - textWidth(version) - 16;
-    rectPx(vx - 3, 278, textWidth(version) + 6, 10, 'rgba(0,0,0,0.6)');
-    text(version, vx, 280, '#b8c4d4', 1, null);
-  }
+  // Credits and build (version and date: testers see at a glance that the new one has loaded),
+  // centred, clear of the phone's rounded corners and of the stands.
+  textCentered('UZ-CODE PRODUCTION' + (version ? ' - ' + version.trim().replace(/\s+/, ' - ') : ''), 276, '#b8c4d4', 1);
   // Android back on the main page: a second press within a few seconds closes the app.
   if (f[L.ExitAsk] > 0) {
     rectPx(0, 184, VW, 13, 'rgba(0,0,0,0.85)');

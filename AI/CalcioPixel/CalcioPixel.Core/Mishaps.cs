@@ -756,7 +756,9 @@ public sealed partial class Match
         _refKoAt = HalfDuration * (0.3f + 1.0f * _refRng.NextSingle());
     }
 
-    private float NextMishapIn(bool first = false) => Options.Mishaps switch
+    private float NextMishapIn(bool first = false) => Options.Showcase
+        ? (first ? 6f + 4f * _rng.NextSingle() : 15f + 7f * _rng.NextSingle())
+        : Options.Mishaps switch
     {
         Mishaps.Often => first ? 25f + 20f * _rng.NextSingle() : 45f + 30f * _rng.NextSingle(),
         Mishaps.Sometimes => first ? 60f + 60f * _rng.NextSingle() : 120f + 60f * _rng.NextSingle(),
@@ -827,8 +829,12 @@ public sealed partial class Match
         StartMishap(kind);
     }
 
+    /// <summary>Optional mishaps started so far (tests: how often the attract mode shows one).</summary>
+    internal int MishapsStarted;
+
     private void StartMishap(MishapKind kind)
     {
+        MishapsStarted++;
         switch (kind)
         {
             case MishapKind.Dog: StartDog(); break;

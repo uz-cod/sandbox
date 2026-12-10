@@ -61,7 +61,9 @@ public sealed class Game
     /// <summary>HOW TO PLAY running (its scenes are shown as the match).</summary>
     public Tutorial? Tutorial { get; private set; }
     /// <summary>CPU vs CPU match that plays behind the menu.</summary>
-    public Match Demo { get; private set; } = new(90f, 0);
+    public Match Demo { get; private set; } = NewDemo();
+    /// <summary>The match behind the menu: CPU against CPU, a surprise every quarter of a minute or so.</summary>
+    private static Match NewDemo() => new(90f, 0, 0, new MatchOptions { Mishaps = Mishaps.Often, Showcase = true });
     public Vector2 Camera { get; private set; }
 
     /// <summary>Extra metres of terrace the camera may show while the winners celebrate under theirs.</summary>
@@ -96,7 +98,7 @@ public sealed class Game
             TickMenu();
             Demo.Step(Buttons.None, Buttons.None);
             Demo.Events = Sfx.None;   // the demo plays silently
-            if (Demo.Phase == MatchPhase.FullTime && Demo.PhaseTimer > 3f) Demo = new Match(90f, 0);
+            if (Demo.Phase == MatchPhase.FullTime && Demo.PhaseTimer > 3f) Demo = NewDemo();
             FollowBall(Demo);
             return;
         }
@@ -373,6 +375,7 @@ public sealed class Game
         float extraUp = 0f, extraDown = 0f;
         if (Tutorial is { Focus: { } gag } && m == Tutorial.Match) target = gag;
         else if (m.SceneFocus is { } focus) target = focus;
+        else if (m == Demo && m.Gags.Count > 0 && m.Gags[0].Focus is { } shown) target = shown;   // the demo watches its surprises
         else if (m.PartyFocus is { } party)
         {
             // The winners under their terrace: the camera may go further into the stands to show the fans.

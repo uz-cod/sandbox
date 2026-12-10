@@ -34,4 +34,6 @@ public sealed record MatchOptions
     public bool Traits { get; init; }
     /// <summary>How good the CPU is against a human (see <see cref="Skill"/>).</summary>
     public Difficulty Difficulty { get; init; } = Difficulty.Normal;
+    /// <summary>The attract mode behind the menu: mishaps come often (a shop window for the surprises).</summary>
+    public bool Showcase { get; init; }
 }
