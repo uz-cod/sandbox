@@ -70,6 +70,8 @@ public sealed class Player
     public bool SentOff;
     /// <summary>Seconds left of a knock from a foul: a bit slower meanwhile (a red cross over his head).</summary>
     public float Hurt;
+    /// <summary>Final-whistle celebration pose (a <see cref="PartyKind"/>), 0 when not celebrating.</summary>
+    public int Pose;
 
     public int AnimFrame => (int)(AnimDistance * 2.2f) & 3;
 

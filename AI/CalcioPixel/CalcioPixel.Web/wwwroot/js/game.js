@@ -18,7 +18,8 @@ const L = {
   KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, SubsUsedA: 94, SubsUsedB: 95, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
   ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
   TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
-  PlayersStart: 96, Stride: 8,
+  CurvaTop: 96, CurvaCheer: 97,
+  PlayersStart: 100, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
 /** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
@@ -44,7 +45,9 @@ const HW = 34;                // pitch half width
 let HL = 52.5;                // pitch half length: the match sets it (the long pitch option)
 const W = { Sunny: 1, Rain: 2, Mud: 3, Wind: 4 };
 let pitchKey = '52.5|1';
-const MARGIN = 8;             // metres of stadium drawn around the lines
+const MARGIN = 8;             // metres of stadium drawn beside the touchlines
+const MARGIN_END = 14;        // ...and behind the goal lines: the deeper end terraces (the teams' "curve")
+const ADS = new URLSearchParams(location.search).has('ads');   // preview: advertising boards with (made-up) logos
 const GOAL_HW = 3.66, GOAL_H = 2.44, GOAL_D = 2;
 
 const KITS = [
@@ -173,6 +176,7 @@ function loop(ts) {
 // ?debug&gallery: the side characters, drawn three times bigger and animated, to look at them closely.
 const GALLERY = new URLSearchParams(location.search).has('gallery');
 function drawGallery(time) {
+  animTime = time;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#3f8f3a';
   ctx.fillRect(0, 0, VW, VH);
@@ -386,13 +390,180 @@ function drawText(str, x, y, color, scale) {
 
 // ---------------------------------------------------------------- the pitch (drawn once)
 
-function buildPitch(weather = W.Sunny) {
-  const w = (2 * HW + 2 * MARGIN) * S, h = (2 * HL + 2 * MARGIN) * S;
+// ------------------------------------------------------------------ stands
+
+/** A hash of a position: the crowd is the same every time, with no regular pattern (a lattice read as a flag). */
+function hash2(x, y) {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const FAN_SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+const FAN_SHIRTS = ['#d62828', '#b81f1f', '#4aa3df', '#2f7fbf', '#ffffff', '#f4d03f', '#2a9d3f', '#6b4fa0', '#e76f51', '#3a3f4b', '#9aa3ad'];
+const TEAM_FANS = [['#d62828', '#d62828', '#b81f1f', '#ff4d4d', '#ffffff'], ['#4aa3df', '#4aa3df', '#2f7fbf', '#7cc8ff', '#1d3557']];
+const TEAM_BANNER = [['#d62828', '#ffffff', '#8f1a1a'], ['#4aa3df', '#1d3557', '#ffffff']];
+
+/** The four stands, in pitch-canvas pixels: the ends are the curve (team, front edge towards the pitch). */
+function standRects(w, h, X, Y, boards, curvaTop) {
+  const top = Y(-HL - boards) - 1, bottom = Y(HL + boards) + 2, left = X(-HW - boards) - 1, right = X(HW + boards) + 2;
+  return [
+    { x0: 0, y0: 0, cw: w, ch: top, team: curvaTop, front: 'bottom' },
+    { x0: 0, y0: bottom, cw: w, ch: h - bottom, team: 1 - curvaTop, front: 'top' },
+    { x0: 0, y0: top, cw: left, ch: bottom - top, team: -1, front: null },
+    { x0: right, y0: top, cw: w - right, ch: bottom - top, team: -1, front: null },
+  ];
+}
+
+function fanShirt(i, row, y, st) {
+  const pick = hash2(i * 3 + 1, row * 5 + 2), any = FAN_SHIRTS[Math.floor(hash2(i * 5 + 7, row * 3 + 1) * FAN_SHIRTS.length)];
+  if (st.team >= 0) {
+    const pal = TEAM_FANS[st.team];
+    return pick < 0.82 ? pal[Math.floor(hash2(i * 11 + 2, row * 7 + 3) * pal.length)] : any;
+  }
+  // Side stands: patches of red, of blue, and mixed ones.
+  const z = hash2(Math.floor(y / 54) * 17 + 3, st.x0 + 11);
+  const zt = z < 0.38 ? 0 : z < 0.76 ? 1 : -1;
+  if (zt >= 0 && pick < 0.6) { const pal = TEAM_FANS[zt]; return pal[Math.floor(hash2(i * 11 + 2, row * 7 + 3) * pal.length)]; }
+  return any;
+}
+
+/**
+ * Fans on a stand: rows of steps, each with a line of fans (a head over a shirt). On the curve, banners
+ * along the front and big two-tone flags. With a time (the terrace going wild) they jump, raise their
+ * arms and scarves, and the flags wave; a clip window [yMin, yMax] skips the rows out of sight.
+ */
+function drawFans(g, st, time, yMin = -1e9, yMax = 1e9, xMin = -1e9, xMax = 1e9) {
+  const { x0, y0, cw, ch } = st, wild = time !== null, curva = st.team >= 0;
+  g.fillStyle = '#20242e';
+  g.fillRect(Math.max(x0, xMin), Math.max(y0, yMin), Math.min(x0 + cw, xMax) - Math.max(x0, xMin), Math.min(y0 + ch, yMax) - Math.max(y0, yMin));
+  for (let y = y0, row = 0; y < y0 + ch; y += 4, row++) {
+    if (y + 4 < yMin || y - 4 > yMax) continue;
+    g.fillStyle = '#2c313d';                       // the step's edge
+    g.fillRect(x0, y + 3, cw, 1);
+    const shift = Math.floor(hash2(row, 7) * 3);   // seats do not line up row to row
+    for (let x = x0 - shift, i = 0; x < x0 + cw; x += 3, i++) {
+      if (x + 4 < xMin || x - 4 > xMax) continue;
+      const r = hash2(i + x0, row + y0);
+      if (r < (curva ? 0.05 : 0.14)) continue;     // an empty seat (the curve are packed)
+      const shirt = fanShirt(i, row, y, st);
+      const skin = FAN_SKIN[Math.floor(hash2(i * 7 + 3, row * 11 + 5) * FAN_SKIN.length)];
+      const hx = x + (r < 0.5 ? 1 : r < 0.8 ? 0 : 2); // heads at slightly different places
+      let up = 0, arms = hash2(i, row * 3 + 9) < 0.05, scarf = false;
+      if (wild) {
+        const ph = hash2(i * 5 + 1, row * 13 + 4);
+        up = Math.sin(time * 11 + ph * 6.283) > 0.1 ? 1 : 0;
+        arms = ph < 0.6 && up === 1;
+        scarf = curva && ph >= 0.6 && ph < 0.8;
+      }
+      const yy = y - up;
+      g.fillStyle = shirt;
+      g.fillRect(Math.max(x0, x), yy + 1, Math.min(2, x0 + cw - x), 2);
+      if (hx >= x0 && hx < x0 + cw) { g.fillStyle = skin; g.fillRect(hx, yy, 1, 1); }
+      if (scarf) {
+        // A scarf held up over the head, in the team's colours.
+        const pal = TEAM_BANNER[st.team];
+        g.fillStyle = pal[0]; g.fillRect(x - 1, yy - 2, 4, 1);
+        g.fillStyle = pal[1]; g.fillRect(x - 1 + ((Math.floor(time * 6) + i) & 1) * 2, yy - 2, 1, 1);
+      } else if (arms && wild) {
+        g.fillStyle = skin; g.fillRect(x - 1, yy - 1, 1, 2); g.fillRect(x + 2, yy - 1, 1, 2);
+      } else if (arms && x + 2 < x0 + cw) { g.fillStyle = shirt; g.fillRect(x + 2, yy, 1, 2); }
+    }
+  }
+  if (curva) drawCurvaBanners(g, st, time);
+}
+
+/** The curva's banners along the front (blocks for letters, just hinted) and its big flags. */
+function drawCurvaBanners(g, st, time) {
+  const { x0, y0, cw, ch, team } = st, pal = TEAM_BANNER[team], wild = time !== null;
+  // Big flags on poles, here and there in the terrace.
+  for (let k = 0, fx = x0 + 18; fx < x0 + cw - 14; k++, fx += 46 + Math.floor(hash2(k, team + 3) * 30)) {
+    const fy = y0 + 4 + Math.floor(hash2(k, team + 9) * Math.max(1, ch - 26));
+    const sway = wild ? Math.round(Math.sin(time * 7 + k * 1.9)) : 0;
+    g.fillStyle = '#15171d'; g.fillRect(fx, fy, 1, 10);
+    for (let yy = 0; yy < 6; yy++) {
+      const off = wild && yy % 3 === Math.floor(time * 8 + k) % 3 ? sway : 0;
+      for (let xx = 0; xx < 9; xx++) {
+        g.fillStyle = xx + yy * 1.5 < 8 ? pal[0] : pal[1];    // diagonal split, two colours
+        g.fillRect(fx + 1 + xx + off, fy + yy, 1, 1);
+      }
+    }
+  }
+  // Banners along the front rail: long cloths with hinted lettering.
+  const by = st.front === 'bottom' ? y0 + ch - 6 : y0 + 1;
+  for (let k = 0, bx = x0 + 6; bx < x0 + cw - 20; k++) {
+    const len = 34 + Math.floor(hash2(k, team * 7 + 1) * 46);
+    const end = Math.min(bx + len, x0 + cw - 4);
+    const bg = pal[k % 2 === 0 ? 0 : 1], fg = k % 2 === 0 ? pal[1] : pal[0];
+    g.fillStyle = '#0d0f14'; g.fillRect(bx - 1, by - 1, end - bx + 2, 7);
+    g.fillStyle = bg; g.fillRect(bx, by, end - bx, 5);
+    for (let lx = bx + 3; lx + 3 < end - 2; lx += 4) {
+      if (hash2(lx, k + team * 31) < 0.12) continue;          // a gap between words
+      g.fillStyle = fg; g.fillRect(lx, by + 1, 3, 3);
+      g.fillStyle = bg;                                        // a notch: it reads as a letter
+      const n = Math.floor(hash2(lx * 3, k) * 4);
+      g.fillRect(lx + (n & 1 ? 2 : 0) - (n === 2 ? 1 : 0) + (n === 3 ? 1 : 0), by + 1 + (n >> 1), 1, 1);
+    }
+    bx = end + 8 + Math.floor(hash2(k, team * 5 + 2) * 14);
+  }
+}
+
+/** Board panels with made-up brands: a little symbol and a hinted word, in quiet colours. */
+const AD_PANELS = [
+  ['#ececec', '#d62828', '#3a3f4b'], ['#1d3557', '#ffe14d', '#ffffff'], ['#2a9d3f', '#ffffff', '#ffffff'],
+  ['#f4d03f', '#1d3557', '#1d3557'], ['#3a3f4b', '#ff9f1c', '#ececec'], ['#ececec', '#2f7fbf', '#2f7fbf'],
+  ['#b81f1f', '#ffffff', '#ffffff'],
+];
+function drawAdBoards(g, X, Y, boards) {
+  const L0 = X(-HW - boards), R0 = X(HW + boards), T0 = Y(-HL - boards), B0 = Y(HL + boards), len = 44;
+  const panel = (k, x, y, horizontal) => {
+    const [bg, mark, word] = AD_PANELS[k % AD_PANELS.length];
+    const pw = horizontal ? len : 5, ph = horizontal ? 5 : len;
+    g.fillStyle = bg; g.fillRect(x, y, pw, ph);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    if (horizontal) g.fillRect(x + pw - 1, y, 1, ph); else g.fillRect(x, y + ph - 1, pw, 1);   // seam between boards
+    const shape = k % 3;
+    const P = (a, b, w2, h2, c) => { g.fillStyle = c; horizontal ? g.fillRect(x + a, y + b, w2, h2) : g.fillRect(x + b, y + a, h2, w2); };
+    // Symbol: a dot, a pair of bars or a little triangle.
+    if (shape === 0) { P(4, 1, 3, 3, mark); P(5, 0, 1, 5, mark); P(3, 2, 5, 1, mark); }
+    else if (shape === 1) { P(3, 1, 1, 3, mark); P(5, 1, 1, 3, mark); P(7, 1, 1, 3, mark); }
+    else { P(3, 3, 5, 1, mark); P(4, 2, 3, 1, mark); P(5, 1, 1, 1, mark); }
+    // The brand name, hinted: a few blocks.
+    for (let a = 11, j = 0; a < len - 4; j++) {
+      const lw = 2 + Math.floor(hash2(k * 13 + j, 5) * 3);
+      if (a + lw > len - 4) break;
+      P(a, 1, lw, 3, word);
+      a += lw + (hash2(k, j) < 0.2 ? 3 : 1);
+    }
+  };
+  for (let k = 0, x = L0; x < R0; x += len, k++) { panel(k, x, T0 - 2, true); panel(k + 3, x, B0 - 1, true); }
+  for (let k = 0, y = T0; y < B0; y += len, k++) { panel(k + 1, L0 - 3, y, false); panel(k + 5, R0 - 1, y, false); }
+}
+
+/** The terrace of the team celebrating goes wild: redrawn every frame, only the part in sight. */
+function drawCurvaCheer(f, time) {
+  const cheer = f[L.CurvaCheer];
+  if (!cheer || !pitchImg) return;
+  const team = cheer - 1, curvaTop = f[L.CurvaTop];
+  const ox = -Math.round((HW + MARGIN) * S) - camPx + VW / 2, oy = -Math.round((HL + MARGIN_END) * S) - camPy + VH / 2;
+  const w = pitchImg.width, h = pitchImg.height;
+  const X = x => Math.round((x + HW + MARGIN) * S), Y = y => Math.round((y + HL + MARGIN_END) * S);
+  const st = standRects(w, h, X, Y, 5, curvaTop)[team === curvaTop ? 0 : 1];
+  const yMin = -oy, yMax = VH - oy;
+  if (st.y0 + st.ch < yMin || st.y0 > yMax) return;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.beginPath(); ctx.rect(st.x0, st.y0, st.cw, st.ch); ctx.clip();
+  drawFans(ctx, st, time, yMin, yMax, -ox, VW - ox);
+  ctx.restore();
+}
+
+function buildPitch(weather = W.Sunny, curvaTop = 1) {
+  const w = (2 * HW + 2 * MARGIN) * S, h = (2 * HL + 2 * MARGIN_END) * S;
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
   const X = x => Math.round((x + HW + MARGIN) * S);
-  const Y = y => Math.round((y + HL + MARGIN) * S);
+  const Y = y => Math.round((y + HL + MARGIN_END) * S);
 
   // Mown stripes across the whole bowl.
   // Stripes as wide as on a normal pitch (5.25 m), however long the pitch is.
@@ -404,56 +575,25 @@ function buildPitch(weather = W.Sunny) {
     g.fillRect(0, Y(-HL + i * band), w, Math.ceil(band * S) + 1);
   }
 
-  // Crowd beyond the advertising boards.
+  // Crowd beyond the advertising boards: the two end terraces are the teams' curve, the sides
+  // are mixed, in red and blue patches.
   const boards = 5;
-  // Terraces: rows of steps, each with a line of fans (a head over a shirt), placed at random with
-  // some empty seats, mostly in the two teams' colours. A hash of the position keeps it the same
-  // every time without any regular pattern showing (a plain lattice read as a flag).
-  const hash = (x, y) => {
-    let h = (x * 374761393 + y * 668265263) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-  };
-  const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
-  const SHIRTS = ['#d62828', '#d62828', '#b81f1f', '#4aa3df', '#4aa3df', '#2f7fbf',
-    '#ffffff', '#f4d03f', '#2a9d3f', '#6b4fa0', '#e76f51', '#3a3f4b', '#9aa3ad'];
-  const crowd = (x0, y0, cw, ch) => {
-    g.fillStyle = '#20242e';
-    g.fillRect(x0, y0, cw, ch);
-    for (let y = y0, row = 0; y < y0 + ch; y += 4, row++) {
-      g.fillStyle = '#2c313d';                       // the step's edge
-      g.fillRect(x0, y + 3, cw, 1);
-      const shift = Math.floor(hash(row, 7) * 3);    // seats do not line up row to row
-      for (let x = x0 - shift, i = 0; x < x0 + cw; x += 3, i++) {
-        const r = hash(i + x0, row + y0);
-        if (r < 0.14) continue;                      // an empty seat
-        const shirt = SHIRTS[Math.floor(hash(i * 3 + 1, row * 5 + 2) * SHIRTS.length)];
-        const skin = SKIN[Math.floor(hash(i * 7 + 3, row * 11 + 5) * SKIN.length)];
-        const hx = x + (r < 0.5 ? 1 : r < 0.8 ? 0 : 2); // heads at slightly different places
-        g.fillStyle = shirt;
-        g.fillRect(Math.max(x0, x), y + 1, Math.min(2, x0 + cw - x), 2);
-        if (hx >= x0 && hx < x0 + cw) { g.fillStyle = skin; g.fillRect(hx, y, 1, 1); }
-        // Now and then a raised arm or a scarf held up.
-        if (hash(i, row * 3 + 9) < 0.05 && x + 2 < x0 + cw) { g.fillStyle = shirt; g.fillRect(x + 2, y, 1, 2); }
-      }
-    }
-  };
-  crowd(0, 0, w, Y(-HL - boards) - 1);
-  crowd(0, Y(HL + boards) + 2, w, h - Y(HL + boards) - 2);
-  crowd(0, 0, X(-HW - boards) - 1, h);
-  crowd(X(HW + boards) + 2, 0, w - X(HW + boards) - 2, h);
+  for (const st of standRects(w, h, X, Y, boards, curvaTop)) drawFans(g, st, null);
 
-  // Advertising boards: coloured segments.
-  const ads = ['#d62828', '#ffe14d', '#1d3557', '#ffffff', '#2a9d3f', '#4aa3df'];
-  for (let i = 0, x = X(-HW - boards); x < X(HW + boards) + 2; x += 30, i++) {
-    g.fillStyle = ads[i % ads.length];
-    g.fillRect(x, Y(-HL - boards) - 1, 30, 3);
-    g.fillRect(x, Y(HL + boards), 30, 3);
-  }
-  for (let i = 0, y = Y(-HL - boards); y < Y(HL + boards) + 2; y += 30, i++) {
-    g.fillStyle = ads[(i + 3) % ads.length];
-    g.fillRect(X(-HW - boards) - 1, y, 3, 30);
-    g.fillRect(X(HW + boards), y, 3, 30);
+  // Advertising boards.
+  if (ADS) drawAdBoards(g, X, Y, boards);
+  else {
+    const ads = ['#d62828', '#ffe14d', '#1d3557', '#ffffff', '#2a9d3f', '#4aa3df'];
+    for (let i = 0, x = X(-HW - boards); x < X(HW + boards) + 2; x += 30, i++) {
+      g.fillStyle = ads[i % ads.length];
+      g.fillRect(x, Y(-HL - boards) - 1, 30, 3);
+      g.fillRect(x, Y(HL + boards), 30, 3);
+    }
+    for (let i = 0, y = Y(-HL - boards); y < Y(HL + boards) + 2; y += 30, i++) {
+      g.fillStyle = ads[(i + 3) % ads.length];
+      g.fillRect(X(-HW - boards) - 1, y, 3, 30);
+      g.fillRect(X(HW + boards), y, 3, 30);
+    }
   }
 
   // Lines.
@@ -518,17 +658,19 @@ function draw(f) {
   camPx = Math.round(f[L.CamX] * S);
   camPy = Math.round(f[L.CamY] * S);
   const time = f[L.Time];
+  animTime = time;
   const weather = f[L.Weather] || W.Sunny;
-  const key = `${f[L.PitchHalfLength] || 52.5}|${weather}`;
+  const key = `${f[L.PitchHalfLength] || 52.5}|${weather}|${f[L.CurvaTop]}`;
   if (key !== pitchKey) {
     pitchKey = key;
     HL = f[L.PitchHalfLength] || 52.5;
-    pitchImg = buildPitch(weather);
+    pitchImg = buildPitch(weather, f[L.CurvaTop]);
   }
 
   ctx.fillStyle = '#1b3a1f';   // behind the pitch image, in case the view is wider than the stadium
   ctx.fillRect(0, 0, VW, VH);
-  ctx.drawImage(pitchImg, -Math.round((HW + MARGIN) * S) - camPx + VW / 2, -Math.round((HL + MARGIN) * S) - camPy + VH / 2);
+  ctx.drawImage(pitchImg, -Math.round((HW + MARGIN) * S) - camPx + VW / 2, -Math.round((HL + MARGIN_END) * S) - camPy + VH / 2);
+  drawCurvaCheer(f, time);
   trackNet(f, time);
   drawGoal(-1, time);
   drawHoles(f, time);
@@ -1467,7 +1609,10 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, slot, power, read
     rectPx(sx - 3, sy + 2, 1, 1, c); rectPx(sx + 3, sy + 2, 1, 1, c);
   }
 
-  if (flair) {
+  const pose = (flags & F.Celebrating) && !flair ? (slot >> 8) & 7 : 0;
+  if (pose) {
+    drawParty(sx, sy, dir, frameNo, pose, kit, skin, hair);
+  } else if (flair) {
     drawFlair(sx, sy, dir, flair, flairStage, kit, skin, hair);
   } else if (flags & (F.Sliding | F.Down | F.Diving)) {
     drawLying(sx, sy, dir, flags, kit, skin, hair);
@@ -1495,6 +1640,54 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, slot, power, read
     if (power > 0) {
       rectPx(sx - 5, sy - 22, 11, 3, '#000000');
       rectPx(sx - 4, sy - 21, Math.max(1, Math.round(9 * power)), 1, power < 0.5 ? '#ffe14d' : power < 0.85 ? '#ff9f1c' : '#ff3b30');
+    }
+  }
+}
+
+/** Final-whistle celebrations (PartyKind in Party.cs): huddle jumps, conga, aeroplanes, a bow to the crowd. */
+const PARTY = { Jump: 1, Conga: 2, Plane: 3, Bow: 4 };
+let animTime = 0;           // the frame's clock, for poses that move on their own
+const NO_ARMS = 1 << 20;   // drawStanding without arms (the pose draws its own)
+
+function drawParty(sx, sy, dir, frameNo, pose, kit, skin, hair) {
+  if (pose === PARTY.Jump) {
+    // All together: up, arms up; down, arms down.
+    const lift = Math.round(Math.abs(Math.sin(animTime * 7)) * 4);
+    drawStanding(sx, sy - lift, dir, 0, lift > 1 ? F.Celebrating : 0, kit, skin, hair);
+  } else if (pose === PARTY.Conga) {
+    // One, two, three, kick! Hands forward on the shoulders of the one in front.
+    const beat = Math.floor(animTime * 4) % 4, bob = beat % 2;
+    const a = dir * Math.PI / 4, fx = Math.round(Math.cos(a)), fy = Math.round(Math.sin(a));
+    drawStanding(sx, sy - bob, dir, frameNo, NO_ARMS, kit, skin, hair);
+    rectPx(sx - 2 + fx * 2, sy - 8 - bob + fy, 1, 1, skin);
+    rectPx(sx + 1 + fx * 2, sy - 8 - bob + fy, 1, 1, skin);
+    if (beat === 3) {
+      const side = fx !== 0 ? -fx : 1;   // the kick goes out sideways, away from the way he walks
+      rectPx(side > 0 ? sx + 1 : sx - 3, sy - 3, 3, 1, kit.legs || skin);
+      rectPx(side > 0 ? sx + 4 : sx - 4, sy - 3, 1, 1, kit.socks);
+    }
+  } else if (pose === PARTY.Plane) {
+    // Arms out like wings, banking as he swoops round.
+    const bank = Math.sin(animTime * 3 + sx * 0.05) > 0 ? 1 : -1;
+    drawStanding(sx, sy, dir, frameNo, NO_ARMS, kit, skin, hair);
+    rectPx(sx - 5, sy - 8 + bank, 3, 1, kit.shirt);
+    rectPx(sx - 6, sy - 8 + bank, 1, 1, skin);
+    rectPx(sx + 2, sy - 8 - bank, 3, 1, kit.shade);
+    rectPx(sx + 5, sy - 8 - bank, 1, 1, skin);
+  } else if (pose === PARTY.Bow) {
+    // Facing the crowd: arms up, then a deep bow, rippling along the line like a wave.
+    const t = Math.sin(animTime * 2.6 - sx * 0.05), back = dir >= 5 && dir <= 7;   // back: bowing to the top terrace
+    if (t > -0.35) {
+      drawStanding(sx, sy, back ? 6 : 2, 0, t > 0.35 ? F.Celebrating : 0, kit, skin, hair);
+    } else {
+      for (const x of [sx - 1, sx]) { rectPx(x, sy - 3, 1, 2, kit.legs || skin); rectPx(x, sy - 1, 1, 1, kit.socks); }
+      rectPx(sx - 2, sy - 5, 4, 2, kit.shorts);
+      rectPx(sx - 2, sy - 7, 4, 2, kit.shirt);       // back bent forward: shorter torso
+      rectPx(sx + 1, sy - 7, 1, 2, kit.shade);
+      rectPx(sx - 3, sy - 6, 1, 2, skin);            // arms hanging in front
+      rectPx(sx + 2, sy - 6, 1, 2, skin);
+      rectPx(sx - 1, sy - 8, 2, 1, back ? hair : skin);   // head down: forehead (or the back of it) and the top
+      rectPx(sx - 1, sy - 9, 2, 1, hair);
     }
   }
 }
@@ -1535,7 +1728,7 @@ function drawStanding(sx, sy, dir, frameNo, flags, kit, skin, hair) {
   } else if (flags & F.Celebrating) {
     rectPx(sx - 3, sy - 11, 1, 3, skin);
     rectPx(sx + 2, sy - 11, 1, 3, skin);
-  } else {
+  } else if (!(flags & NO_ARMS)) {
     const swing = stride ? (frameNo === 1 ? 1 : -1) : 0;
     rectPx(sx - 3, sy - 8 + Math.max(0, swing), 1, 2, kit.shirt);
     rectPx(sx - 3, sy - 6 + Math.max(0, swing), 1, 1, skin);
@@ -1824,15 +2017,19 @@ function drawHudCommon(f, time) {
     textCentered(msg, 96, colors[Math.floor(time * 8) % colors.length], 6, '#000');
   } else if (msg) {
     const isFull = msgId === MSG.FullTime;
-    textCentered(msg, isFull ? 100 : 40, '#ffffff', isFull ? 4 : 2, '#000');
+    // Full time: the panel goes to the bottom when the winners celebrate under the top terrace.
+    // (and goes up a little when they celebrate under the bottom one).
+    const party = isFull && f[L.CurvaCheer] ? (f[L.CurvaCheer] - 1 === f[L.CurvaTop] ? -1 : 1) : 0;
+    const fy = party < 0 ? VH - 182 : party > 0 ? -44 : 0;
+    textCentered(msg, isFull ? 100 + fy : 40, '#ffffff', isFull ? 4 : 2, '#000');
     if (isFull) {
       const a = f[L.ScoreA], b = f[L.ScoreB];
       const pw = f[L.ShootWinner];
       const verdict = pw ? tx.winsOnPens(TEAMS[pw - 1], Math.max(f[L.ShootGoalsA], f[L.ShootGoalsB]), Math.min(f[L.ShootGoalsA], f[L.ShootGoalsB]))
         : a === b ? tx.draw : tx.wins(a > b ? TEAMS[0] : TEAMS[1]);
-      textCentered(`${TEAMS[0]} ${a} - ${b} ${TEAMS[1]}`, 128, '#ffe14d', 2);
-      textCentered(verdict, 146, '#ffffff', 1);
-      if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? tx.tapForMenu : tx.fireForMenu, 170, '#ffffff', 1);
+      textCentered(`${TEAMS[0]} ${a} - ${b} ${TEAMS[1]}`, 128 + fy, '#ffe14d', 2);
+      textCentered(verdict, 146 + fy, '#ffffff', 1);
+      if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? tx.tapForMenu : tx.fireForMenu, 170 + fy, '#ffffff', 1);
     }
   }
 

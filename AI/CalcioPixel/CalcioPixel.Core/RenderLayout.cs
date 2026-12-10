@@ -85,7 +85,9 @@ public static class RenderLayout
     public const int SubsUsedA = 94;     // substitutes used by each side (the bench shows the rest)
     public const int SubsUsedB = 95;
 
-    public const int PlayersStart = 96;
+    public const int CurvaTop = 96;      // team whose terrace is behind the top goal (the other one has the bottom)
+    public const int CurvaCheer = 97;    // 1 + team whose terrace is going wild (goal, or winners at the end), 0 none
+    public const int PlayersStart = 100;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
     public const int MaxSprites = 56;   // 22 players + cones, scene actors, referee, coaches, pigeons...
@@ -104,6 +106,8 @@ public static class RenderLayout
     public const int FlagFlair = 512;
     /// <summary>Took a knock from a foul: a little red cross over his head while he is slower.</summary>
     public const int FlagHurt = 2048;
+    /// <summary>Players: the marker slot carries the final-whistle celebration pose (PartyKind) times this.</summary>
+    public const int PoseUnit = 256;
     /// <summary>
     /// A scene actor, not a player: the kind is in the marker slot (low 4 bits), plus 16 when the
     /// injured man is on the stretcher / the player is in handcuffs, plus 32 * the scene phase.

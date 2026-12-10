@@ -60,6 +60,9 @@ public sealed class Game
     public Match Demo { get; private set; } = new(90f, 0);
     public Vector2 Camera { get; private set; }
 
+    /// <summary>Extra metres of terrace the camera may show while the winners celebrate under theirs.</summary>
+    private const float PartyStands = 7f;
+
     public void Update(float dt, Buttons p1, Buttons p2)
     {
         // A press shorter than a tick must not be lost on high refresh-rate screens: latch it
@@ -353,10 +356,16 @@ public sealed class Game
             return;
         }
         // A stretcher or an arrest on: the camera goes to watch it.
+        float extraUp = 0f, extraDown = 0f;
         if (m.SceneFocus is { } focus) target = focus;
+        else if (m.PartyFocus is { } party)
+        {
+            // The winners under their terrace: the camera may go further into the stands to show the fans.
+            target = party;
+            if (m.PartySign < 0f) extraUp = PartyStands; else extraDown = PartyStands;
+        }
         // HOW TO PLAY: the camera leans towards the goal being attacked, and may go a little further
         // into the stands there, so shots and penalties end in sight above the caption at the bottom.
-        float extraUp = 0f, extraDown = 0f;
         if (Tutorial is { } tut && m == tut.Match)
         {
             target.Y += tut.AttackSign * TutorialLead;
@@ -463,6 +472,8 @@ public sealed class Game
         buf[RenderLayout.FlairY] = m.FlairSpot.Y;
         buf[RenderLayout.FlairZ] = m.FlairSpot.Z;
         buf[RenderLayout.FlairAge] = m.FlairAge;
+        buf[RenderLayout.CurvaTop] = Match.CurvaTopTeam;
+        buf[RenderLayout.CurvaCheer] = m.CheeringCurva;
 
         int i = RenderLayout.PlayersStart, n = 0;
         foreach (var p in m.AllPlayers)
@@ -475,15 +486,17 @@ public sealed class Game
             if (p.State == PlayerState.Celebrating) flags |= RenderLayout.FlagCelebrating;
             if (m.Ball.Owner == p) flags |= RenderLayout.FlagHasBall;
             if (p.InHole) flags |= RenderLayout.FlagInHole;
-            if (p.Hurt > 0f) flags |= RenderLayout.FlagHurt;
+            // The cross blinks for the last two seconds of the knock, then he is back to full speed.
+            if (p.Hurt > 2f || (p.Hurt > 0f && (int)(p.Hurt * 6f) % 2 == 0)) flags |= RenderLayout.FlagHurt;
 
             int marker = 0;
-            if (p.Team.Human?.Controlled == p) marker = p.Team.Human.Index + 1;
+            if (p.Team.Human?.Controlled == p && m.Phase != MatchPhase.FullTime) marker = p.Team.Human.Index + 1;
             if (p.State == PlayerState.Flair)
             {
                 flags |= RenderLayout.FlagFlair;
                 marker += 4 * (int)p.Flair + 64 * Match.FlairStage(p);
             }
+            if (p.State == PlayerState.Celebrating) marker += RenderLayout.PoseUnit * p.Pose;
 
             buf[i + 0] = p.Pos.X;
             buf[i + 1] = p.Pos.Y;

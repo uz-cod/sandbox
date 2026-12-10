@@ -904,19 +904,16 @@ public sealed partial class Match
 
     private void StepFullTime()
     {
-        var winner = ShootoutWinner ?? (Teams[0].Score == Teams[1].Score ? null : Teams.MaxBy(t => t.Score));
+        var winner = Winner;
+        TickParty();
         foreach (var p in AllPlayers)
         {
             TickTimers(p);
-            if (p.Team == winner && !p.IsKeeper)
-            {
-                p.Vel *= 0.9f;
-                p.State = PlayerState.Celebrating;
-            }
+            if (p.Team == winner && !p.IsKeeper) StepParty(p);
             else
             {
                 if (p.State != PlayerState.Normal && p.StateTimer > 0.6f) p.SetState(PlayerState.Normal);
-                RunTo(p, new Vector2(p.Pos.X * 0.98f, p.Pos.Y), 2f);
+                RunTo(p, InThePartyWay(p, out var away) ? away : new Vector2(p.Pos.X * 0.98f, p.Pos.Y), InThePartyWay(p, out _) ? 4f : 2f);
             }
             Integrate(p);
         }
@@ -950,6 +947,7 @@ public sealed partial class Match
         {
             Phase = MatchPhase.FullTime;
             ShowMessage(MatchMessage.FullTime, float.MaxValue);
+            StartParty();
         }
     }
 
@@ -2392,6 +2390,7 @@ public sealed partial class Match
         if (command.StartsWith("flair:")) { DebugFlair(command[6..]); return; }
         if (Phase != MatchPhase.Play) return;
         var near = (Team t) => t.Players.Where(p => !p.IsKeeper).MinBy(p => Vector2.DistanceSquared(p.Pos, Ball.Pos))!;
+        if (command.StartsWith("party")) { DebugParty(command); return; }
         switch (command)
         {
             case "pens":
@@ -2458,6 +2457,7 @@ public sealed partial class Match
             case "mower": StartMishap(MishapKind.Mower); break;
             case "pigeons": StartPigeons(); break;
             case "coach": StartCoachRant(); break;
+
             case "knock":
                 // Your man takes a knock: slower for a while, red cross over his head.
                 if (Teams[0].Human?.Controlled is { } kp) kp.Hurt = 15f;

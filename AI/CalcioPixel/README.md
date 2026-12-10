@@ -334,10 +334,19 @@ Always on in matches (not in training):
   moment: play (and the clock) waits for the whole scene, the camera watches it and the other
   players keep 7 m away.
 
+* **Terraces and final whistle**: the two ends are the teams' *curve*: the blues behind the top
+  goal, the reds behind the bottom one, packed with fans in their colours, big two-tone flags and
+  banners along the front rail (lettering only hinted). The side stands are mixed, in red, blue and
+  neutral patches. When a team scores, and when it wins, its terrace goes wild: fans jump, raise
+  their arms and scarves, flags wave. At the final whistle the winners run to their terrace, arms up,
+  and celebrate there for about six seconds, one of four at random: a jumping huddle, a conga line,
+  aeroplanes, or a row bowing to the fans (in a Mexican-wave ripple). The camera goes to watch and the
+  FULL TIME panel moves out of the way. `?ads` previews advertising boards with made-up logos.
+
 With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot' | 'knock')`
 to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,
 a sending-off with arrest, or a shot into the top corner (to watch the net bulge), or a knock on your player (red cross, slower); and
-`'dog' | 'burst' | 'refko' | 'mower' | 'pigeons' | 'bar' | 'coach'` to start a mishap now; `'flair:bicycle'`
+`'dog' | 'burst' | 'refko' | 'mower' | 'pigeons' | 'bar' | 'coach'` to start a mishap now; `'party[:jump|conga|plane|bow][:blue]'` ends the match with that celebration; `'flair:bicycle'`
 (also `diving`, `scissor`, `slide`, `firsttime`, `header`) has a team-mate put in the ball for that
 showpiece, already booked; `'added'` jumps to two seconds before the end of the half (to watch
 stoppage time) and `'pens'` levels the score and starts the shoot-out at once.
@@ -356,8 +365,8 @@ CalcioPixel.Tests   xUnit on the Core
 **The C# ↔ JS boundary.** JavaScript keeps the `requestAnimationFrame` loop and calls
 `GameHost.Frame(dt, p1, p2)` (`[JSExport]`) every frame, passing the keys as a bitmask. C# advances
 the simulation and fills a single `double[]` (layout in `RenderLayout.cs`: camera, score, ball,
-weather, holes, fire, language, stoppage time, shoot-out and tutorial state, substitutions used (94/95), then from slot
-`PlayersStart` = 96 up to 32 sprites × 8 values for players, cones and scene actors),
+weather, holes, fire, language, stoppage time, shoot-out and tutorial state, substitutions used (94/95), terraces (96/97), then from slot
+`PlayersStart` = 100 up to 32 sprites × 8 values for players, cones and scene actors),
 handed over with **one** `[JSImport] Render(Span<double>)` call marshalled as `JSType.MemoryView`:
 a view on WASM memory, no per-sprite copies or serialisation. JS takes a `slice()` and draws. So
 there are two interop calls per frame, whatever the number of objects on the pitch.

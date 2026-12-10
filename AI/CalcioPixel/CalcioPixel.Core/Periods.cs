@@ -231,6 +231,7 @@ public sealed partial class Match
         Ball.Owner = null;
         Events |= Sfx.LongWhistle;
         ShowMessage(MatchMessage.FullTime, float.MaxValue);
+        StartParty();
     }
 
     /// <summary>The human defending a penalty: the stick (or a swipe) before the kick picks the dive.</summary>
