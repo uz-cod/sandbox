@@ -1,0 +1,105 @@
+@inherits StoreComponent
+@using Microsoft.AspNetCore.Components.Forms
+
+<div class="sheet-backdrop" @onclick="OnClose"></div>
+<div class="sheet photo-sheet" role="dialog" aria-label="Indovina le calorie">
+    <div class="sheet-grip"></div>
+    <h2>📷 Indovino le calorie</h2>
+
+    @if (preview is null)
+    {
+        <p class="muted">Fotografa il piatto dall'alto, bello inquadrato. Io tiro a indovinare (non sono un nutrizionista, ma ho occhio).</p>
+        <label class="photo-drop">
+            <InputFile OnChange="OnFileAsync" accept="image/*" capture="environment" />
+            <span class="photo-drop-icon">📸</span>
+            <b>Scatta o scegli una foto</b>
+        </label>
+        @if (error is not null) { <p class="error">@error</p> }
+    }
+    else
+    {
+        <img class="photo-preview" src="@preview" alt="Il tuo piatto" />
+        @if (guess is null)
+        {
+            <p class="center muted thinking">Sto guardando bene il piatto…</p>
+        }
+        else
+        {
+            <p class="guess-label">@guess.Label</p>
+            <p class="big-number center">@kcal<small> kcal</small></p>
+            <p class="center coach-quote">“@guess.Comment”</p>
+            <label>Non ci ho preso? Correggi
+                <input type="range" min="0" max="1500" step="10" @bind="kcal" @bind:event="oninput" />
+            </label>
+            <div class="segmented small">
+                @foreach (var m in Enum.GetValues<MealType>())
+                {
+                    <button class="@(meal == m ? "on" : "")" @onclick="() => meal = m">@Labels.Of(m)</button>
+                }
+            </div>
+            <div class="actions">
+                <button class="ghost" @onclick="Reset">Un'altra foto</button>
+                <button class="primary" disabled="@(kcal <= 0)" @onclick="AddAsync">Aggiungi al diario</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public DateOnly Day { get; set; }
+    [Parameter] public MealType? Meal { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string? preview;
+    private string? thumb;
+    private CalorieGuess? guess;
+    private int kcal;
+    private MealType meal;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        meal = Meal ?? MealClock.Suggest(TimeOnly.FromDateTime(Store.Now));
+    }
+
+    private async Task OnFileAsync(InputFileChangeEventArgs e)
+    {
+        error = null;
+        try
+        {
+            // The browser resizes the photo: a small one to look at, a tiny one to keep in the diary.
+            preview = await ToDataUrlAsync(await e.File.RequestImageFileAsync("image/jpeg", 480, 480));
+            thumb = await ToDataUrlAsync(await e.File.RequestImageFileAsync("image/jpeg", 120, 120));
+            StateHasChanged();
+            var c = await Store.AnalyzePhotoAsync(preview);
+            guess = PhotoGuess.Estimate(c, State.Reminders.Tone);
+            kcal = guess.Kcal;
+        }
+        catch (Exception ex) when (ex is IOException or JSException or InvalidOperationException)
+        {
+            preview = null;
+            error = "Non riesco a leggere questa foto. Riprova con un'altra.";
+        }
+    }
+
+    private static async Task<string> ToDataUrlAsync(IBrowserFile file)
+    {
+        using var ms = new MemoryStream();
+        await file.OpenReadStream(maxAllowedSize: 5_000_000).CopyToAsync(ms);
+        return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
+    }
+
+    private void Reset()
+    {
+        preview = thumb = null;
+        guess = null;
+    }
+
+    private async Task AddAsync()
+    {
+        State.Meals.Add(PhotoGuess.ToEntry(Day, meal, kcal, guess!.Label, thumb));
+        await Store.SaveAsync();
+        await OnClose.InvokeAsync();
+    }
+}

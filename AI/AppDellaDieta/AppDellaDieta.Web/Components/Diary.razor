@@ -29,7 +29,11 @@
         @foreach (var item in items)
         {
             <div class="entry">
-                <div><b>@item.FoodName</b><span class="muted">@Math.Round(item.Grams) g</span></div>
+                @if (item.Photo is not null)
+                {
+                    <img class="thumb" src="@item.Photo" alt="" />
+                }
+                <div><b>@item.FoodName</b><span class="muted">@(item.IsEstimate ? "stima" : $"{Math.Round(item.Grams)} g")</span></div>
                 <span>@Fmt.Kcal(item.Totals.Kcal)</span>
                 <button class="icon del" @onclick="() => RemoveAsync(item)" aria-label="Elimina @item.FoodName">✕</button>
             </div>
@@ -39,12 +43,18 @@
 
 @if (adding is { } m)
 {
-    <AddFood Day="day" Meal="m" OnClose="() => adding = null" />
+    <AddFood Day="day" Meal="m" OnClose="() => adding = null" OnPhoto="() => { photoMeal = m; adding = null; }" />
+}
+
+@if (photoMeal is { } pm)
+{
+    <PhotoSheet Day="day" Meal="pm" OnClose="() => photoMeal = null" />
 }
 
 @code {
     private DateOnly day;
     private MealType? adding;
+    private MealType? photoMeal;
 
     protected override void OnInitialized()
     {

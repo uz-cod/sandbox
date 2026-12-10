@@ -16,7 +16,7 @@ public sealed class CheckIn
 public sealed class ReminderSettings
 {
     public bool CheckInsEnabled { get; set; } = true;
-    public int CheckInEveryHours { get; set; } = 3;
+    public int CheckInEveryHours { get; set; } = 4;
     public CoachTone Tone { get; set; } = CoachTone.Firm;
 
     public TimeOnly WakeTime { get; set; } = new(7, 30);
@@ -31,6 +31,9 @@ public sealed class ReminderSettings
 
     /// <summary>Half an hour before bed: the day's recap and the evening weigh-in.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public TimeOnly EveningTime => BedTime.AddMinutes(-30);
+
+    /// <summary>From an hour before the recap on, a check-in is the evening recap.</summary>
+    public bool IsEvening(DateTime at) => TimeOnly.FromDateTime(at) >= EveningTime.AddHours(-1) || TimeOnly.FromDateTime(at) < new TimeOnly(3, 0);
 }
 
 public enum PromptKind { CheckIn, WeighMorning, WeighEvening }

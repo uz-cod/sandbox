@@ -37,3 +37,25 @@ public static class WeightLog
         entries.Sort((a, b) => a.At.CompareTo(b.At));
     }
 }
+
+public enum TrendMood { Good, Bad, Neutral }
+
+/// <summary>The home page arrow: change since the start weight, and whether that is good news for this plan.</summary>
+public sealed record WeightTrend(double DeltaKg, TrendMood Mood)
+{
+    public static WeightTrend Of(DietPlan plan, double currentKg)
+    {
+        var delta = Math.Round(currentKg - plan.StartWeightKg, 1);
+        if (Math.Abs(delta) < 0.1) return new(0, TrendMood.Neutral);
+        var good = plan.Direction switch
+        {
+            GoalDirection.Lose => delta < 0,
+            GoalDirection.Gain => delta > 0,
+            _ => false,
+        };
+        // Maintaining: any change is (mildly) bad news.
+        return new(delta, good ? TrendMood.Good : TrendMood.Bad);
+    }
+
+    public bool IsUp => DeltaKg > 0;
+}

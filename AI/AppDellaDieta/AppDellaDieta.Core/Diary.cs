@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace AppDellaDieta.Core;
 
-public enum MealType { Breakfast, MorningSnack, Lunch, AfternoonSnack, Dinner }
+/// <summary>Extra is for what is eaten between meals, typically confessed at the evening recap.</summary>
+public enum MealType { Breakfast, MorningSnack, Lunch, AfternoonSnack, Dinner, Extra }
 
 /// <summary>
 /// One food eaten. The values per 100 g are copied from the food when it is logged, so editing or
@@ -20,6 +21,12 @@ public sealed class MealEntry
     public double CarbsPer100 { get; set; }
     public double FatPer100 { get; set; }
 
+    /// <summary>Calories guessed from a photo rather than weighed: shown as "stima".</summary>
+    public bool IsEstimate { get; set; }
+
+    /// <summary>Small JPEG thumbnail (data URL) of the photo, if any.</summary>
+    public string? Photo { get; set; }
+
     [JsonIgnore]
     public NutritionTotals Totals => new(
         KcalPer100 * Grams / 100, ProteinPer100 * Grams / 100,
@@ -29,6 +36,32 @@ public sealed class MealEntry
     {
         Date = date, Meal = meal, FoodName = food.Name, Grams = grams,
         KcalPer100 = food.Kcal, ProteinPer100 = food.Protein, CarbsPer100 = food.Carbs, FatPer100 = food.Fat,
+    };
+}
+
+/// <summary>A one-tap extra for the evening recap: "4 biscotti", "1 merendina"…</summary>
+public sealed class QuickExtra
+{
+    public string Emoji { get; set; } = "🍽️";
+    public string Name { get; set; } = "";
+    public string Portion { get; set; } = "1 porzione";
+    public double Kcal { get; set; }
+
+    public static List<QuickExtra> Defaults() =>
+    [
+        new() { Emoji = "🍪", Name = "Biscotti", Portion = "4 biscotti", Kcal = 130 },
+        new() { Emoji = "🥨", Name = "Cracker", Portion = "1 pacchetto", Kcal = 110 },
+        new() { Emoji = "🧁", Name = "Merendina", Portion = "1 merendina", Kcal = 160 },
+        new() { Emoji = "🍎", Name = "Frutta", Portion = "1 frutto", Kcal = 70 },
+    ];
+
+    /// <summary>The diary entry for <paramref name="count"/> portions. Macros are a rough snack split.</summary>
+    public MealEntry ToEntry(DateOnly date, int count) => new()
+    {
+        Date = date, Meal = MealType.Extra, FoodName = count == 1 ? $"{Emoji} {Name}" : $"{Emoji} {Name} ×{count}",
+        Grams = 100, KcalPer100 = Kcal * count,
+        ProteinPer100 = Kcal * count * 0.07 / 4, CarbsPer100 = Kcal * count * 0.63 / 4, FatPer100 = Kcal * count * 0.30 / 9,
+        IsEstimate = true,
     };
 }
 

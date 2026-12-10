@@ -5,7 +5,7 @@
     {
         <div class="hero">
             <img src="icon.svg" alt="" width="64" height="64" />
-            <h1>AppDellaDieta</h1>
+            <h1>Piacere, @State.Profile.Name!</h1>
             @if (State.Plan is null)
             {
                 <p>Tre minuti per impostare la tua dieta. Poi ci penso io a ricordarti di essere ligio.</p>
@@ -23,7 +23,6 @@
 
     <section class="card">
         <h2>Chi sei</h2>
-        <label>Nome <input @bind="profile.Name" placeholder="Come ti chiamo?" maxlength="30" /></label>
         <div class="segmented">
             @foreach (var s in Enum.GetValues<Sex>())
             {
