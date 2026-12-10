@@ -341,11 +341,16 @@ public sealed class Game
     /// <summary>Metres the tutorial camera leans towards the goal being attacked.</summary>
     private const float TutorialLead = 6f;
 
+    private Match? _followed;
+
     private void FollowBall(Match m)
     {
         HalfLength = m.PitchHalfLength;
         var ball = m.Ball;
         Vector2 target = ball.Owner?.Pos ?? ball.Pos + ball.Vel * 0.35f;
+        // A new match (a cut in the HOW TO PLAY teaser, a new scene): the camera jumps, it does not pan.
+        bool cut = !ReferenceEquals(m, _followed);
+        _followed = m;
         // Penalty shootout: the camera stays on the goal (top of the pitch), cut there at once.
         if (m.Phase == MatchPhase.Shootout)
         {
@@ -357,7 +362,8 @@ public sealed class Game
         }
         // A stretcher or an arrest on: the camera goes to watch it.
         float extraUp = 0f, extraDown = 0f;
-        if (m.SceneFocus is { } focus) target = focus;
+        if (Tutorial is { Focus: { } gag } && m == Tutorial.Match) target = gag;
+        else if (m.SceneFocus is { } focus) target = focus;
         else if (m.PartyFocus is { } party)
         {
             // The winners under their terrace: the camera may go further into the stands to show the fans.
@@ -370,8 +376,13 @@ public sealed class Game
         {
             target.Y += tut.AttackSign * TutorialLead;
             if (tut.AttackSign < 0f) extraUp = TutorialLead; else extraDown = TutorialLead;
+            if (tut.Focus != null && m.PartyFocus != null)
+            {
+                // The teaser's last shot: the terrace in sight above the caption panel.
+                if (m.PartySign < 0f) extraUp = PartyStands + Tutorial.CaptionMetres; else extraDown = PartyStands + Tutorial.CaptionMetres;
+            }
         }
-        Vector2 cam = Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
+        Vector2 cam = cut ? target : Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
         const float margin = 6f;
         // A view wider than the pitch (phone layout) just stays centred on that axis.
         float maxX = MathF.Max(0f, HalfWidth + margin - ViewHalfWidth);
@@ -414,6 +425,9 @@ public sealed class Game
             buf[RenderLayout.TutorialTime] = Math.Min(1f, tut.Time / tut.StepDuration);
             buf[RenderLayout.TutorialSteps] = Tutorial.Lessons.Length;
         }
+        bool teaser = Screen == GameScreen.Match && Tutorial is { Current: Tutorial.Lesson.Surprises };
+        buf[RenderLayout.TeaserClip] = teaser ? Tutorial!.ClipIndex + 1 : 0;
+        buf[RenderLayout.TeaserTime] = teaser ? Tutorial!.ClipTime : 0;
         buf[RenderLayout.AddedMinutes] = m.AddedMinutes;
         buf[RenderLayout.HalfProgress] = m.HalfProgress;
         buf[RenderLayout.AddedProgress] = m.AddedProgress;

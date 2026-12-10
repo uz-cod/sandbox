@@ -8,13 +8,13 @@ namespace CalcioPixel.Core;
 /// presses the buttons (or swipes) for player 1, so you see the move done while the caption says how
 /// to do it with your keys or your thumb. Fire / a tap skips to the next step, Esc / back leaves.
 /// </summary>
-public sealed class Tutorial
+public sealed partial class Tutorial
 {
-    public enum Lesson { Move, Pass, Shot, Curl, LongBall, Showpiece, Tackle, Penalty }
+    public enum Lesson { Surprises, Move, Pass, Shot, Curl, LongBall, Showpiece, Tackle, Penalty }
 
     public static readonly Lesson[] Lessons = Enum.GetValues<Lesson>();
     /// <summary>Seconds each scene runs before moving on by itself.</summary>
-    private static readonly float[] Durations = [4.5f, 5f, 5f, 5f, 5.5f, 6.5f, 5f, 5.5f];
+    private static readonly float[] Durations = [TeaserLength, 4.5f, 5f, 5f, 5f, 5.5f, 6.5f, 5f, 5.5f];
 
     public int Step { get; private set; }
     public float Time { get; private set; }
@@ -45,6 +45,7 @@ public sealed class Tutorial
         Time = 0f;
         _struck = false;
         _target = null;
+        if (Current == Lesson.Surprises) { StartClip(0); return; }
         Match = new Match(1e6f, 1, 11 + step, new MatchOptions { Weather = Weather.Sunny });
         Match.ForceOpenPlay();
         Match.ClearMessage();
@@ -158,6 +159,7 @@ public sealed class Tutorial
     /// <summary>One tick: the scripted input for this scene, then the match step.</summary>
     public void Tick(float dt)
     {
+        if (Current == Lesson.Surprises) { TickTeaser(dt); return; }
         Time += dt;
         var b = Script();
         Match.Step(b, Buttons.None);

@@ -87,6 +87,8 @@ public static class RenderLayout
 
     public const int CurvaTop = 96;      // team whose terrace is behind the top goal (the other one has the bottom)
     public const int CurvaCheer = 97;    // 1 + team whose terrace is going wild (goal, or winners at the end), 0 none
+    public const int TeaserClip = 98;    // HOW TO PLAY teaser: shot on screen (1-based, 0 = none) and seconds into it
+    public const int TeaserTime = 99;
     public const int PlayersStart = 100;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 

@@ -12,9 +12,23 @@ public class TutorialTests
         var tut = new Tutorial();
         var seen = new Dictionary<Tutorial.Lesson, bool>();
         var log = new List<string>();
-        for (int guard = 0; guard < 60 * 120 && !tut.Done; guard++)
+        for (int guard = 0; guard < 60 * 150 && !tut.Done; guard++)
         {
             var lesson = tut.Current;
+            if (lesson == Tutorial.Lesson.Surprises)
+            {
+                // The teaser: every shot comes on and shows its gag.
+                var shots = new HashSet<int>();
+                while (!tut.Done && tut.Current == Tutorial.Lesson.Surprises)
+                {
+                    var tm = tut.Match;
+                    if (tm.Gags.Count > 0 || tm.Scenes.Count > 0 || tm.Holes.Count > 0 || tm.Fire != FireState.None || tm.Party != PartyKind.None)
+                        shots.Add(tut.ClipIndex);
+                    tut.Tick(Match.Dt);
+                }
+                seen[lesson] = shots.Count == Tutorial.ClipCount;
+                continue;
+            }
             var m = tut.Match;
             var startPos = m.Teams[0].Human!.Controlled!.Pos;
             int step = tut.Step;
@@ -64,7 +78,7 @@ public class TutorialTests
     {
         var g = new Game();
         g.StartTutorial();
-        for (int i = 0; i < 60 * 60 && g.Screen == GameScreen.Match; i++) g.Update(Match.Dt, Buttons.None, Buttons.None);
+        for (int i = 0; i < 60 * 90 && g.Screen == GameScreen.Match; i++) g.Update(Match.Dt, Buttons.None, Buttons.None);
         Assert.Equal(GameScreen.Menu, g.Screen);
     }
 }

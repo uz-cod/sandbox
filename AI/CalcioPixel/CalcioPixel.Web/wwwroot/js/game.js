@@ -18,7 +18,7 @@ const L = {
   KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, SubsUsedA: 94, SubsUsedB: 95, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
   ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
   TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
-  CurvaTop: 96, CurvaCheer: 97,
+  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99,
   PlayersStart: 100, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
@@ -1945,7 +1945,42 @@ function drawClock(f, time, clock, withBar) {
 }
 
 // HOW TO PLAY: the caption of the scene on show, with how to do it on this device, and progress.
+/**
+ * HOW TO PLAY teaser: a white flash at each cut, then the gag's name pops up at the top on a comic
+ * starburst, a little tilted, like a trailer.
+ */
+function drawTeaserCaption(f) {
+  const clip = f[L.TeaserClip], t = f[L.TeaserTime];
+  if (!clip) return;
+  if (t < 0.18) { ctx.fillStyle = `rgba(255,255,255,${(0.85 * (1 - t / 0.18)).toFixed(2)})`; ctx.fillRect(0, 0, VW, VH); }
+  const caption = T().tutorial.clips?.[clip - 1] ?? '';
+  const fit = Math.max(1, Math.min(3, Math.floor((VW - 44) / textWidth(caption, 1))));
+  const scale = t < 0.08 ? 1 : t < 0.16 ? Math.min(fit + 1, Math.floor((VW - 8) / textWidth(caption, 1))) : fit;   // pops in, overshoots, settles
+  const w = textWidth(caption, scale), cx = VW / 2, cy = 34;
+  // The starburst: a jagged ring of spikes round the words, in yellow over red.
+  const rx = w / 2 + 24, ry = 7 * scale / 2 + 11, spikes = 20, wob = Math.sin(t * 20) * 0.04;
+  const burst = (k, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i / (spikes * 2)) * Math.PI * 2 + wob, r = (i % 2 ? 0.78 : 1) * k;
+      ctx.lineTo(Math.round(cx + Math.cos(a) * rx * r), Math.round(cy + Math.sin(a) * ry * r));
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+  burst(1.08, '#000000');
+  burst(1, '#e3262b');
+  burst(0.84, '#ffe14d');
+  const jiggle = t < 0.4 ? Math.round(Math.sin(t * 60) * 1) : 0;
+  text(caption, Math.round(cx - w / 2) + jiggle, Math.round(cy - 7 * scale / 2), '#e3262b', scale, '#000');
+  // Shot counter, small, top right: the trailer goes on.
+  const n = T().tutorial.clips?.length ?? 0;
+  for (let i = 0; i < n; i++) rectPx(VW - 6 - (n - i) * 5, 18, 4, 2, i < clip ? '#ffe14d' : '#3a4656');
+}
+
 function drawTutorial(f, time) {
+  drawTeaserCaption(f);
   const tut = T().tutorial, step = f[L.TutorialStep], n = f[L.TutorialSteps];
   const [title, keys, touch] = tut.steps[step - 1] ?? ['', '', ''];
   // At the bottom: the scenes attack the goal at the top, and the camera leans that way.
@@ -2001,7 +2036,7 @@ function drawShootout(f, time) {
 // Messages, cards, prompts, pause and radar: the same in a match and in practice.
 function drawHudCommon(f, time) {
   const fire = f[L.FireState];
-  if (fire && Math.floor(time * 4) % 2 === 0) {
+  if (fire && !f[L.TeaserClip] && Math.floor(time * 4) % 2 === 0) {   // (the teaser has its own caption there)
     const label = fire === 2 ? T().fireBurning : T().fireSmoking;
     const y = phone ? 34 : 26;   // on a phone, clear of the pause button
     rectPx(0, y - 3, VW, 13, fire === 2 ? 'rgba(160,20,0,0.75)' : 'rgba(60,60,60,0.7)');

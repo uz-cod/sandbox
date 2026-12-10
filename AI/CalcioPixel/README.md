@@ -223,7 +223,11 @@ tab. Browsers only allow a new tab from a user gesture, so it is opened inside t
 the finger's release; from a gamepad the browser may block it. The questions are built by
 `tools/feedback-form.gs`, a Google Apps Script run once from script.google.com.
 
-* **How to play**: a quick guided demo, about 40 seconds, in the menu language. Eight short scenes
+* **How to play**: a quick guided demo, about a minute, in the menu language. It opens with
+  **SURPRISES!**, a 19-second teaser of the mishaps: eight real gags (dog, hole, fireball, ball burst,
+  stretcher, arrest, coach rant, party in the stands), each fast-forwarded off screen to its best moment
+  and shown for about two seconds under a big comic caption on a starburst, with a white flash at each
+  cut (`Teaser.cs`). Then eight short scenes
   played by the real engine with scripted inputs: moving, passing, shooting, curling the ball,
   the long ball from the back, a showpiece finish (the flashing ring), the slide tackle and a
   penalty. Each scene shows its title and the keys or gestures for the device in use (keyboard and
