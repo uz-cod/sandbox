@@ -341,7 +341,7 @@ Always on in matches (not in training):
   their arms and scarves, flags wave. At the final whistle the winners run to their terrace, arms up,
   and celebrate there for about six seconds, one of four at random: a jumping huddle, a conga line,
   aeroplanes, or a row bowing to the fans (in a Mexican-wave ripple). The camera goes to watch and the
-  FULL TIME panel moves out of the way. `?ads` previews advertising boards with made-up logos.
+  FULL TIME panel moves out of the way. The advertising boards carry made-up logos (`?noads` for plain strips).
 
 With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot' | 'knock')`
 to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,

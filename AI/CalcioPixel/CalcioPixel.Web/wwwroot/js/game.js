@@ -47,7 +47,7 @@ const W = { Sunny: 1, Rain: 2, Mud: 3, Wind: 4 };
 let pitchKey = '52.5|1';
 const MARGIN = 8;             // metres of stadium drawn beside the touchlines
 const MARGIN_END = 14;        // ...and behind the goal lines: the deeper end terraces (the teams' "curve")
-const ADS = new URLSearchParams(location.search).has('ads');   // preview: advertising boards with (made-up) logos
+const ADS = !new URLSearchParams(location.search).has('noads');   // advertising boards with made-up logos (?noads: plain strips)
 const GOAL_HW = 3.66, GOAL_H = 2.44, GOAL_D = 2;
 
 const KITS = [
@@ -2025,11 +2025,10 @@ function drawHudCommon(f, time) {
     if (isFull) {
       const a = f[L.ScoreA], b = f[L.ScoreB];
       const pw = f[L.ShootWinner];
-      const verdict = pw ? tx.winsOnPens(TEAMS[pw - 1], Math.max(f[L.ShootGoalsA], f[L.ShootGoalsB]), Math.min(f[L.ShootGoalsA], f[L.ShootGoalsB]))
-        : a === b ? tx.draw : tx.wins(a > b ? TEAMS[0] : TEAMS[1]);
-      textCentered(`${TEAMS[0]} ${a} - ${b} ${TEAMS[1]}`, 128 + fy, '#ffe14d', 2);
-      textCentered(verdict, 146 + fy, '#ffffff', 1);
-      if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? tx.tapForMenu : tx.fireForMenu, 170 + fy, '#ffffff', 1);
+      // The score says who won, so it is big; only a shoot-out gets a line (the score is level).
+      textCentered(`${TEAMS[0]} ${a} - ${b} ${TEAMS[1]}`, 132 + fy, '#ffe14d', 3);
+      if (pw) textCentered(tx.winsOnPens(TEAMS[pw - 1], Math.max(f[L.ShootGoalsA], f[L.ShootGoalsB]), Math.min(f[L.ShootGoalsA], f[L.ShootGoalsB])), 158 + fy, '#ffffff', 1);
+      if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? tx.tapForMenu : tx.fireForMenu, 172 + fy, '#ffffff', 1);
     }
   }
 
