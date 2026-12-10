@@ -75,8 +75,8 @@ public class HumanControlTests
 
         Assert.InRange(MathF.Abs(straight.Ball.Pos.X), 0f, 0.6f);
         Assert.True(bent.Ball.Pos.Y < -8f, "the shot must still go up the pitch, not where the stick points");
-        // A clear bend, but not a boomerang: 3-5 m here (it was over 6 m, too much banana).
-        Assert.InRange(bent.Ball.Pos.X - straight.Ball.Pos.X, 3f, 5f);
+        // A clear bend, but not a boomerang: 4-6 m here (over 6 m was too much banana, under 4 too tame).
+        Assert.InRange(bent.Ball.Pos.X - straight.Ball.Pos.X, 4f, 6f);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public sealed class Ball
     public const float RollFriction = 4.0f;   // m/s² of deceleration on the ground
     public const float AirDrag = 0.1f;        // fraction of speed lost per second in the air
     public const float Restitution = 0.55f;
-    public const float MaxSpin = 0.85f;       // rad/s of heading change (was 1.2: too much banana)
+    public const float MaxSpin = 1.1f;        // rad/s of heading change (0.85 bent too little, 1.2 too much)
     public const float WindPush = 0.3f;       // m/s² of drift per m/s of wind, for a ball up high
 
     // The ground and the air, set per match by the weather (defaults: a dry pitch, no wind).

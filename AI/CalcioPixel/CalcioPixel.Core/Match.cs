@@ -1748,7 +1748,7 @@ public sealed partial class Match
                 c.Charging = false;
                 float charge = HumanController.TapTime + sw.Power * (HumanController.MaxCharge - HumanController.TapTime);
                 // Set off to the outside of the curve; the spin brings it back round.
-                Vector2 shotAim = Vec.NormOr(sw.Dir - Vec.Perp(sw.Dir) * (sw.Curl * 0.22f), sw.Dir);
+                Vector2 shotAim = Vec.NormOr(sw.Dir - Vec.Perp(sw.Dir) * (sw.Curl * 0.28f), sw.Dir);
                 int kick = Ball.KickId;
                 HumanKick(p, c, charge, shotAim, exactAim: true);
                 if (Ball.KickId != kick && Ball.Owner == null) Ball.Spin = sw.Curl * Ball.MaxSpin;
@@ -1813,7 +1813,7 @@ public sealed partial class Match
         Vector2 right = Vec.Perp(fwd);
         float lat = Vector2.Dot(dir, right);
         float along = Vector2.Dot(dir, fwd);
-        Ball.Spin = Math.Clamp(Ball.Spin + lat * 5.0f * Dt, -Ball.MaxSpin, Ball.MaxSpin);
+        Ball.Spin = Math.Clamp(Ball.Spin + lat * 6.5f * Dt, -Ball.MaxSpin, Ball.MaxSpin);
         if (Ball.Airborne) Ball.Vz += -along * 8f * Dt;
     }
 

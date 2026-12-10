@@ -88,9 +88,9 @@ another area of the keyboard) or a gamepad.
   0.65 s it goes by itself at full power).
 * **Aftertouch**: for half a second after every kick the stick changes the ball. Sideways adds spin
   (the bending shot), back lifts it (chip), forward keeps it low. On a 25 m shot a sideways flick
-  (~0.15 s) bends it about 4-5 m, holding it for the whole window 6-8 m: enough to curl it round the
-  keeper, no longer a boomerang. Maximum spin turns the path at 0.85 rad/s (it was 1.2) and fades
-  slowly, so the curve lasts the whole flight.
+  (~0.15 s) bends it about 5-6 m, holding it for the whole window 8-10 m: a proper banana round the
+  keeper, short of a boomerang. Maximum spin turns the path at 1.1 rad/s (it was 1.2, then 0.85:
+  too tame) and fades slowly, so the curve lasts the whole flight.
 * **Shooting help**: an open-play shot with decent power (from 30% of full power, full help
   from 55%), within 38 m of goal and no more than ~53° off it, is pulled inside the posts and kept
   under the bar. With the stick the help is full (8 directions cannot aim finer), with a swipe it
