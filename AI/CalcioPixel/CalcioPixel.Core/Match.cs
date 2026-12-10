@@ -1563,6 +1563,12 @@ public sealed partial class Match
             return;
         }
 
+        if (TakingAnEarful(p))
+        {
+            Integrate(p);
+            return;
+        }
+
         if (p == Taker && !RestartLocked)
         {
             // Walk to the spot; while the ball is still rolling out, just head there at a jog.
@@ -2434,6 +2440,7 @@ public sealed partial class Match
             }
             case "mower": StartMishap(MishapKind.Mower); break;
             case "pigeons": StartPigeons(); break;
+            case "coach": StartCoachRant(); break;
             case "bar": StartBarPigeon(); break;
             case "barhere":
                 // A pigeon on the crossbar of the goal you attack, right where "barshot" aims.

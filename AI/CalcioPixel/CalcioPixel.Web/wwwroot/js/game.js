@@ -26,7 +26,7 @@ const FLAIR = { Bicycle: 1, DivingHeader: 2, Scissor: 3, SlideFinish: 4, FirstTi
 const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6, Van: 7,
   Referee: 8, Coach: 9, Dog: 10, Steward: 11, BallBoy: 12, Mower: 13, Pigeon: 14, BurstBall: 15 };
 const REF_STATE = { Normal: 0, Down: 1, Dizzy: 2, Pointing: 3 };
-const MOOD = { Calm: 0, Joy: 1, Rage: 2 };
+const MOOD = { Calm: 0, Joy: 1, Rage: 2, Shout: 3 };
 const ARREST = { VanIn: 0, CopsOut: 1, Cuffing: 2, Escort: 3, Boarding: 4, VanOut: 5 };   // Scene arrest phases
 const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3 };   // Scene.StretcherStage
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128, Bang: 256, Flair: 512 };
@@ -158,6 +158,7 @@ function loop(ts) {
   const [p1, p2] = readInput();
   host.Frame(dt, p1, p2);
   layout();   // cheap unless the screen, the window or the input mode changed
+  if (GALLERY && frame) { drawGallery(ts / 1000); requestAnimationFrame(loop); return; }
   if (frame) {
     setLang(frame[L.Language]);
     checkFeedback(frame);
@@ -167,6 +168,33 @@ function loop(ts) {
   }
   drawTouch();
   requestAnimationFrame(loop);
+}
+
+// ?debug&gallery: the side characters, drawn three times bigger and animated, to look at them closely.
+const GALLERY = new URLSearchParams(location.search).has('gallery');
+function drawGallery(time) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#3f8f3a';
+  ctx.fillRect(0, 0, VW, VH);
+  const k = 3, walk = Math.floor(time * 6) % 4, dir = Math.floor(time / 2) % 2 ? 4 : 0;
+  const items = [
+    ['STEWARD', (x, y) => drawSteward(x, y, dir, walk, false, 1, time)],
+    ['K.O.', (x, y) => drawSteward(x, y, 0, 0, true, 1, time)],
+    ['RACCATTAPALLE', (x, y) => drawBallBoy(x, y, dir, walk, 0, time)],
+    ['PALLA BUCATA', (x, y) => drawBallBoy(x, y, dir, walk, 2, time)],
+    ['POLIZIOTTO', (x, y) => drawMonkey(x, y, dir, walk, 0, time, 'cop')],
+    ['TOSAERBA', (x, y) => drawMower(x, y, dir, time)],
+    ['ALLENATORE', (x, y) => drawCoach(x, y, 0, 0, 0, MOOD.Shout, time)],
+    ['BARELLIERE', (x, y) => drawMonkey(x, y, dir, walk, 0, time)],
+  ];
+  const cols = 4, cw = VW / cols / k, rh = VH / 2 / k;
+  items.forEach(([label, fn], i) => {
+    const cx = Math.round((i % cols + 0.5) * cw), cy = Math.round((Math.floor(i / cols) + 0.75) * rh);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    fn(cx, cy);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    text(label, Math.round(cx * k - textWidth(label) / 2), Math.round(cy * k + 8), '#ffffff', 1, '#000');
+  });
 }
 
 // Phone layout: a touch screen whose short side is under 600 CSS px, in landscape, during a match.
@@ -313,6 +341,31 @@ function text(str, x, y, color = '#fff', scale = 1, shadow = '#000') {
 
 function textCentered(str, y, color, scale = 1, shadow = '#000') {
   text(str, Math.round((VW - textWidth(str, scale)) / 2), y, color, scale, shadow);
+}
+
+// The title has its own, bigger letters (5x7): in the 3x5 font the Z of UZ read as a 2.
+const LOGO_GLYPHS = {
+  U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
+  Z: ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
+  S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+  O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+  C: ['01111', '10000', '10000', '10000', '10000', '10000', '01111'],
+  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+  R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+};
+function drawLogo(str, y, scale, color, shadow) {
+  const w = str.length * 6 * scale - scale;
+  const x0 = Math.round((VW - w) / 2), off = Math.ceil(scale / 2);
+  for (const [dx, col] of [[off, shadow], [0, color]]) {
+    ctx.fillStyle = col;
+    let x = x0 + dx;
+    for (const ch of str) {
+      const g = LOGO_GLYPHS[ch];
+      if (g) for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++)
+        if (g[r][c] === '1') ctx.fillRect(x + c * scale, y + dx + r * scale, scale, scale);
+      x += 6 * scale;
+    }
+  }
 }
 
 function drawText(str, x, y, color, scale) {
@@ -649,8 +702,6 @@ function drawHoles(f, time) {
 
 // ---------------------------------------------------------------- scene actors (stretcher, arrest)
 
-// American police: dark navy shirt and trousers, black shoes (the legs are trousers, not bare).
-const COP = { shirt: '#1f3160', shade: '#131f40', trim: '#1f3160', shorts: '#131f40', shortsShade: '#0b1428', socks: '#0a0a0a', legs: '#131f40' };
 
 function shadow(sx, sy) {
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -733,8 +784,6 @@ function drawVan(sx, sy, dir, doorOpen, phase, time) {
 // ---------------------------------------------------------------- the people of the mishaps
 
 const REF_KIT = { shirt: '#161616', shade: '#000000', trim: '#ffffff', shorts: '#161616', shortsShade: '#000000', socks: '#161616' };
-const STEWARD_KIT = { shirt: '#d7f205', shade: '#a3b800', trim: '#ff7a00', shorts: '#2a2a30', shortsShade: '#1c1c20', socks: '#111111', legs: '#2a2a30' };
-const BALLBOY_KIT = { shirt: '#ff8c1a', shade: '#c46400', trim: '#ffffff', shorts: '#ff8c1a', shortsShade: '#c46400', socks: '#ffffff', legs: '#ff8c1a' };
 
 function stars(cx, cy, time) {
   for (let k = 0; k < 3; k++) {
@@ -791,6 +840,17 @@ function drawCoach(sx, sy, team, dir, frameNo, mood, time) {
     if (Math.floor(time * 4) % 2) text('#@!', sx - 6, sy - 22, '#ffffff', 1, '#000');
     return;
   }
+  if (mood === MOOD.Shout) {
+    // On the pitch, nose to nose with one of his players: red in the face, both arms going.
+    shadow(sx, sy);
+    drawStanding(sx, sy, dir, 0, 0, suit, '#e8735a', hair);
+    rectPx(sx, sy - 8, 1, 2, k.shirt);
+    const a = Math.floor(time * 8) % 2;
+    rectPx(sx - 2, sy - 11 - a, 1, 3, '#e8735a');
+    rectPx(sx + 2, sy - 11 - (1 - a), 1, 3, '#e8735a');
+    if (Math.floor(time * 5) % 3 !== 0) text('#@!', sx - 6, sy - 22, '#ffffff', 1, '#000');
+    return;
+  }
   shadow(sx, sy);
   drawStanding(sx, sy, dir, frameNo, 0, suit, skin, hair);
   rectPx(sx, sy - 8, 1, 2, k.shirt);   // tie in the team's colour
@@ -838,26 +898,17 @@ function drawDog(sx, sy, dir, frameNo, sitting, time) {
 }
 
 function drawSteward(sx, sy, dir, frameNo, down, number, time) {
-  const skin = SKINS[(number * 3 + 1) % SKINS.length], hair = HAIRS[(number * 2 + 1) % HAIRS.length];
-  if (down) {
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(sx - 6, sy - 1, 12, 2);
-    drawLying(sx, sy, dir, 0, STEWARD_KIT, skin, hair);
-    stars(dir >= 3 && dir <= 5 ? sx + 5 : sx - 5, sy - 6, time);
-    return;
-  }
+  if (down) { drawMonkeyDown(sx, sy, dir, 'steward', time); return; }
   shadow(sx, sy);
-  drawStanding(sx, sy, dir, frameNo, 0, STEWARD_KIT, skin, hair);
-  rectPx(sx - 2, sy - 6, 4, 1, '#e8e8e8');       // reflective band on the vest
+  drawMonkey(sx, sy, dir, frameNo, 0, time, 'steward');
 }
 
 function drawBallBoy(sx, sy, dir, frameNo, carry, time) {
   shadow(sx, sy);
-  drawStanding(sx, sy, dir, frameNo, 0, BALLBOY_KIT, '#f6d3b3', '#5a3a1a');
-  rectPx(sx - 2, sy - 12, 4, 1, '#c46400');      // cap
-  const side = dir >= 3 && dir <= 5 ? -1 : 1, x = side > 0 ? sx + 2 : sx - 5;
+  drawMonkey(sx, sy, dir, frameNo, 0, time, 'ballboy');
+  const side = dir >= 3 && dir <= 5 ? -1 : 1, x = side > 0 ? sx + 4 : sx - 7;
   if (carry === 0) {
-    // The new ball under his arm.
+    // The new ball, held out in front in one long arm.
     rectPx(x + 1, sy - 8, 2, 3, '#ffffff');
     rectPx(x, sy - 7, 4, 1, '#ffffff');
     rectPx(x + 1, sy - 7, 1, 1, '#333333');
@@ -900,8 +951,8 @@ function drawBurstBall(sx, sy, dir, z, phase, time) {
   rectPx(sx + 1, sy - lift - 2 + wob, 1, 1, '#333333');
 }
 
-// The groundsman's ride-on mower: yellow body, grey cutting deck, big back wheels, him in blue overalls
-// and a cap, eyes on the horizon.
+// The groundsman's ride-on mower: yellow body, grey cutting deck, big back wheels, and at the wheel a
+// monkey in blue overalls and a cap, eyes on the horizon.
 function drawMower(sx, sy, dir, time) {
   const s = dir >= 3 && dir <= 5 ? -1 : 1;
   const R = (x, y, w, h, c) => rectPx(s > 0 ? sx + x : sx - x - w + 1, y, w, h, c);
@@ -917,12 +968,21 @@ function drawMower(sx, sy, dir, time) {
   R(-6, sy - 5 - shake, 13, 1, '#b38f00');
   R(3, sy - 9 - shake, 4, 1, '#f2c200');         // bonnet
   R(-4, sy - 10 - shake, 4, 2, '#222222');       // seat
-  // Him, sitting, hands on the wheel.
-  R(-4, sy - 15 - shake, 4, 5, '#2f5fb3');       // overalls
-  R(-3, sy - 18 - shake, 3, 3, '#f1c27d');       // head
-  R(-4, sy - 19 - shake, 5, 1, '#2a6b2a');       // cap
-  R(-1, sy - 19 - shake, 3, 1, '#2a6b2a');       // peak, forwards
-  R(0, sy - 13 - shake, 3, 1, '#f1c27d');        // arms to the wheel
+  // The driver: a monkey in blue overalls, sitting, long arms to the wheel, tail over the back.
+  const FUR = '#6e4220', DARK = '#4a2a12', FACE = '#f0c9a0';
+  const y = sy - shake;
+  R(-6, y - 11, 1, 1, DARK); R(-7, y - 12, 1, 2, DARK); R(-6, y - 14, 1, 2, DARK);   // tail
+  R(-4, y - 15, 5, 5, '#2f5fb3');                // overalls
+  R(-4, y - 15, 1, 5, '#244a8c');
+  R(-4, y - 20, 5, 5, FUR);                      // head
+  R(-6, y - 19, 2, 2, FUR);                      // ears
+  R(1, y - 19, 2, 2, FUR);
+  R(-2, y - 19, 3, 3, FACE);                     // face, looking ahead
+  R(0, y - 18, 1, 1, '#1a1a1a');                 // eye
+  R(1, y - 17, 1, 1, FACE);                      // muzzle
+  R(-4, y - 21, 5, 1, '#2a6b2a');                // cap
+  R(0, y - 20, 3, 1, '#2a6b2a');                 // peak, forwards
+  R(0, y - 13, 3, 1, FUR);                       // arms to the wheel
   R(3, sy - 14 - shake, 1, 3, '#333333');        // steering column
   R(2, sy - 14 - shake, 3, 1, '#111111');        // wheel
   if (Math.floor(time * 6) % 2) R(-8, sy - 10, 1, 1, 'rgba(200,200,200,0.7)');   // exhaust puff
@@ -966,7 +1026,7 @@ function drawPigeon(sx, sy, dir, z, flying, time, seed) {
 // A monkey, not a man in a brown kit: big round head with a pale heart-shaped face and big ears,
 // hunched furry body with a pale belly, long arms, short bowed legs and a long curly tail.
 // grip = -1 / +1: both arms stretched that way to the stretcher poles (hand height, sy - 8); 0 = free.
-function drawMonkey(sx, sy, dir, frameNo, grip, time) {
+function drawMonkey(sx, sy, dir, frameNo, grip, time, outfit = null) {
   const FUR = '#6e4220', DARK = '#4a2a12', FACE = '#f0c9a0', MUZZLE = '#ddae80', EYE = '#1a1a1a';
   const side = dir === 0 || dir === 1 || dir === 7 ? 1 : dir >= 3 && dir <= 5 ? -1 : 0;   // which way it looks
   const back = dir === 5 || dir === 6 || dir === 7;                                      // walking away
@@ -1025,6 +1085,56 @@ function drawMonkey(sx, sy, dir, frameNo, grip, time) {
     if (side <= 0) rectPx(fx - 1, y - 11, 1, 1, EYE);
     rectPx(fx, y - 9, 1, 1, DARK);   // nostrils / grin
   }
+  if (outfit) dressMonkey(sx, y, side, back, outfit, time);
+}
+
+// The support staff are monkeys too, each in the clothes of the job (drawn over drawMonkey's body
+// and head, same coordinates: y is the bobbing body line).
+function dressMonkey(sx, y, side, back, outfit, time) {
+  if (outfit === 'steward') {
+    // Hi-vis vest with a reflective band.
+    rectPx(sx - 2, y - 8, 5, 5, '#c8e62a');
+    rectPx(sx - 2, y - 6, 5, 1, '#e8e8e8');
+    rectPx(sx + 2, y - 8, 1, 5, '#9bb31f');
+  } else if (outfit === 'ballboy') {
+    // Orange top and an orange cap, peak the way he looks.
+    rectPx(sx - 2, y - 8, 5, 5, '#e07a1a');
+    rectPx(sx + 2, y - 8, 1, 5, '#b35f10');
+    rectPx(sx - 2, y - 14, 5, 2, '#e07a1a');
+    if (!back) rectPx(side < 0 ? sx - 4 : side > 0 ? sx + 2 : sx - 2, y - 12, side === 0 ? 5 : 3, 1, '#b35f10');
+  } else if (outfit === 'cop') {
+    // Navy shirt, gold badge, duty belt; peaked cap with a badge; dark glasses.
+    rectPx(sx - 2, y - 8, 5, 5, '#1f3160');
+    rectPx(sx + 2, y - 8, 1, 5, '#131f40');
+    rectPx(sx - 2, y - 4, 5, 1, '#0a0a0a');
+    rectPx(sx - 3, y - 15, 7, 2, '#131f40');
+    rectPx(sx - 3, y - 15, 7, 1, '#1f3160');
+    if (!back) {
+      rectPx(sx - 1, y - 7, 1, 1, '#f2c200');
+      rectPx(sx, y - 15, 1, 1, '#f2c200');
+      rectPx(side < 0 ? sx - 5 : side > 0 ? sx + 1 : sx - 3, y - 13, side === 0 ? 7 : 4, 1, '#06080d');   // peak
+      rectPx(sx + side - 2, y - 11, 5, 1, '#0a0a0a');                                                 // sunglasses
+    }
+  }
+}
+
+// A monkey flat on its back (a steward after the crash), stars round its head.
+function drawMonkeyDown(sx, sy, dir, outfit, time) {
+  const FUR = '#6e4220', DARK = '#4a2a12', FACE = '#f0c9a0';
+  const s = dir >= 3 && dir <= 5 ? -1 : 1;
+  const R = (x, y, w, h, c) => rectPx(s > 0 ? sx + x : sx - x - w + 1, y, w, h, c);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(sx - 6, sy - 1, 13, 2);
+  R(-6, sy - 2, 3, 1, FUR);                                   // legs in the air... nearly
+  R(-6, sy - 3, 1, 1, DARK);
+  R(-3, sy - 4, 6, 3, outfit === 'steward' ? '#c8e62a' : outfit === 'cop' ? '#1f3160' : FUR);
+  if (outfit === 'steward') R(-1, sy - 4, 1, 3, '#e8e8e8');
+  R(3, sy - 5, 4, 4, FUR);                                    // head
+  R(4, sy - 4, 2, 2, FACE);
+  R(2, sy - 6, 2, 2, FUR);                                    // ears
+  R(6, sy - 6, 2, 2, FUR);
+  R(-5 + (Math.floor(time * 3) % 2), sy - 5, 1, 2, DARK);    // tail twitching
+  stars(s > 0 ? sx + 5 : sx - 5, sy - 6, time);
 }
 
 function drawActor(f, o, time) {
@@ -1122,23 +1232,10 @@ function drawActor(f, o, time) {
     case ACTOR.Van:
       drawVan(sx, sy, dir, number === 1, phase, time);
       break;
-    case ACTOR.Cop: {
+    case ACTOR.Cop:
       shadow(sx, sy);
-      drawStanding(sx, sy, dir, frameNo, 0, COP, '#f1c27d', '#2b1b0e');
-      const up = dir >= 5 && dir <= 7;
-      rectPx(sx - 2, sy - 5, 4, 1, '#0a0a0a');                 // duty belt
-      rectPx(sx - 3, sy - 6, 1, 3, '#111111');                 // night stick
-      if (!up) {
-        rectPx(sx - 1, sy - 7, 1, 1, '#f2c200');               // badge on the chest
-        rectPx(sx - 1, sy - 10, 2, 1, '#0a0a0a');              // sunglasses
-      }
-      // Peaked cap with a gold badge.
-      rectPx(sx - 2, sy - 13, 4, 2, '#131f40');
-      rectPx(sx - 2, sy - 13, 4, 1, '#1f3160');
-      if (!up) rectPx(dir === 4 ? sx - 3 : dir === 0 ? sx : sx - 2, sy - 11, dir === 0 || dir === 4 ? 3 : 4, 1, '#06080d');   // peak
-      if (!up) rectPx(sx, sy - 13, 1, 1, '#f2c200');
+      drawMonkey(sx, sy, dir, frameNo, 0, time, 'cop');
       break;
-    }
     case ACTOR.Arrested: {
       shadow(sx, sy);
       drawStanding(sx, sy, dir, frameNo, loaded ? F.Cuffed : 0, KITS[team], skin, hair);
@@ -1787,7 +1884,7 @@ function drawMenu(f, time) {
   rectPx(0, 0, VW, VH, 'rgba(5,10,20,0.55)');
   const tx = T(), page = f[L.MenuPage];
 
-  textCentered('UZ SOCCER', 26, '#ffe14d', 5, '#b3261e');
+  drawLogo('UZ SOCCER', 16, 5, '#ffe14d', '#b3261e');
   const subtitle = page === 1 ? tx.options : page === 2 ? 'LINGUA - LANGUAGE - IDIOMA' : tx.subtitle;
   textCentered(subtitle, 60, '#cfe8ff', 1);
 

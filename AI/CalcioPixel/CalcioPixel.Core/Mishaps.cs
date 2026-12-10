@@ -3,7 +3,7 @@ using static CalcioPixel.Core.Pitch;
 
 namespace CalcioPixel.Core;
 
-public enum MishapKind { None, Dog, Burst, RefKo, Mower, Pigeons }
+public enum MishapKind { None, Dog, Burst, RefKo, Mower, Pigeons, CoachRant }
 
 /// <summary>Someone (or something) walking about: where, which way, how far it has walked (legs).</summary>
 public sealed class Walker
@@ -51,7 +51,7 @@ public sealed class Referee
     public bool Held;
 }
 
-public enum CoachMood { Calm, Joy, Rage }
+public enum CoachMood { Calm, Joy, Rage, Shout }
 
 /// <summary>A coach in his technical area on the touchline: shouts, jumps for joy, stamps on his jacket.</summary>
 public sealed class Coach(Team team)
@@ -60,6 +60,8 @@ public sealed class Coach(Team team)
     public readonly Walker W = new(new Vector2(-HalfWidth - 3f, 0f));
     public CoachMood Mood;
     public float MoodTime, Pace;
+    /// <summary>A gag is moving him (he has stormed onto the pitch): his usual pacing is off.</summary>
+    public bool Held;
 }
 
 /// <summary>
@@ -610,6 +612,74 @@ public sealed class PigeonsGag : Gag
     }
 }
 
+/// <summary>
+/// A coach loses it with one of his own players: he storms onto the pitch, stands in front of him
+/// waving his arms ("#@!") while the player hangs his head, then stomps back to his area. Play goes on
+/// the whole time; the player only stands and takes it if the ball is nowhere near him.
+/// </summary>
+public sealed class CoachRantGag : Gag
+{
+    public enum Stage { In, Shout, Back }
+    public Stage Now { get; private set; }
+    public readonly Coach Coach;
+    public readonly Player Target;
+    private float _stageTime;
+    public const float InSpeed = 8f, BackSpeed = 4.5f, ShoutTime = 2.8f;
+
+    public CoachRantGag(Coach coach, Player target)
+    {
+        Coach = coach;
+        Target = target;
+        coach.Held = true;
+    }
+
+    public override bool Blocking => false;
+    public override Vector2 Focus => Coach.W.Pos;
+    /// <summary>The player is being told off right now.</summary>
+    public bool Shouting => Now == Stage.Shout;
+
+    private Vector2 Home => new(-HalfWidth - 3f, MathF.Sign(Coach.Team.OwnGoal.Y) * 9f);
+
+    protected override void Update(Match m, float dt)
+    {
+        _stageTime += dt;
+        var w = Coach.W;
+        switch (Now)
+        {
+            case Stage.In:
+            {
+                // Right up to him, from the touchline side, nose to nose.
+                Vector2 to = Target.Pos + Vec.NormOr(w.Pos - Target.Pos, new Vector2(-1f, 0f)) * 1.3f;
+                if (w.MoveTo(to, InSpeed, dt) || _stageTime > 7f) Next(Stage.Shout);
+                break;
+            }
+            case Stage.Shout:
+                w.Moving = false;
+                w.Look(Target.Pos);
+                Coach.Mood = CoachMood.Shout;
+                Coach.MoodTime = 0f;
+                if (_stageTime > ShoutTime) { Coach.Mood = CoachMood.Calm; Next(Stage.Back); }
+                break;
+            case Stage.Back:
+                if (w.MoveTo(Home, BackSpeed, dt) || _stageTime > 12f)
+                {
+                    Coach.Held = false;
+                    Done = true;
+                }
+                break;
+        }
+    }
+
+    private void Next(Stage s)
+    {
+        Now = s;
+        _stageTime = 0f;
+        if (s == Stage.Shout) { Coach.Mood = CoachMood.Shout; Coach.MoodTime = 0f; Coach.W.Moving = false; }
+    }
+
+    public override void Sprites(List<Sprite> into) { }   // the coach is drawn with the coaches
+}
+
 public sealed partial class Match
 {
     // ------------------------------------------------------------------ referee, coaches, mishaps
@@ -626,7 +696,7 @@ public sealed partial class Match
     private MishapKind _lastMishap, _armed;
     private float _armedTime;
     /// <summary>The optional ones. The referee KO is standard, like the stretcher and the arrest (see <see cref="UpdateRefereeKo"/>).</summary>
-    private static readonly MishapKind[] AllMishaps = [MishapKind.Dog, MishapKind.Burst, MishapKind.Mower, MishapKind.Pigeons];
+    private static readonly MishapKind[] AllMishaps = [MishapKind.Dog, MishapKind.Burst, MishapKind.Mower, MishapKind.Pigeons, MishapKind.CoachRant];
 
     /// <summary>Match time (both halves) at which the referee starts getting in the way, once a match.</summary>
     private float _refKoAt;
@@ -730,12 +800,45 @@ public sealed partial class Match
                 if (_rng.Next(3) == 0) StartBarPigeon();
                 else StartPigeons();
                 break;
+            case MishapKind.CoachRant: StartCoachRant(); break;
             default:
                 // These wait for their moment: a hard shot, a ball at the referee.
                 _armed = kind;
                 _armedTime = 0f;
                 break;
         }
+    }
+
+    /// <summary>One coach storms on to tell off one of his players (not the one you control, not the one on the ball).</summary>
+    internal void StartCoachRant()
+    {
+        if (Coaches.Length == 0 || Coaches.Any(c => c.Held)) return;
+        var coach = Coaches[_rng.Next(Coaches.Length)];
+        Vector2 home = new(-HalfWidth - 3f, MathF.Sign(coach.Team.OwnGoal.Y) * 9f);
+        var target = coach.Team.Players
+            .Where(p => !p.IsKeeper && p.State == PlayerState.Normal && p != Ball.Owner && p != coach.Team.Human?.Controlled)
+            // In the picture but out of the play: about 15 m from the ball, the nearer his coach the better.
+            .OrderBy(p => MathF.Abs(Vector2.Distance(p.Pos, Ball.Pos) - 15f) + Vector2.Distance(p.Pos, home) * 0.1f)
+            .FirstOrDefault();
+        if (target == null) return;
+        _gags.Add(new CoachRantGag(coach, target));
+    }
+
+    /// <summary>
+    /// The player a coach is shouting at stands, head down, and takes it, unless the ball comes near
+    /// (then he gets on with the game) or you are controlling him.
+    /// </summary>
+    private bool TakingAnEarful(Player p)
+    {
+        foreach (var g in _gags)
+        {
+            if (g is not CoachRantGag r || !r.Shouting || r.Target != p) continue;
+            if (p.Team.Human?.Controlled == p || Vector2.Distance(p.Pos, Ball.Pos) < 12f || Restart != RestartKind.None) return false;
+            p.Vel *= 1f - MathF.Min(1f, 10f * Dt);
+            p.Facing = Vec.NormOr(r.Coach.W.Pos - p.Pos, p.Facing);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Where a set piece after a gag goes: inside the pitch, outside both boxes.</summary>
@@ -915,6 +1018,7 @@ public sealed partial class Match
 
     private void UpdateCoach(Coach c)
     {
+        if (c.Held) return;   // on the pitch, telling someone off: the gag moves him
         var w = c.W;
         w.Moving = false;
         c.MoodTime += Dt;
@@ -935,6 +1039,7 @@ public sealed partial class Match
     {
         foreach (var c in Coaches)
         {
+            if (c.Held) continue;
             c.Mood = c.Team == scorers ? CoachMood.Joy : CoachMood.Rage;
             c.MoodTime = 0f;
         }

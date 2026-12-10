@@ -162,6 +162,42 @@ public class MishapTests
         Assert.Empty(m.Gags);
     }
 
+    [Theory]
+    [InlineData(5)]
+    [InlineData(11)]
+    [InlineData(23)]
+    public void A_coach_storms_on_shouts_at_one_of_his_players_and_goes_back_while_play_goes_on(int seed)
+    {
+        var m = Open(seed);
+        m.Debug("coach");
+        var rant = Assert.IsType<CoachRantGag>(Assert.Single(m.Gags));
+        var coach = rant.Coach;
+        Assert.Same(coach.Team, rant.Target.Team);
+        Assert.False(rant.Target.IsKeeper);
+        Assert.True(coach.Held);
+        float clock0 = m.Clock, maxX = float.MinValue;
+        bool shouted = false;
+        for (int i = 0; i < 60 * 30 && m.Gags.Count > 0; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            Assert.False(m.SceneRunning);   // play never stops for it
+            maxX = MathF.Max(maxX, coach.W.Pos.X);
+            if (rant.Shouting)
+            {
+                shouted = true;
+                Assert.Equal(CoachMood.Shout, coach.Mood);
+                Assert.True(Vector2.Distance(coach.W.Pos, rant.Target.Pos) < 3f, "nose to nose");
+            }
+        }
+        Assert.True(shouted);
+        Assert.True(maxX > -HalfWidth + 1f, "he came onto the pitch");
+        Assert.Empty(m.Gags);
+        Assert.False(coach.Held);
+        Assert.Equal(CoachMood.Calm, coach.Mood);
+        Assert.True(coach.W.Pos.X < -HalfWidth, "back in his area");
+        Assert.True(m.Clock > clock0 + 3f, "the clock kept running");
+    }
+
     [Fact]
     public void A_pigeon_on_the_crossbar_knocks_back_a_shot_that_hits_it()
     {
