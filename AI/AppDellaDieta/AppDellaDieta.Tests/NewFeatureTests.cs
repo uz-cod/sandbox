@@ -201,14 +201,15 @@ public class ExtrasRecognitionTests
     [Fact]
     public void Extras_are_fruit_yogurt_bread_and_vegetables()
     {
-        Assert.Equal(46, Dishes.Extras.Count);
+        Assert.Equal(56, Dishes.Extras.Count);
         Assert.Contains(Dishes.Extras, d => d.Name == "Banana" && d.Category == DishCategory.Fruit);
         Assert.Contains(Dishes.Extras, d => d.Name == "Yogurt bianco" && d.Category == DishCategory.Yogurt);
         Assert.Contains(Dishes.Extras, d => d.Name == "Pane" && d.Category == DishCategory.Bread);
         Assert.Contains(Dishes.Extras, d => d.Category == DishCategory.Vegetable);
         Assert.Equal("apple", Dishes.Extras[0].Label);   // the embeddings file starts the extras with apple
         Assert.Equal("peppers", Dishes.Extras[30].Label); // the first batch ends with peppers
-        Assert.Equal("snack_cake", Dishes.Extras[^1].Label);
+        Assert.Equal("snack_cake", Dishes.Extras[45].Label);   // then the Christmas sweets
+        Assert.Equal("dried_fruit_nuts", Dishes.Extras[^1].Label);
     }
 
     [Fact]
@@ -296,7 +297,7 @@ public class CorrectionTests
     [Fact]
     public void Search_finds_every_known_dish_by_italian_name_ignoring_accents()
     {
-        Assert.Equal(147, Dishes.Known.Count);
+        Assert.Equal(157, Dishes.Known.Count);
         Assert.Equal("Tè", Dishes.Search("te").First().Name);
         Assert.Equal("Tiramisù", Dishes.Search("TIRAMISU").First().Name);
         Assert.Contains(Dishes.Search("riso"), d => d.Name == "Riso in bianco");
@@ -370,4 +371,30 @@ public class CorrectionTests
         Assert.Equal(["tea"], back.RecentDishes);
         Assert.Equal("white_rice", back.DishCorrections["risotto"]);
     }
+}
+
+public class ChristmasTests
+{
+    [Theory]
+    [InlineData("Panettone")]
+    [InlineData("Pandoro")]
+    [InlineData("Torrone")]
+    [InlineData("Struffoli")]
+    [InlineData("Tronchetto di Natale")]
+    public void Christmas_sweets_are_recognised_and_searchable(string name)
+    {
+        Assert.Contains(Dishes.Extras, d => d.Name == name && d.Category == DishCategory.Festive);
+        Assert.Equal(name, Dishes.Search(name.ToLowerInvariant()).First().Name);
+    }
+
+    [Theory]
+    [InlineData("panettone")]
+    [InlineData("pandoro")]
+    [InlineData("torrone")]
+    public void Christmas_sweets_are_in_the_diary_catalog(string query) =>
+        Assert.Single(FoodCatalog.Search(FoodCatalog.Builtin, query));
+
+    [Fact]
+    public void Nobody_dresses_a_panettone() =>
+        Assert.Equal(0, Dishes.DressingKcal(DishCategory.Festive));
 }

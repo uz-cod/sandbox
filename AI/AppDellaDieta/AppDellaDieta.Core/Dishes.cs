@@ -1,6 +1,6 @@
 namespace AppDellaDieta.Core;
 
-public enum DishCategory { Pasta, Pizza, Main, Fish, Salad, Soup, Sandwich, Fried, Starter, Dessert, OneDish, Fruit, Yogurt, Bread, Vegetable, Dairy, Drink, Snack }
+public enum DishCategory { Pasta, Pizza, Main, Fish, Salad, Soup, Sandwich, Fried, Starter, Dessert, OneDish, Fruit, Yogurt, Bread, Vegetable, Dairy, Drink, Snack, Festive }
 
 /// <summary>A dish the photo model knows: its Food-101 label, Italian name, usual portion and calories.</summary>
 public sealed record Dish(string Label, string Name, string Portion, int Kcal, DishCategory Category);
@@ -182,6 +182,16 @@ public static class Dishes
         new("soda", "Bibita gassata", "1 lattina", 140, DishCategory.Drink),
         new("cookies", "Biscotti", "4 biscotti", 200, DishCategory.Snack),
         new("snack_cake", "Merendina", "1 merendina", 170, DishCategory.Snack),
+        new("panettone", "Panettone", "1 fetta (80 g)", 300, DishCategory.Festive),
+        new("pandoro", "Pandoro", "1 fetta (80 g)", 330, DishCategory.Festive),
+        new("torrone", "Torrone", "2 pezzetti (30 g)", 140, DishCategory.Festive),
+        new("struffoli", "Struffoli", "1 porzione", 300, DishCategory.Festive),
+        new("panforte", "Panforte", "1 fetta (40 g)", 160, DishCategory.Festive),
+        new("cantucci", "Cantucci", "4 cantucci", 170, DishCategory.Festive),
+        new("ricciarelli", "Ricciarelli", "2 ricciarelli", 180, DishCategory.Festive),
+        new("yule_log", "Tronchetto di Natale", "1 fetta", 350, DishCategory.Festive),
+        new("mostaccioli", "Mostaccioli", "2 mostaccioli", 200, DishCategory.Festive),
+        new("dried_fruit_nuts", "Frutta secca", "1 manciata (30 g)", 180, DishCategory.Festive),
     ];
 
     /// <summary>The 101 dishes and the everyday extras: everything a photo can be matched to by hand.</summary>
@@ -343,6 +353,7 @@ public static class Dishes
         DishCategory.Dairy => (0.28, 0.02, 0.70),
         DishCategory.Drink => (0.10, 0.80, 0.10),
         DishCategory.Snack => (0.06, 0.62, 0.32),
+        DishCategory.Festive => (0.08, 0.55, 0.37),
         _ => (0.20, 0.55, 0.25),
     };
 
@@ -368,6 +379,7 @@ public static class Dishes
             DishCategory.Dairy => ("Un po' di formaggio, con misura.", "Formaggio: è un secondo, non un contorno.", "Formaggio. 'Solo un pezzetto' di nuovo, eh?"),
             DishCategory.Drink => ("Anche quello che si beve conta, bravo a segnarlo.", "Le calorie liquide non saziano: occhio.", "Una bibita. Zucchero sciolto, ma la bilancia lo trova lo stesso."),
             DishCategory.Snack => ("Uno spuntino ci sta, se resta uno.", "Biscotti e merendine: la confezione non è la porzione.", "Merendina. Quella 'piccola'. Come le altre tre di ieri."),
+            DishCategory.Festive => ("È festa: una fetta ci sta, goditela.", "Una fetta. Il resto del panettone non scappa.", "Natale dura un giorno, il panettone in casa tre settimane. Lo so."),
             _ => ("Piatto unico, comodo e completo.", "Piatto unico: è il pasto, non un antipasto.", "Piatto unico. Unico. Non ce n'è un secondo."),
         };
         return tone switch

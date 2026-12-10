@@ -15,9 +15,10 @@ https://huggingface.co/onnx-community/TinyCLIP-ViT-40M-32-Text-19M-LAION400M-ONN
 pixel_values -> image_embeds) and quantized to UINT8 weights with onnxruntime `quantize_dynamic`.
 Preprocessing: shortest edge 224, centre crop 224, CLIP mean/std.
 
-`clip-text-embeddings.f32`: 147 x 512 little-endian float32, L2-normalised text embeddings computed offline with the
+`clip-text-embeddings.f32`: 157 x 512 little-endian float32, L2-normalised text embeddings computed offline with the
 same model's text tower: the 101 Food-101 dishes ("a photo of {dish}, a type of food.", "a plate of {dish}.") followed
-by the 46 `Dishes.Extras` (several English prompts each, averaged). Zero-shot score = softmax(100 * text . image).
+by the 56 `Dishes.Extras` (several English prompts each, averaged). Zero-shot score = softmax(100 * text . image).
+The app requests it as `clip-text-embeddings.f32?n=<labels>`, so a new label list is fetched again without the models.
 
 ## Misure (fatte qui)
 - Food-101, 1000 foto di validazione: ConvNeXt top-1 83.9%, top-5 97.1%.
@@ -25,4 +26,6 @@ by the 46 `Dishes.Extras` (several English prompts each, averaged). Zero-shot sc
   su 300 foto reali di Kaludi/food-category-classification-v2.0 e 500 di Food-101:
   pane riconosciuto 84%, frutta 96%, latticini -> latte/formaggio/yogurt 88%; riso -> riso in bianco, noodles -> pasta,
   fritti -> bastoncini, dolci -> biscotti quando CLIP è sicuro.
-  Piatti Food-101 presi per errore ~1% (più le pizze intere viste come "trancio di pizza", che va bene lo stesso).
+  Con i dolci di Natale (10 voci in più): ~1.5% dei piatti Food-101 presi per errore (es. torta di mele -> panettone),
+  pane 76%. Mancano foto reali di panettone/pandoro per misurarli: se sbaglia, "Non è questo?" li trova.
+  Prima dei dolci di Natale: piatti Food-101 presi per errore ~1% (più le pizze intere viste come "trancio di pizza", che va bene lo stesso).
