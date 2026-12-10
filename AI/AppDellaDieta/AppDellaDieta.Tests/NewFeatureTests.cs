@@ -212,10 +212,10 @@ public class ExtrasRecognitionTests
     }
 
     [Fact]
-    public void Sure_clip_takes_over_with_the_dish_model_as_third_option()
+    public void Sure_clip_takes_over_with_only_its_own_two_options()
     {
         var r = Dishes.Recognize(Dishes101("apple_pie", 0.4), Clip(("banana", 0.8), ("apple", 0.1)));
-        Assert.Equal(["Banana", "Mela", "Torta di mele"], r.Candidates.Select(c => c.Dish.Name));
+        Assert.Equal(["Banana", "Mela"], r.Candidates.Select(c => c.Dish.Name));   // no dish-model option alongside
         Assert.True(r.Confident);
     }
 

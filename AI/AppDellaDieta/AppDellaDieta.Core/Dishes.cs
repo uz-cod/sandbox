@@ -204,8 +204,8 @@ public static class Dishes
     /// <summary>
     /// Combines the two models. <paramref name="clip"/> holds CLIP's probabilities over the 101 dishes followed
     /// by the <see cref="Extras"/> (or null when CLIP could not run). When CLIP's best guess is an extra and the
-    /// extras together pass <see cref="ExtrasThreshold"/>, the answer is its two best extras plus the dish
-    /// model's best dish as a third option; otherwise it is the dish model's top three.
+    /// extras together pass <see cref="ExtrasThreshold"/>, the answer is its two best extras (and nothing
+    /// from the dish model); otherwise it is the dish model's top three.
     /// Measured: bread 84%, fruit 96% recognised; 0.6% of Food-101 dishes wrongly taken over.
     /// </summary>
     public static Recognition Recognize(IReadOnlyList<double> dishes, IReadOnlyList<double>? clip)
@@ -219,12 +219,12 @@ public static class Dishes
         var extrasMass = clip.Skip(All.Count).Sum();
         if (best < All.Count || extrasMass <= ExtrasThreshold) return Recognize(dishes);
 
-        var extras = clip.Skip(All.Count)
+        // Only CLIP's own options: a dish from the other model would show a percentage on a different scale.
+        var candidates = clip.Skip(All.Count)
             .Select((p, i) => new DishCandidate(Extras[i], p / extrasMass))
             .OrderByDescending(c => c.Probability)
-            .Take(2);
-        var dish = Recognize(dishes).Best;
-        var candidates = extras.Append(dish).ToList();
+            .Take(2)
+            .ToList();
         return new Recognition(candidates, candidates[0].Probability >= ConfidenceThreshold);
     }
 
