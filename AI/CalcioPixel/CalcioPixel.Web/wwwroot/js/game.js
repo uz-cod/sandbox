@@ -2,7 +2,7 @@
 // C# (WebAssembly) owns the game; this module only reads input, keeps the requestAnimationFrame
 // loop, and draws the frame buffer that C# hands over once per frame (see RenderLayout.cs).
 
-import { initTouch, touchButtons, drawTouch, touchEnabled, MENU_Y0, menuDY } from './touch.js';
+import { initTouch, touchButtons, drawTouch, touchEnabled, menuY0, menuDY } from './touch.js';
 import { T, setLang, langNames, guessLang } from './i18n.js';
 import { buzz, showHapticsLab } from './haptics.js';
 
@@ -2200,7 +2200,7 @@ function drawMenu(f, time) {
   ] : langNames;
   const sel = f[L.MenuIndex];
   items.forEach((s, i) => {
-    const y = MENU_Y0 + i * menuDY(page);
+    const y = menuY0(page) + i * menuDY(page);
     const on = i === sel;
     textCentered(s, y, on ? '#ffffff' : '#8b98a9', 2);
     if (on && Math.floor(time * 3) % 2 === 0) {

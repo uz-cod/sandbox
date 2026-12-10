@@ -182,9 +182,11 @@ function finishGesture(pts) {
 }
 
 // Menu rows, shared with drawMenu in game.js.
-export const MENU_Y0 = 82;
-/** Row spacing: the options page has one row more, so its rows sit closer to clear the help box. */
-export const menuDY = page => (page === 1 ? 16 : 18);
+/** First row's y: the main page sits further from the title (fewer stray taps on a phone). */
+export const menuY0 = page => (page === 0 ? 94 : 82);
+/** Row spacing: roomier on the main page of a phone (a finger is wider than a cursor; on a PC the
+ *  keys box below needs the room). */
+export const menuDY = page => (page === 1 ? 16 : page === 0 ? (enabled ? 22 : 20) : 18);
 const MENU_ROWS = [8, 6, 3];   // per page: main (with 2 PLAYERS), options, language
 
 function menuTap(x, y) {
@@ -193,11 +195,12 @@ function menuTap(x, y) {
   const r = deps.canvas.getBoundingClientRect();
   const [VW, VH] = deps.view();
   const vx = (x - r.left) / r.width * VW, vy = (y - r.top) / r.height * VH;
-  // Rows as drawn by drawMenu: y = MENU_Y0 + i * menuDY(page), text 10 px high at scale 2.
+  // Rows as drawn by drawMenu: y = menuY0(page) + i * menuDY(page), text 10 px high at scale 2;
+  // each row's tap band is centred on its text and as tall as the spacing.
   const page = f[deps.L.MenuPage];
   const rows = page === 0 ? (f[deps.L.TwoPlayers] ? 8 : 7) : MENU_ROWS[page];
   for (let i = 0; i < rows; i++) {
-    const dy = menuDY(page), top = MENU_Y0 + i * dy - 3;
+    const dy = menuDY(page), top = menuY0(page) + i * dy + 5 - dy / 2;
     if (vy >= top && vy < top + dy) {
       if (page === 0 && i === rows - 1) feedbackTap = true;   // the last row: FEEDBACK
       host.MenuTouch(i, vx < VW / 2 ? -1 : 1);
