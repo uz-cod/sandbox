@@ -23,6 +23,7 @@ public sealed partial class Match
     private float _drillSince;       // seconds since it was struck
     private readonly List<Player> _drillWall = new();
 
+
     private bool InDrill => Training && Drill != TrainingDrill.Match;
 
     /// <summary>Switches the drill (a tab tap): the score starts again and so does the play.</summary>

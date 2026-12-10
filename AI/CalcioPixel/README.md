@@ -135,8 +135,12 @@ another area of the keyboard) or a gamepad.
   behind risks a card much more (yellow 45%, straight red 7%) than one from the side or front
   (yellow 15%). A second yellow is a red and the team plays a man down (never fewer than seven).
 * **Free kick**: taken where the foul was. Within 32 m of goal there is a wall at 9.15 m (3 men, 4
-  within 22 m). Tap = pass; hold within 35 m to shoot directly, high to clear the wall, and bend it
-  round or dip it with aftertouch.
+  within 22 m). Tap = pass; hold within 35 m to shoot directly, and bend it round or dip it with
+  aftertouch. The lift is worked out from the distance (`Match.FreeKickFlight`): the ball passes the
+  wall above 2.45 m (the wall heads anything up to 2.3 m) and crosses the line 1.1-1.9 m high, under
+  the crossbar; the power is the pace (18-28 m/s, eased close in so it can still dip). One placed more
+  than 2.2 m from the middle of the goal is 40% harder for the keeper to hold. Simulated from 18-30 m:
+  about 20-25% go in, at any power (the old fixed lift scored 0-4%: soft into the wall, hard over).
 * **Penalty**: a foul in your own box. The stick picks the side (centred = middle, left or right =
   that post). Tap = low side-foot, hold = hard shot. The keeper chooses when you shoot: dive left,
   dive right or stay in the middle.

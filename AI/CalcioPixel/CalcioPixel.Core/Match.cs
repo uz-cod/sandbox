@@ -1274,6 +1274,7 @@ public sealed partial class Match
                 if (Wet && !ownPass) prob -= 0.06f;
                 if (p.Trait == Trait.Butterfingers && !ownPass) prob -= 0.12f;
                 if (Ball.KickId == _flairKick) prob -= FlairSaveMalus;   // a showpiece is harder to read
+                if (Ball.KickId == _freeKick && MathF.Abs(Ball.Pos.X) > FreeKickCornerX) prob -= FreeKickCornerMalus;
                 if (!ownPass) prob = Math.Clamp(prob + SkillOf(p.Team).Save, 0.15f, 0.97f);
                 p.SaveRollOk = _rng.NextSingle() < prob;
             }
@@ -1902,8 +1903,14 @@ public sealed partial class Match
 
         if (Restart == RestartKind.FreeKick && !tap && Vector2.Distance(p.Pos, p.Team.OppGoal) < 35f)
         {
-            // Direct free kick: up and over the wall; aftertouch bends it round or dips it.
-            KickBall(p, dir * (18f + 10f * pw), 5f + 4f * pw, 0f, null);
+            // Direct free kick: up and over the wall (it heads anything up to 2.3 m) and down under
+            // the bar, from any distance. The swipe's power is the pace and how high it crosses the
+            // line; aftertouch bends it round or dips it. (A fixed lift used to send hard ones over
+            // the bar and soft ones into the wall: 0-4% scored, now about 20-25%.)
+            var goalPoint = new Vector2(Ball.Pos.X + dir.X / MathF.Max(MathF.Abs(dir.Y), 0.2f) * MathF.Abs(p.Team.OppGoal.Y - Ball.Pos.Y), p.Team.OppGoal.Y);
+            var (speed, lift) = FreeKickFlight(Vector2.Distance(Ball.Pos, goalPoint), pw);
+            KickBall(p, dir * speed, lift, 0f, null);
+            _freeKick = Ball.KickId;
             ArmAftertouch(c, dir);
             return;
         }
@@ -1946,6 +1953,86 @@ public sealed partial class Match
             KickBall(p, dir * speed, vz, 0f, null);
         }
         ArmAftertouch(c, dir);
+    }
+
+    private int _freeKick = -1;   // KickId of the last direct free kick struck by a human
+
+    /// <summary>
+    /// A direct free kick placed this far from the middle of the goal (the posts are at 3.66 m) is
+    /// that much harder for the keeper to hold: over the wall it comes slowly, and without this he
+    /// caught nine in ten.
+    /// </summary>
+    public const float FreeKickCornerX = 2.2f, FreeKickCornerMalus = 0.4f;
+
+    /// <summary>Height a free kick must pass the wall at: above any header (they reach 2.3 m).</summary>
+    public const float WallClear = 2.45f;
+
+    /// <summary>
+    /// The upward speed that brings a ball struck at <paramref name="speed"/> down to
+    /// <paramref name="atGoal"/> metres high <paramref name="dist"/> metres away (gravity and air drag as
+    /// in flight, no spin or wind), but never one that would not clear the wall.
+    /// </summary>
+    /// <summary>
+    /// A direct free kick from <paramref name="dist"/> metres at swipe power <paramref name="pw"/>: pace
+    /// 18-28 m/s, crossing the line from 1.1 m (soft) to 1.9 m (hard: under the bar, crossbar included),
+    /// over the wall. Close in, a
+    /// ball struck too hard cannot drop under the bar after clearing the wall, so the pace is eased
+    /// until it can (the top speeds come from 25 m or more).
+    /// </summary>
+    internal static (float speed, float lift) FreeKickFlight(float dist, float pw)
+    {
+        float atGoal = 1.1f + 0.8f * pw;
+        for (float speed = 18f + 10f * pw; ; speed -= 0.5f)
+        {
+            float vz = FreeKickLift(dist, speed, atGoal);
+            if (speed <= 15f || FreeKickHeight(dist, speed, vz) <= atGoal + 0.15f) return (speed, vz);
+        }
+    }
+
+    private static float FreeKickHeight(float dist, float speed, float vz)
+    {
+        var b = new Ball();
+        b.Place(Vector2.Zero);
+        b.Vel = new Vector2(0f, speed);
+        b.Vz = vz;
+        for (int i = 0; i < 400; i++)
+        {
+            b.Integrate(Dt);
+            if (b.Pos.Y >= dist) return b.Z;
+            if (!b.Airborne && i > 3) return -1f;
+        }
+        return -1f;
+    }
+
+    internal static float FreeKickLift(float dist, float speed, float atGoal)
+    {
+        static (float wall, float end) Fly(float dist, float speed, float vz)
+        {
+            var b = new Ball();
+            b.Place(Vector2.Zero);
+            b.Vel = new Vector2(0f, speed);
+            b.Vz = vz;
+            float wall = 0f;
+            for (int i = 0; i < 400; i++)
+            {
+                b.Integrate(Dt);
+                if (b.Pos.Y < Pitch.CentreCircle) wall = b.Z;
+                if (b.Pos.Y >= dist) return (wall, b.Z);
+                if (!b.Airborne && i > 3) return (wall, -1f);   // came down short
+            }
+            return (wall, -1f);
+        }
+        float lo = 0.5f, hi = 14f;
+        for (int k = 0; k < 18; k++)
+        {
+            float mid = (lo + hi) / 2f;
+            // Too low at the line (or down short) when the lift is too little; too high when too much.
+            var (_, end) = Fly(dist, speed, mid);
+            if (end < atGoal) lo = mid; else hi = mid;
+        }
+        float vz = (lo + hi) / 2f;
+        while (vz < 14f && Fly(dist, speed, vz).wall < WallClear) vz += 0.1f;
+        return vz;
     }
 
     public const float AssistRange = 38f;        // m from goal: closer than this a good shot gets help
