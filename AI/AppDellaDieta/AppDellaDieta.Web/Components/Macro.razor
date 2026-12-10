@@ -1,0 +1,11 @@
+<div class="macro">
+    <div class="macro-head"><span>@Label</span><span>@Math.Round(Value) / @Math.Round(Max) g</span></div>
+    <div class="bar @Css"><div style="width:@(Math.Clamp(Max <= 0 ? 0 : Value / Max * 100, 0, 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></div></div>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public double Value { get; set; }
+    [Parameter] public double Max { get; set; }
+    [Parameter] public string Css { get; set; } = "";
+}

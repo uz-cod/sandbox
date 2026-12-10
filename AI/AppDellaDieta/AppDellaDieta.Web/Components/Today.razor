@@ -1,0 +1,102 @@
+@inherits StoreComponent
+
+@{
+    var plan = State.Plan!;
+    var today = Store.Today;
+    var now = Store.Now;
+    var meals = State.MealsOn(today);
+    var totals = NutritionTotals.Sum(meals);
+    var target = State.TargetFor(today)!;
+    var s = State.Reminders;
+    var verdict = Coach.Assess(totals, meals.Count, target, today, now, s, State.LastAnswerOn(today));
+    var streak = Coach.Streak(plan, State.Meals, State.CheckIns, d => State.TargetFor(d)!.Kcal, today);
+    var weight = State.CurrentWeight(today);
+    var done = plan.StartWeightKg - weight;
+    var goal = plan.StartWeightKg - plan.TargetWeightKg;
+    var progress = Math.Abs(goal) < 0.05 ? 1 : Math.Clamp(done / goal, 0, 1);
+    var nextWeigh = Reminders.NextWeighInDay(s, plan, today);
+    var nextCheck = Reminders.NextCheckIn(s, now);
+}
+
+<h1 class="greeting">@Greeting(now)@(string.IsNullOrWhiteSpace(State.Profile.Name) ? "" : ", " + State.Profile.Name)</h1>
+<p class="date-line">@Labels.LongDate(today)</p>
+
+@if (today < plan.StartDate)
+{
+    <section class="card center">
+        <p class="big-number">@(plan.StartDate.DayNumber - today.DayNumber)<small> giorni all'inizio</small></p>
+        <p>La dieta comincia @Labels.LongDate(plan.StartDate). Intanto puoi provare il diario.</p>
+    </section>
+}
+else if (today > plan.EndDate)
+{
+    <section class="card center">
+        <p class="big-number">🏁</p>
+        <p>Il periodo è finito: hai cambiato il peso di <b>@Fmt.Signed(weight - plan.StartWeightKg) kg</b>. Imposta un nuovo piano dalle impostazioni.</p>
+    </section>
+}
+
+<section class="card ring-card verdict-@verdict.Verdict.ToString().ToLowerInvariant()">
+    <Ring Value="totals.Kcal" Max="target.Kcal" />
+    <div class="ring-side">
+        <div class="ring-left">
+            @if (verdict.RemainingKcal >= 0)
+            {
+                <b>@Fmt.Kcal(verdict.RemainingKcal)</b><span>kcal rimaste</span>
+            }
+            else
+            {
+                <b>@Fmt.Kcal(-verdict.RemainingKcal)</b><span>kcal oltre</span>
+            }
+        </div>
+        <Macro Label="Proteine" Value="totals.Protein" Max="target.ProteinG" Css="p" />
+        <Macro Label="Carboidrati" Value="totals.Carbs" Max="target.CarbsG" Css="c" />
+        <Macro Label="Grassi" Value="totals.Fat" Max="target.FatG" Css="f" />
+    </div>
+</section>
+
+<section class="card coach coach-@verdict.Verdict.ToString().ToLowerInvariant()">
+    <div class="coach-head">@verdict.Headline</div>
+    <p>@verdict.Message</p>
+    <div class="actions">
+        <button class="primary" @onclick="OnAddFood">+ Aggiungi cibo</button>
+        <button class="ghost" @onclick="OnCheckIn">Com'è andata?</button>
+    </div>
+</section>
+
+<div class="tiles">
+    <div class="tile">
+        <span class="tile-label">Obiettivo</span>
+        <b>@Fmt.Kg(weight) → @Fmt.Kg(plan.TargetWeightKg)</b>
+        <div class="bar"><div style="width:@((progress * 100).ToString("0"))%"></div></div>
+    </div>
+    <div class="tile">
+        <span class="tile-label">Giorni ligi</span>
+        <b>@(streak > 0 ? $"🔥 {streak}" : "—")</b>
+        <span class="tile-sub">@(streak > 0 ? "di fila" : "inizia oggi")</span>
+    </div>
+</div>
+
+<p class="next-line">
+    @if (s.CheckInsEnabled && nextCheck is { } nc)
+    {
+        <span>Prossimo controllo alle @nc.ToString("HH:mm")@(DateOnly.FromDateTime(nc) > today ? " di domani" : "")</span>
+    }
+    @if (nextWeigh is { } nw)
+    {
+        <span>Prossima pesata: @(nw == today ? "oggi" : nw == today.AddDays(1) ? "domani" : Labels.LongDate(nw))</span>
+    }
+</p>
+
+@code {
+    [Parameter] public EventCallback OnAddFood { get; set; }
+    [Parameter] public EventCallback OnCheckIn { get; set; }
+
+    private static string Greeting(DateTime now) => now.Hour switch
+    {
+        < 5 => "Ancora sveglio",
+        < 13 => "Buongiorno",
+        < 18 => "Buon pomeriggio",
+        _ => "Buonasera",
+    };
+}

@@ -1,0 +1,47 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace AppDellaDieta.Core;
+
+/// <summary>Everything the app keeps: one JSON document in the browser's localStorage.</summary>
+public sealed class AppState
+{
+    public int Version { get; set; } = 1;
+    public UserProfile Profile { get; set; } = new();
+    public DietPlan? Plan { get; set; }
+    public List<WeightEntry> Weights { get; set; } = [];
+    public List<MealEntry> Meals { get; set; } = [];
+    public List<Food> CustomFoods { get; set; } = [];
+    public ReminderSettings Reminders { get; set; } = new();
+    public List<CheckIn> CheckIns { get; set; } = [];
+    public DateTime? SnoozedUntil { get; set; }
+    /// <summary>Last prompt slot a browser notification was sent for, so each is sent once.</summary>
+    public DateTime? LastNotifiedSlot { get; set; }
+
+    [JsonIgnore] public IEnumerable<Food> AllFoods => CustomFoods.Concat(FoodCatalog.Builtin);
+
+    public double CurrentWeight(DateOnly date) => Plan is null ? 0 : WeightLog.CurrentWeight(Weights, Plan, date);
+
+    public DailyTarget? TargetFor(DateOnly date) =>
+        Plan is null ? null : Nutrition.TargetFor(Profile, Plan, date, CurrentWeight(date));
+
+    public List<MealEntry> MealsOn(DateOnly date) => Meals.Where(m => m.Date == date).ToList();
+
+    public Adherence? LastAnswerOn(DateOnly date) =>
+        CheckIns.Where(c => DateOnly.FromDateTime(c.At) == date).MaxBy(c => c.At)?.Adherence;
+
+    public string Serialize() => JsonSerializer.Serialize(this, AppJsonContext.Default.AppState);
+
+    /// <summary>Null when the JSON is unreadable, so the caller can keep a copy instead of overwriting it.</summary>
+    public static AppState? Deserialize(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new AppState();
+        try { return JsonSerializer.Deserialize(json, AppJsonContext.Default.AppState); }
+        catch (JsonException) { return null; }
+    }
+}
+
+/// <summary>Source-generated serializer: no reflection, safe with trimming in WebAssembly.</summary>
+[JsonSourceGenerationOptions(UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(AppState))]
+internal sealed partial class AppJsonContext : JsonSerializerContext;

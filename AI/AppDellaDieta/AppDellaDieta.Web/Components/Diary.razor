@@ -1,0 +1,62 @@
+@inherits StoreComponent
+
+@{
+    var plan = State.Plan!;
+    var meals = State.MealsOn(day);
+    var totals = NutritionTotals.Sum(meals);
+    var target = State.TargetFor(day)!;
+    var minDay = plan.StartDate < Store.Today ? plan.StartDate : Store.Today;
+}
+
+<div class="day-nav">
+    <button class="icon" disabled="@(day <= minDay)" @onclick="() => day = day.AddDays(-1)" aria-label="Giorno precedente">‹</button>
+    <div>
+        <b>@(day == Store.Today ? "Oggi" : day == Store.Today.AddDays(-1) ? "Ieri" : Labels.LongDate(day))</b>
+        <span>@Fmt.Kcal(totals.Kcal) / @Fmt.Kcal(target.Kcal) kcal</span>
+    </div>
+    <button class="icon" disabled="@(day >= Store.Today)" @onclick="() => day = day.AddDays(1)" aria-label="Giorno successivo">›</button>
+</div>
+
+@foreach (var meal in Enum.GetValues<MealType>())
+{
+    var items = meals.Where(m => m.Meal == meal).ToList();
+    <section class="card meal">
+        <div class="meal-head">
+            <h2>@Labels.Of(meal)</h2>
+            <span class="muted">@(items.Count > 0 ? Fmt.Kcal(NutritionTotals.Sum(items).Kcal) + " kcal" : "")</span>
+            <button class="add-small" @onclick="() => Add(meal)" aria-label="Aggiungi a @Labels.Of(meal)">+</button>
+        </div>
+        @foreach (var item in items)
+        {
+            <div class="entry">
+                <div><b>@item.FoodName</b><span class="muted">@Math.Round(item.Grams) g</span></div>
+                <span>@Fmt.Kcal(item.Totals.Kcal)</span>
+                <button class="icon del" @onclick="() => RemoveAsync(item)" aria-label="Elimina @item.FoodName">✕</button>
+            </div>
+        }
+    </section>
+}
+
+@if (adding is { } m)
+{
+    <AddFood Day="day" Meal="m" OnClose="() => adding = null" />
+}
+
+@code {
+    private DateOnly day;
+    private MealType? adding;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        day = Store.Today;
+    }
+
+    private void Add(MealType meal) => adding = meal;
+
+    private async Task RemoveAsync(MealEntry item)
+    {
+        State.Meals.Remove(item);
+        await Store.SaveAsync();
+    }
+}
