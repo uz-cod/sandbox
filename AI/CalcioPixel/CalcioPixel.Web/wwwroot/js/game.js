@@ -338,7 +338,6 @@ function buildPitch(weather = W.Sunny) {
   const g = c.getContext('2d');
   const X = x => Math.round((x + HW + MARGIN) * S);
   const Y = y => Math.round((y + HL + MARGIN) * S);
-  const px = (x, y, color) => { g.fillStyle = color; g.fillRect(x, y, 1, 1); };
 
   // Mown stripes across the whole bowl.
   // Stripes as wide as on a normal pitch (5.25 m), however long the pitch is.
@@ -352,13 +351,37 @@ function buildPitch(weather = W.Sunny) {
 
   // Crowd beyond the advertising boards.
   const boards = 5;
+  // Terraces: rows of steps, each with a line of fans (a head over a shirt), placed at random with
+  // some empty seats, mostly in the two teams' colours. A hash of the position keeps it the same
+  // every time without any regular pattern showing (a plain lattice read as a flag).
+  const hash = (x, y) => {
+    let h = (x * 374761393 + y * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+  const SHIRTS = ['#d62828', '#d62828', '#b81f1f', '#4aa3df', '#4aa3df', '#2f7fbf',
+    '#ffffff', '#f4d03f', '#2a9d3f', '#6b4fa0', '#e76f51', '#3a3f4b', '#9aa3ad'];
   const crowd = (x0, y0, cw, ch) => {
-    g.fillStyle = '#1b1f2a';
+    g.fillStyle = '#20242e';
     g.fillRect(x0, y0, cw, ch);
-    const colors = ['#d62828', '#4aa3df', '#ffffff', '#f4d03f', '#e0ac69', '#8d5524', '#2b2f3a'];
-    for (let y = y0; y < y0 + ch; y += 2)
-      for (let x = x0 + ((y >> 1) & 1); x < x0 + cw; x += 2)
-        px(x, y, colors[(x * 7 + y * 13 + ((x * y) >> 3)) % colors.length]);
+    for (let y = y0, row = 0; y < y0 + ch; y += 4, row++) {
+      g.fillStyle = '#2c313d';                       // the step's edge
+      g.fillRect(x0, y + 3, cw, 1);
+      const shift = Math.floor(hash(row, 7) * 3);    // seats do not line up row to row
+      for (let x = x0 - shift, i = 0; x < x0 + cw; x += 3, i++) {
+        const r = hash(i + x0, row + y0);
+        if (r < 0.14) continue;                      // an empty seat
+        const shirt = SHIRTS[Math.floor(hash(i * 3 + 1, row * 5 + 2) * SHIRTS.length)];
+        const skin = SKIN[Math.floor(hash(i * 7 + 3, row * 11 + 5) * SKIN.length)];
+        const hx = x + (r < 0.5 ? 1 : r < 0.8 ? 0 : 2); // heads at slightly different places
+        g.fillStyle = shirt;
+        g.fillRect(Math.max(x0, x), y + 1, Math.min(2, x0 + cw - x), 2);
+        if (hx >= x0 && hx < x0 + cw) { g.fillStyle = skin; g.fillRect(hx, y, 1, 1); }
+        // Now and then a raised arm or a scarf held up.
+        if (hash(i, row * 3 + 9) < 0.05 && x + 2 < x0 + cw) { g.fillStyle = shirt; g.fillRect(x + 2, y, 1, 2); }
+      }
+    }
   };
   crowd(0, 0, w, Y(-HL - boards) - 1);
   crowd(0, Y(HL + boards) + 2, w, h - Y(HL + boards) - 2);
