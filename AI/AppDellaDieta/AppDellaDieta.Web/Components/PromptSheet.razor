@@ -1,0 +1,127 @@
+@inherits StoreComponent
+
+@{
+    var s = State.Reminders;
+    var current = Prompts[0];
+    var isEvening = current.Kind == PromptKind.CheckIn && s.IsEvening(current.Slot);
+}
+
+<div class="sheet-backdrop"></div>
+<div class="sheet prompt" role="dialog" aria-label="Promemoria">
+    <div class="sheet-grip"></div>
+
+    @if (current.Kind == PromptKind.CheckIn)
+    {
+        var today = Store.Today;
+        var meals = State.MealsOn(today);
+        var assessment = Coach.Assess(NutritionTotals.Sum(meals), meals.Count, State.TargetFor(today)!, today, Store.Now, s, State.LastAnswerOn(today));
+        <div class="prompt-emoji">@(s.Tone == CoachTone.Relentless ? "🧐" : s.Tone == CoachTone.Firm ? "🥗" : "🙂")</div>
+        <h2>@Coach.CheckInQuestion(s.Tone, Store.Now, isEvening)</h2>
+        @if (isEvening)
+        {
+            <div class="recap">
+                @if (meals.Count == 0)
+                {
+                    <p class="muted">Il diario di oggi è vuoto. Davvero non hai mangiato niente?</p>
+                }
+                @foreach (var m in meals.OrderBy(m => m.Meal))
+                {
+                    <div class="recap-row"><span>@Labels.Of(m.Meal)</span><span>@m.FoodName</span><b>@Fmt.Kcal(m.Totals.Kcal)</b></div>
+                }
+                <div class="recap-row total"><span></span><span>Totale</span><b>@Fmt.Kcal(assessment.ConsumedKcal + ExtrasKcal) / @Fmt.Kcal(assessment.TargetKcal)</b></div>
+            </div>
+            <p class="extras-q">@ExtrasQuestion(s.Tone)</p>
+            <div class="extras">
+                @foreach (var x in State.Extras)
+                {
+                    var n = extraCounts.GetValueOrDefault(x);
+                    <button class="extra @(n > 0 ? "on" : "")" @onclick="() => extraCounts[x] = n + 1" title="@x.Portion, ~@Fmt.Kcal(x.Kcal) kcal">
+                        <span class="extra-emoji">@x.Emoji</span>
+                        <span>@x.Name</span>
+                        @if (n > 0) { <span class="badge">@n</span> }
+                    </button>
+                }
+            </div>
+            @if (extraCounts.Count > 0)
+            {
+                <button class="link small" @onclick="() => extraCounts.Clear()">Annulla gli extra</button>
+            }
+        }
+        else
+        {
+            <p class="muted">Finora: @Fmt.Kcal(assessment.ConsumedKcal) di @Fmt.Kcal(assessment.TargetKcal) kcal, @meals.Count @(meals.Count == 1 ? "alimento registrato" : "alimenti registrati").</p>
+        }
+        <div class="answers">
+            <button class="answer good" @onclick="() => AnswerAsync(Adherence.Strict)">😇<span>Ligio</span></button>
+            <button class="answer meh" @onclick="() => AnswerAsync(Adherence.Partial)">😐<span>Così così</span></button>
+            <button class="answer bad" @onclick="() => AnswerAsync(Adherence.Broke)">😈<span>Ho sgarrato</span></button>
+        </div>
+        <input class="note" @bind="note" placeholder="Cos'hai mangiato? (facoltativo)" maxlength="140" />
+    }
+    else
+    {
+        <div class="prompt-emoji">⚖️</div>
+        <h2>@Coach.WeighQuestion(s.Tone, current.Kind)</h2>
+        <div class="weigh-input">
+            <input type="number" inputmode="decimal" step="0.1" min="30" max="350" @bind="kg" @bind:event="oninput" placeholder="kg" autofocus />
+            <button class="primary" disabled="@(kg is null or < 30 or > 350)" @onclick="WeighAsync">Salva</button>
+        </div>
+    }
+
+    <button class="link" @onclick="SnoozeAsync">Più tardi</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<DuePrompt> Prompts { get; set; } = [];
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string note = "";
+    private double? kg;
+
+    private readonly Dictionary<QuickExtra, int> extraCounts = [];
+
+    private double ExtrasKcal => extraCounts.Sum(kv => kv.Key.Kcal * kv.Value);
+
+    private static string ExtrasQuestion(CoachTone tone) => tone switch
+    {
+        CoachTone.Gentle => "Qualche extra fuori pasto? Nessun giudizio.",
+        CoachTone.Firm => "E fuori pasto? Tocca quello che hai mangiato.",
+        _ => "E non dirmi che non hai aperto la dispensa. Cosa hai preso?",
+    };
+
+    private async Task AnswerAsync(Adherence a)
+    {
+        foreach (var (extra, count) in extraCounts)
+            State.Meals.Add(extra.ToEntry(Store.Today, count));
+        extraCounts.Clear();
+        State.CheckIns.Add(new CheckIn { At = Store.Now, Adherence = a, Note = note.Trim() });
+        State.SnoozedUntil = null;
+        await Store.SaveAsync();
+        note = "";
+        await NextAsync();
+    }
+
+    private async Task WeighAsync()
+    {
+        var moment = Prompts[0].Kind == PromptKind.WeighMorning ? WeighMoment.Morning : WeighMoment.Evening;
+        WeightLog.Record(State.Weights, new WeightEntry { At = Store.Now, Kg = Math.Round(kg!.Value, 1), Moment = moment });
+        await Store.SaveAsync();
+        kg = null;
+        await NextAsync();
+    }
+
+    private async Task NextAsync()
+    {
+        Prompts.RemoveAt(0);
+        if (Prompts.Count == 0) await OnClose.InvokeAsync();
+    }
+
+    /// <summary>"Più tardi" is allowed, but the app comes back in half an hour.</summary>
+    private async Task SnoozeAsync()
+    {
+        State.SnoozedUntil = Store.Now.AddMinutes(30);
+        await Store.SaveAsync();
+        Prompts.Clear();
+        await OnClose.InvokeAsync();
+    }
+}

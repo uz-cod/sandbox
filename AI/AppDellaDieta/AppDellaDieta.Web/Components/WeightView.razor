@@ -1,0 +1,79 @@
+@inherits StoreComponent
+
+@{
+    var plan = State.Plan!;
+    var entries = State.Weights.Where(w => w.Date >= plan.StartDate.AddDays(-1)).ToList();
+    var current = State.CurrentWeight(Store.Today);
+    var expected = plan.ExpectedWeightOn(Store.Today);
+    var gap = current - expected;
+    var nextWeigh = Reminders.NextWeighInDay(State.Reminders, plan, Store.Today.AddDays(1));
+}
+
+<h1 class="page-title">Il tuo peso</h1>
+
+<section class="card">
+    <div class="weight-head">
+        <div><span class="muted">Adesso</span><b>@Fmt.Kg(current) kg</b></div>
+        <div><span class="muted">Da inizio</span><b>@Fmt.Signed(current - plan.StartWeightKg) kg</b></div>
+        <div><span class="muted">Obiettivo</span><b>@Fmt.Kg(plan.TargetWeightKg) kg</b></div>
+    </div>
+    <WeightChart Plan="plan" Entries="entries" Today="Store.Today" />
+    <p class="hint center">
+        @if (Math.Abs(gap) < 0.3) { <span>Sei sulla linea prevista. Continua così.</span> }
+        else if ((gap < 0) == (plan.Direction == GoalDirection.Lose)) { <span>Sei @Fmt.Kg(Math.Abs(gap)) kg avanti rispetto al previsto. 🎉</span> }
+        else { <span>Sei @Fmt.Kg(Math.Abs(gap)) kg indietro rispetto al previsto: il target calorico si adegua da solo.</span> }
+    </p>
+</section>
+
+<section class="card">
+    <h2>Registra una pesata</h2>
+    <div class="weigh-input">
+        <input type="number" inputmode="decimal" step="0.1" min="30" max="350" @bind="kg" placeholder="kg" />
+        <select @bind="moment">
+            @foreach (var m in Enum.GetValues<WeighMoment>())
+            {
+                <option value="@m">@Labels.Of(m)</option>
+            }
+        </select>
+        <button class="primary" disabled="@(kg is null or < 30 or > 350)" @onclick="SaveAsync">Salva</button>
+    </div>
+    <p class="hint">Non serve pesarsi ogni giorno: te lo chiedo io ogni @State.Reminders.WeighInEveryDays giorni@(nextWeigh is { } d ? $", la prossima volta {Labels.LongDate(d)}" : "").</p>
+</section>
+
+@if (entries.Count > 0)
+{
+    <section class="card">
+        <h2>Storico</h2>
+        @foreach (var w in Enumerable.Reverse(entries).Take(12))
+        {
+            <div class="entry">
+                <div><b>@Fmt.Kg(w.Kg) kg</b><span class="muted">@Labels.LongDate(w.Date) · @Labels.Of(w.Moment).ToLowerInvariant()</span></div>
+                <button class="icon del" @onclick="() => RemoveAsync(w)" aria-label="Elimina pesata">✕</button>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private double? kg;
+    private WeighMoment moment;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        moment = Reminders.MomentAt(State.Reminders, Store.Now);
+    }
+
+    private async Task SaveAsync()
+    {
+        WeightLog.Record(State.Weights, new WeightEntry { At = Store.Now, Kg = Math.Round(kg!.Value, 1), Moment = moment });
+        kg = null;
+        await Store.SaveAsync();
+    }
+
+    private async Task RemoveAsync(WeightEntry w)
+    {
+        State.Weights.Remove(w);
+        await Store.SaveAsync();
+    }
+}

@@ -1,0 +1,26 @@
+@inherits StoreComponent
+
+<div class="login">
+    <img class="login-logo" src="icon.svg" alt="" width="88" height="88" />
+    <h1>Ciao! Sono AppDellaDieta.</h1>
+    <p>Ti terrò d'occhio a tavola. Con affetto, ma ti terrò d'occhio.</p>
+    <form @onsubmit="EnterAsync" @onsubmit:preventDefault>
+        <label>Come ti chiami?
+            <input @bind="name" @bind:event="oninput" placeholder="Il tuo nome" maxlength="30" autofocus autocomplete="given-name" />
+        </label>
+        <button class="primary" type="submit" disabled="@string.IsNullOrWhiteSpace(name)">Entra</button>
+    </form>
+    <p class="hint">Nessuna password: il nome resta solo su questo dispositivo.</p>
+</div>
+
+@code {
+    private string name = "";
+
+    private async Task EnterAsync()
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var n = name.Trim();
+        State.Profile.Name = char.ToUpperInvariant(n[0]) + n[1..];
+        await Store.SaveAsync();
+    }
+}

@@ -1,0 +1,222 @@
+@inherits StoreComponent
+
+@{ var s = State.Reminders; var plan = State.Plan!; }
+
+<h1 class="page-title">Impostazioni</h1>
+
+<section class="card user-card">
+    <span class="avatar big">@Fmt.Initial(State.Profile.Name)</span>
+    <div><b>@State.Profile.Name</b><span class="muted">Dati salvati su questo dispositivo</span></div>
+    <button class="ghost small-btn" @onclick="LogoutAsync">Esci</button>
+</section>
+
+<section class="card">
+    <h2>Il piano</h2>
+    <p>Dal <b>@Labels.ShortDate(plan.StartDate)</b> al <b>@Labels.ShortDate(plan.EndDate)</b>, da @Fmt.Kg(plan.StartWeightKg) a @Fmt.Kg(plan.TargetWeightKg) kg.</p>
+    <button class="ghost" @onclick="OnEditPlan">Modifica piano e profilo</button>
+</section>
+
+<section class="card">
+    <h2>Controlli sull'alimentazione</h2>
+    <label class="switch"><input type="checkbox" checked="@s.CheckInsEnabled" @onchange="e => SetAsync(() => s.CheckInsEnabled = (bool)e.Value!)" /> Chiedimi come sto mangiando</label>
+    @if (s.CheckInsEnabled)
+    {
+        <label>Ogni
+            <select value="@s.CheckInEveryHours" @onchange="e => SetAsync(() => s.CheckInEveryHours = int.Parse((string)e.Value!))">
+                @foreach (var h in new[] { 1, 2, 3, 4, 6 })
+                {
+                    <option value="@h">@h @(h == 1 ? "ora" : "ore")</option>
+                }
+            </select>
+        </label>
+        <p class="hint">Più un bilancio finale mezz'ora prima di dormire.</p>
+    }
+    <label>Tono</label>
+    <div class="segmented">
+        @foreach (var t in Enum.GetValues<CoachTone>())
+        {
+            <button class="@(s.Tone == t ? "on" : "")" @onclick="() => SetAsync(() => s.Tone = t)">@Labels.Of(t)</button>
+        }
+    </div>
+    <p class="hint quote">“@Coach.CheckInQuestion(s.Tone, Store.Now, false)”</p>
+</section>
+
+<section class="card">
+    <h2>Extra della sera</h2>
+    <p class="hint">Al recap serale te li propongo con un tocco.</p>
+    @foreach (var x in State.Extras.ToList())
+    {
+        <div class="entry">
+            <span class="extra-emoji">@x.Emoji</span>
+            <div><b>@x.Name</b><span class="muted">@x.Portion · @Fmt.Kcal(x.Kcal) kcal</span></div>
+            <button class="icon del" @onclick="() => SetAsync(() => State.Extras.Remove(x))" aria-label="Elimina @x.Name">✕</button>
+        </div>
+    }
+    <div class="extra-form">
+        <input class="emoji-input" @bind="newExtra.Emoji" maxlength="4" aria-label="Emoji" />
+        <input @bind="newExtra.Name" placeholder="Nome (es. Patatine)" maxlength="30" />
+        <input type="number" inputmode="numeric" min="1" @bind="newExtraKcal" placeholder="kcal" aria-label="kcal a porzione" />
+    </div>
+    <div class="actions">
+        <button class="ghost" @onclick="ResetExtrasAsync">Ripristina</button>
+        <button class="primary" disabled="@(string.IsNullOrWhiteSpace(newExtra.Name) || newExtraKcal is null or <= 0)" @onclick="AddExtraAsync">Aggiungi</button>
+    </div>
+</section>
+
+<section class="card">
+    <h2>Pagina "Oggi"</h2>
+    <div class="segmented">
+        <button class="@(State.ShowWeightOnHome ? "on" : "")" @onclick="() => SetAsync(() => State.ShowWeightOnHome = true)">Mostra peso</button>
+        <button class="@(!State.ShowWeightOnHome ? "on" : "")" @onclick="() => SetAsync(() => State.ShowWeightOnHome = false)">Solo andamento</button>
+    </div>
+    <p class="hint">@(State.ShowWeightOnHome ? "Peso attuale e obiettivo, più la freccia dell'andamento." : "Solo una freccia ▼ verde o ▲ rossa con la differenza dall'inizio: il numero resta nella scheda Peso.")</p>
+</section>
+
+<section class="card">
+    <h2>Pesate</h2>
+    <label>Ogni
+        <select value="@s.WeighInEveryDays" @onchange="e => SetAsync(() => s.WeighInEveryDays = int.Parse((string)e.Value!))">
+            @foreach (var d in new[] { 2, 3, 4, 5, 7, 10, 14 })
+            {
+                <option value="@d">@d giorni</option>
+            }
+        </select>
+    </label>
+    <label class="switch"><input type="checkbox" checked="@s.WeighMorning" @onchange="e => SetAsync(() => s.WeighMorning = (bool)e.Value!)" /> Al risveglio</label>
+    <label class="switch"><input type="checkbox" checked="@s.WeighEvening" @onchange="e => SetAsync(() => s.WeighEvening = (bool)e.Value!)" /> Prima di dormire</label>
+</section>
+
+<section class="card">
+    <h2>I tuoi orari</h2>
+    <div class="row">
+        <label>Mi sveglio alle <input type="time" value="@s.WakeTime.ToString("HH:mm")" @onchange="e => SetTimeAsync(e, true)" /></label>
+        <label>Vado a letto alle <input type="time" value="@s.BedTime.ToString("HH:mm")" @onchange="e => SetTimeAsync(e, false)" /></label>
+    </div>
+    @if (timeError) { <p class="error">L'ora di andare a letto deve essere almeno 4 ore dopo il risveglio.</p> }
+</section>
+
+<section class="card">
+    <h2>Notifiche</h2>
+    <label class="switch"><input type="checkbox" checked="@s.BrowserNotifications" @onchange="ToggleNotificationsAsync" /> Avvisami anche quando l'app è in background</label>
+    @if (permission == "denied") { <p class="error">Le notifiche sono bloccate nel browser: abilitale dalle impostazioni del sito.</p> }
+    else if (permission == "unsupported") { <p class="error">Questo browser non supporta le notifiche.</p> }
+    <p class="hint">Funzionano finché l'app resta aperta, anche in un'altra scheda. Installala sulla schermata home per averla sempre a portata di mano.</p>
+</section>
+
+<section class="card">
+    <h2>I tuoi dati</h2>
+    <p class="hint">Un file JSON con tutto: profilo, piano, diario, pesate, controlli. Tienilo come backup o portalo su un altro dispositivo.</p>
+    <div class="actions">
+        <button class="ghost" @onclick="ExportAsync">⬇️ Esporta JSON</button>
+        <label class="ghost file-btn">⬆️ Importa
+            <InputFile OnChange="ImportAsync" accept=".json,application/json" />
+        </label>
+    </div>
+    @if (imported is not null)
+    {
+        <div class="warning">
+            <p>Il file contiene il diario di <b>@imported.Profile.Name</b> (@imported.Meals.Count alimenti, @imported.Weights.Count pesate). Sostituisce tutti i dati attuali.</p>
+            <div class="actions">
+                <button class="ghost" @onclick="() => imported = null">Annulla</button>
+                <button class="primary" @onclick="ConfirmImportAsync">Sostituisci</button>
+            </div>
+        </div>
+    }
+    @if (importError is not null) { <p class="error">@importError</p> }
+</section>
+
+<section class="card quiet">
+    <button class="danger-link" @onclick="() => givingUp = true">Non ce la faccio più…</button>
+</section>
+
+@if (givingUp)
+{
+    <GiveUp OnStay="() => givingUp = false" />
+}
+
+@code {
+    [Parameter] public EventCallback OnEditPlan { get; set; }
+
+    private bool givingUp;
+    private QuickExtra newExtra = new() { Emoji = "🍫", Portion = "1 porzione" };
+    private double? newExtraKcal;
+    private AppState? imported;
+    private string? importError;
+    private bool timeError;
+    private string permission = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        base.OnInitialized();
+        permission = await Store.NotificationPermissionAsync();
+    }
+
+    private async Task SetAsync(Action change)
+    {
+        change();
+        await Store.SaveAsync();
+    }
+
+    private async Task AddExtraAsync()
+    {
+        newExtra.Name = newExtra.Name.Trim();
+        newExtra.Kcal = newExtraKcal!.Value;
+        newExtraKcal = null;
+        if (string.IsNullOrWhiteSpace(newExtra.Emoji)) newExtra.Emoji = "🍽️";
+        State.Extras.Add(newExtra);
+        newExtra = new() { Emoji = "🍫", Portion = "1 porzione" };
+        await Store.SaveAsync();
+    }
+
+    private Task ResetExtrasAsync() => SetAsync(() => State.Extras = QuickExtra.Defaults());
+
+    /// <summary>The fake logout: forget the name, keep the data.</summary>
+    private Task LogoutAsync() => SetAsync(() => State.Profile.Name = "");
+
+    private async Task ExportAsync() =>
+        await Store.DownloadAsync($"appdelladieta-{Store.Today:yyyy-MM-dd}.json", State.Export());
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        imported = null;
+        importError = null;
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 10_000_000));
+            var state = AppState.Deserialize(await reader.ReadToEndAsync());
+            if (state is null || state.Plan is null && state.Meals.Count == 0) importError = "Questo file non sembra un export di AppDellaDieta.";
+            else imported = state;
+        }
+        catch (IOException) { importError = "Non riesco a leggere il file."; }
+    }
+
+    private async Task ConfirmImportAsync()
+    {
+        await Store.ReplaceAsync(imported!);
+        imported = null;
+    }
+
+    private async Task SetTimeAsync(ChangeEventArgs e, bool wake)
+    {
+        if (!TimeOnly.TryParse((string?)e.Value, System.Globalization.CultureInfo.InvariantCulture, out var t)) return;
+        var s = State.Reminders;
+        var w = wake ? t : s.WakeTime;
+        var b = wake ? s.BedTime : t;
+        timeError = (b - w).TotalHours < 4 || b <= w;
+        if (timeError) return;
+        s.WakeTime = w;
+        s.BedTime = b;
+        await Store.SaveAsync();
+    }
+
+    private async Task ToggleNotificationsAsync(ChangeEventArgs e)
+    {
+        var on = (bool)e.Value!;
+        if (on)
+        {
+            permission = await Store.RequestNotificationsAsync();
+            on = permission == "granted";
+        }
+        await SetAsync(() => State.Reminders.BrowserNotifications = on);
+    }
+}

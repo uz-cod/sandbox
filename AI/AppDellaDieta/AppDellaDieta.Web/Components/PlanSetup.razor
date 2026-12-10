@@ -1,0 +1,159 @@
+@inherits StoreComponent
+
+<div class="setup">
+    @if (!Editing)
+    {
+        <div class="hero">
+            <img src="icon.svg" alt="" width="64" height="64" />
+            <h1>Piacere, @State.Profile.Name!</h1>
+            @if (State.Plan is null)
+            {
+                <p>Tre minuti per impostare la tua dieta. Poi ci penso io a ricordarti di essere ligio.</p>
+            }
+            else
+            {
+                <p>Bentornato. Ricominciamo da dove sei adesso: un passo alla volta.</p>
+            }
+        </div>
+    }
+    else
+    {
+        <h1 class="page-title">Modifica il piano</h1>
+    }
+
+    <section class="card">
+        <h2>Chi sei</h2>
+        <div class="segmented">
+            @foreach (var s in Enum.GetValues<Sex>())
+            {
+                <button class="@(profile.Sex == s ? "on" : "")" @onclick="() => profile.Sex = s">@Labels.Of(s)</button>
+            }
+        </div>
+        <div class="row">
+            <label>Data di nascita <input type="date" @bind="profile.BirthDate" /></label>
+            <label>Altezza (cm) <input type="number" inputmode="numeric" min="100" max="250" @bind="profile.HeightCm" /></label>
+        </div>
+        <label>Attività
+            <select @bind="profile.Activity">
+                @foreach (var a in Enum.GetValues<ActivityLevel>())
+                {
+                    <option value="@a">@Labels.Of(a)</option>
+                }
+            </select>
+        </label>
+    </section>
+
+    <section class="card">
+        <h2>La tua dieta</h2>
+        <div class="row">
+            <label>Inizio <input type="date" @bind="plan.StartDate" /></label>
+            <label>Fine <input type="date" @bind="plan.EndDate" /></label>
+        </div>
+        @if (plan.EndDate > plan.StartDate)
+        {
+            <p class="hint">@plan.TotalDays giorni, circa @((plan.TotalDays / 7.0).ToString("0.#").Replace('.', ',')) settimane.</p>
+        }
+        <div class="row">
+            <label>Peso di partenza (kg)
+                <input type="number" inputmode="decimal" step="0.1" min="30" max="350" @bind="plan.StartWeightKg" placeholder="es. 78,5" />
+            </label>
+            <label>Obiettivo (kg)
+                <input type="number" inputmode="decimal" step="0.1" min="30" max="350" @bind="plan.TargetWeightKg" placeholder="es. 72" />
+            </label>
+        </div>
+        @if (!Editing)
+        {
+            <p class="hint">⚖️ Pesati adesso, al mattino a digiuno se puoi: è il punto di partenza della tua curva.</p>
+        }
+    </section>
+
+    @{ var errors = plan.Validate(profile); }
+    @if (errors.Count == 0)
+    {
+        var a = Nutrition.Analyze(profile, plan);
+        <section class="card summary">
+            <div class="big-number">@Fmt.Kcal(a.StartTarget.Kcal)<small> kcal al giorno</small></div>
+            <div class="chips">
+                <span class="chip">@Fmt.Signed(plan.TargetWeightKg - plan.StartWeightKg) kg</span>
+                <span class="chip">@Fmt.Signed(a.WeeklyChangeKg) kg/settimana</span>
+                <span class="chip">P @a.StartTarget.ProteinG g · C @a.StartTarget.CarbsG g · G @a.StartTarget.FatG g</span>
+            </div>
+            @foreach (var w in a.Warnings)
+            {
+                <p class="warning">@w</p>
+            }
+            @if (a.SuggestedEndDate is { } suggested)
+            {
+                <button class="link" @onclick="() => plan.EndDate = suggested">Usa il @Labels.ShortDate(suggested) come data di fine</button>
+            }
+        </section>
+    }
+    else if (touched)
+    {
+        <section class="card">
+            @foreach (var e in errors)
+            {
+                <p class="error">@e</p>
+            }
+        </section>
+    }
+
+    <div class="actions">
+        @if (CanCancel)
+        {
+            <button class="ghost" @onclick="OnDone">Annulla</button>
+        }
+        <button class="primary" disabled="@(touched && errors.Count > 0)" @onclick="SaveAsync">@(Editing ? "Salva" : "Inizia la dieta")</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public bool Editing { get; set; }
+    [Parameter] public bool CanCancel { get; set; }
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    private UserProfile profile = new();
+    private DietPlan plan = new();
+    private bool touched;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        var p = State.Profile;
+        profile = new UserProfile { Name = p.Name, Sex = p.Sex, BirthDate = p.BirthDate, HeightCm = p.HeightCm, Activity = p.Activity };
+        if (Editing && State.Plan is { } current)
+        {
+            plan = new DietPlan { StartDate = current.StartDate, EndDate = current.EndDate, StartWeightKg = current.StartWeightKg, TargetWeightKg = current.TargetWeightKg };
+        }
+        else
+        {
+            // New plan (first time or after giving up): starts today, lasts 12 weeks; the old target is a fair guess.
+            var today = Store.Today;
+            plan = new DietPlan
+            {
+                StartDate = today, EndDate = today.AddDays(83),
+                StartWeightKg = State.Plan is null ? 0 : State.CurrentWeight(today),
+                TargetWeightKg = State.Plan?.TargetWeightKg ?? 0,
+            };
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        touched = true;
+        if (plan.Validate(profile).Count > 0) return;
+
+        var isNew = !Editing;
+        State.Profile = profile;
+        State.Plan = plan;
+        if (isNew)
+        {
+            // The start weight is the first point of the curve, dated just before the start.
+            var at = Store.Today == plan.StartDate ? Store.Now : plan.StartDate.ToDateTime(State.Reminders.WakeTime);
+            WeightLog.Record(State.Weights, new WeightEntry { At = at, Kg = plan.StartWeightKg, Moment = Reminders.MomentAt(State.Reminders, at) });
+            State.SnoozedUntil = null;
+        }
+        await Store.SaveAsync();
+        await OnDone.InvokeAsync();
+    }
+}

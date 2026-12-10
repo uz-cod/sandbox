@@ -1,0 +1,31 @@
+@* Calorie ring: green up to the target, coral beyond it. *@
+@{
+    const double r = 52;
+    var c = 2 * Math.PI * r;
+    var ratio = Max <= 0 ? 0 : Value / Max;
+    var main = Math.Clamp(ratio, 0, 1);
+    var over = Math.Clamp(ratio - 1, 0, 1);
+}
+<div class="ring">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="@r" class="ring-track" />
+        <circle cx="60" cy="60" r="@r" class="ring-value"
+                stroke-dasharray="@N(c * main) @N(c)" transform="rotate(-90 60 60)" />
+        @if (over > 0)
+        {
+            <circle cx="60" cy="60" r="@r" class="ring-over"
+                    stroke-dasharray="@N(c * over) @N(c)" transform="rotate(-90 60 60)" />
+        }
+    </svg>
+    <div class="ring-text">
+        <b>@Fmt.Kcal(Value)</b>
+        <span>di @Fmt.Kcal(Max) kcal</span>
+    </div>
+</div>
+
+@code {
+    [Parameter] public double Value { get; set; }
+    [Parameter] public double Max { get; set; }
+
+    private static string N(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}

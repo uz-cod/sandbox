@@ -1,0 +1,143 @@
+@inherits StoreComponent
+@implements IAsyncDisposable
+
+@if (!loaded)
+{
+    <div class="splash"><img src="icon.svg" alt="" width="72" height="72" /><div class="splash-name">AppDellaDieta</div></div>
+}
+else if (!State.IsLoggedIn)
+{
+    <Login />
+}
+else if (State.Plan is null || editingPlan)
+{
+    <PlanSetup Editing="State.Plan is not null && State.Plan.IsActive" CanCancel="State.Plan is not null" OnDone="() => editingPlan = false" />
+}
+else if (!State.Plan.IsActive)
+{
+    <Farewell OnRestart="() => editingPlan = true" />
+}
+else
+{
+    <div class="shell">
+        <header class="topbar">
+            <img src="icon.svg" alt="" width="28" height="28" />
+            <span class="brand">AppDellaDieta</span>
+            <span class="avatar" title="@State.Profile.Name">@Fmt.Initial(State.Profile.Name)</span>
+            <span class="topbar-day">Giorno @Math.Clamp(State.Plan.DayNumberOf(Store.Today), 0, State.Plan.TotalDays) di @State.Plan.TotalDays</span>
+        </header>
+
+        <main class="content">
+            @switch (tab)
+            {
+                case Tab.Today:
+                    <Today OnAddFood="() => tab = Tab.Diary" OnPhoto="() => photo = true" OnCheckIn="OpenCheckIn" />
+                    break;
+                case Tab.Diary:
+                    <Diary />
+                    break;
+                case Tab.Weight:
+                    <WeightView />
+                    break;
+                case Tab.Settings:
+                    <Settings OnEditPlan="() => editingPlan = true" />
+                    break;
+            }
+        </main>
+
+        <nav class="tabbar">
+            <TabButton Label="Oggi" Active="tab == Tab.Today" OnClick="() => tab = Tab.Today"
+                       Path="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" />
+            <TabButton Label="Diario" Active="tab == Tab.Diary" OnClick="() => tab = Tab.Diary"
+                       Path="M6 3h11a2 2 0 012 2v16l-3-2-3 2-3-2-3 2V5a2 2 0 012-2zm2 5h7v2H8zm0 4h7v2H8z" />
+            <TabButton Label="Peso" Active="tab == Tab.Weight" OnClick="() => tab = Tab.Weight"
+                       Path="M3 20h18v-2H3zm2-4l4-5 4 3 6-8 1.6 1.2L13.4 17l-4-3-2.8 3.5z" />
+            <TabButton Label="Impostazioni" Active="tab == Tab.Settings" OnClick="() => tab = Tab.Settings"
+                       Path="M12 8a4 4 0 100 8 4 4 0 000-8zm8.9 5l2-1.6-2-3.4-2.4.8a7 7 0 00-1.7-1L16.3 5h-4l-.5 2.8a7 7 0 00-1.7 1L7.7 8 5.7 11.4l2 1.6a7 7 0 000 2L5.7 16.6l2 3.4 2.4-.8a7 7 0 001.7 1l.5 2.8h4l.5-2.8a7 7 0 001.7-1l2.4.8 2-3.4-2-1.6a7 7 0 000-2z" />
+        </nav>
+    </div>
+
+    @if (photo)
+    {
+        <PhotoSheet Day="Store.Today" OnClose="() => photo = false" />
+    }
+
+    @if (prompts.Count > 0)
+    {
+        <PromptSheet Prompts="prompts" OnClose="ClosePrompts" />
+    }
+}
+
+@code {
+    private enum Tab { Today, Diary, Weight, Settings }
+
+    private bool loaded;
+    private bool editingPlan;
+    private Tab tab = Tab.Today;
+    private List<DuePrompt> prompts = [];
+    private bool manualCheckIn;
+    private bool photo;
+    private readonly CancellationTokenSource cts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        base.OnInitialized();
+        await Store.LoadAsync();
+        loaded = true;
+        await CheckPromptsAsync();
+        _ = WatchAsync();
+    }
+
+    /// <summary>Looks for due check-ins and weigh-ins every 30 seconds while the app is open.</summary>
+    private async Task WatchAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cts.Token))
+                await InvokeAsync(CheckPromptsAsync);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task CheckPromptsAsync()
+    {
+        if (State.Plan is null || manualCheckIn) return;
+        var due = Reminders.Due(State.Reminders, State.Plan, State.CheckIns, State.Weights, Store.Now, State.SnoozedUntil).ToList();
+        if (due.Count == 0) { prompts = []; StateHasChanged(); return; }
+
+        var newest = due.Max(d => d.Slot);
+        if (State.Reminders.BrowserNotifications && State.LastNotifiedSlot != newest)
+        {
+            var first = due[^1];
+            var text = first.Kind == PromptKind.CheckIn
+                ? Coach.CheckInQuestion(State.Reminders.Tone, Store.Now, State.Reminders.IsEvening(first.Slot))
+                : Coach.WeighQuestion(State.Reminders.Tone, first.Kind);
+            await Store.NotifyAsync("AppDellaDieta", text);
+            State.LastNotifiedSlot = newest;
+            await Store.SaveAsync();
+        }
+        prompts = due;
+        StateHasChanged();
+    }
+
+    private void OpenCheckIn()
+    {
+        manualCheckIn = true;
+        prompts = [new DuePrompt(PromptKind.CheckIn, Store.Now)];
+    }
+
+    private async Task ClosePrompts()
+    {
+        manualCheckIn = false;
+        prompts = [];
+        await CheckPromptsAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await cts.CancelAsync();
+        cts.Dispose();
+        base.Dispose();
+    }
+}
