@@ -203,7 +203,7 @@ scale, crisp pixels, played with keyboard or gamepad. On a phone (touch screen w
 under 600 px) held sideways, during a match the view takes the screen's shape: 492 px wide, i.e. the
 whole width of the pitch plus a metre of stand either side (no sideways scrolling, only up and
 down), and the height in proportion (about 34-37 m), so the players come out about 40% bigger. The
-menu stays 4:3 but fills the screen; the radar goes top right (under the right thumb it would be
+menu keeps the 288 px height but takes the screen's width (no black bands, no help box: there is HOW TO PLAY); the radar goes top right (under the right thumb it would be
 hidden) and the pause button top centre. The C# camera gets the view size through `GameHost.SetView`.
 
 C# side: taps become the Fire bit for a few frames; a swipe goes through `GameHost.TouchSwipe` →

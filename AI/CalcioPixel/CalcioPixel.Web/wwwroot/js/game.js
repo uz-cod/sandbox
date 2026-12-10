@@ -183,10 +183,13 @@ function layout() {
   layoutKey = key;
 
   let w = BASE_W, h = BASE_H;
+  const aspect = innerWidth / innerHeight;
   if (phone && inMatch) {
-    const aspect = innerWidth / innerHeight;
     w = PHONE_VIEW_W;
     h = Math.round(w / aspect);
+  } else if (phone) {
+    // Menus on a phone held sideways: same 288 px height, as wide as the screen (no black bands).
+    w = Math.max(BASE_W, Math.round(BASE_H * aspect));
   }
   if (canvas.width !== w || canvas.height !== h) {
     VW = w; VH = h;
@@ -1775,13 +1778,17 @@ function drawMenu(f, time) {
     return;
   }
 
-  // Without 2 PLAYERS the line with the second player's keys goes too.
-  const help = touchEnabled() ? tx.helpTouch : tx.helpKeys.filter((_, i) => i !== 1 || f[L.TwoPlayers]);
-  rectPx(0, 196, VW, 70, 'rgba(0,0,0,0.5)');
-  help.forEach((s, i) => textCentered(s, 201 + i * 10, s === tx.helpKeys[3] ? '#ffe14d' : '#dddddd', 1));
+  // How to play is a menu item now: on a PC only the keys and the "keys not responding?" line stay
+  // (the line is also the click that gives the page focus); on a phone nothing.
+  if (!touchEnabled()) {
+    const help = [tx.helpKeys[0], ...(f[L.TwoPlayers] ? [tx.helpKeys[1]] : []), tx.helpKeys[2]];
+    const y0 = 262 - help.length * 10;
+    rectPx(0, y0 - 5, VW, help.length * 10 + 8, 'rgba(0,0,0,0.5)');
+    help.forEach((s, i) => textCentered(s, y0 + i * 10, '#dddddd', 1));
+  }
   textCentered(tx.footer, 274, '#6e7d91', 1, null);
   // Which build is this? Lets testers see at a glance that the new version has loaded.
-  if (version) text(version, VW - textWidth(version) - 3, 281, '#6e7d91', 1, null);
+  if (version) text(version, VW - textWidth(version) - 3, 281, '#8b98a9', 1, null);
   // Android back on the main page: a second press within a few seconds closes the app.
   if (f[L.ExitAsk] > 0) {
     rectPx(0, 184, VW, 13, 'rgba(0,0,0,0.85)');
