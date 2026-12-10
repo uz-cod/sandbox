@@ -69,6 +69,7 @@ public sealed partial class Match
         _partyTime = _partyRun = 0f;
         _partyLine.Clear();
         if (Training || Winner is not { } w) return;
+        if (HumanSide(w) && !HumanSide(w.Opponent)) Haptics |= Haptic.Win;
         Party = _forceParty != PartyKind.None ? _forceParty : (PartyKind)(1 + _rng.Next(4));
         _forceParty = PartyKind.None;
         _partyLine.AddRange(w.Players.Where(p => !p.IsKeeper && p.State != PlayerState.Down).OrderBy(p => p.Number));

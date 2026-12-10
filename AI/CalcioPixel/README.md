@@ -348,6 +348,14 @@ Always on in matches (not in training):
   aeroplanes, or a row bowing to the fans (in a Mexican-wave ripple). The camera goes to watch and the
   FULL TIME panel moves out of the way. The advertising boards carry made-up logos (`?noads` for plain strips).
 
+**Vibrazione (haptics).** Il match alza flag `Haptic` (`Haptics.cs`) dal punto di vista del lato umano:
+gol fatto, gol subito, palo/traversa, parata del proprio portiere, contrasto vinto, colpo d'autore,
+espulsione o palla esplosa, rigore sbagliato, vittoria. `Game` li scrive nello slot `Haptics` del
+buffer (zero durante il tutorial) e `haptics.js` li traduce in pattern `navigator.vibrate`: uno alla
+volta, il più importante interrompe quelli minori. OPZIONI > VIBRAZIONE la spegne. Solo Android (il
+manifest dichiara `VIBRATE`); iPhone Safari non ha la Vibration API. `?haptics` apre un banco prova:
+un pulsante per momento con il pattern modificabile (salvato in `localStorage`, il gioco usa quello).
+
 With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot' | 'knock')`
 to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,
 a sending-off with arrest, or a shot into the top corner (to watch the net bulge), or a knock on your player (red cross, slower); and
@@ -434,6 +442,7 @@ Android 7+ (minSdk 24, firma v2), orizzontale a schermo intero. La chiave di tes
 L'APK pubblicato è `android/dist/uz-soccer.apk` (committato già firmato, come `lecco-3d/dist`): il
 workflow di Pages lo copia in https://uz-cod.github.io/sandbox/calcio-pixel/uz-soccer.apk. Per
 aggiornarlo: `android/build.sh android/dist/uz-soccer.apk` con la stessa chiave, poi commit.
+`START='index.html?haptics' android/build.sh out.apk` fa una build di prova che parte da un'altra pagina.
 
 **Tasto indietro** (`MainActivity.onBackPressed` → `window.uzBack()` → `GameHost.Back()` →
 `Game.Back()`): non chiude mai l'app al primo colpo. In partita/allenamento il primo back mette in

@@ -89,7 +89,9 @@ public static class RenderLayout
     public const int CurvaCheer = 97;    // 1 + team whose terrace is going wild (goal, or winners at the end), 0 none
     public const int TeaserClip = 98;    // HOW TO PLAY teaser: shot on screen (1-based, 0 = none) and seconds into it
     public const int TeaserTime = 99;
-    public const int PlayersStart = 100;
+    public const int Haptics = 100;      // Haptic flags of this tick (the phone vibrates), cleared once sent
+    public const int OptVibrate = 101;   // 1 if the phone vibrates on the big moments (options)
+    public const int PlayersStart = 104;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
     public const int MaxSprites = 56;   // 22 players + cones, scene actors, referee, coaches, pigeons...

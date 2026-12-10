@@ -185,7 +185,7 @@ function finishGesture(pts) {
 export const MENU_Y0 = 82;
 /** Row spacing: the options page has one row more, so its rows sit closer to clear the help box. */
 export const menuDY = page => (page === 1 ? 16 : 18);
-const MENU_ROWS = [7, 5, 3];   // per page: main (with 2 PLAYERS), options, language
+const MENU_ROWS = [7, 6, 3];   // per page: main (with 2 PLAYERS), options, language
 
 function menuTap(x, y) {
   const host = deps.getHost(), f = deps.getFrame();

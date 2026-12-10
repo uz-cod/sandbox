@@ -314,6 +314,7 @@ public sealed partial class Match
         FlairAge = 0f;
         _flairKick = Ball.KickId;
         Events |= Sfx.Flair;
+        BuzzIfHuman(p, Haptic.Flair);
     }
 
     /// <summary>

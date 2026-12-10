@@ -31,7 +31,7 @@ public sealed class Game
     /// <summary>0 = main menu, 1 = options, 2 = language choice (first run).</summary>
     public int MenuPage { get; private set; }
     /// <summary>Rows on each menu page.</summary>
-    public static readonly int[] PageRows = [6, 5, 3];
+    public static readonly int[] PageRows = [6, 6, 3];
     /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
     public static readonly bool TwoPlayersEnabled = false;
     /// <summary>Main-page items in row order (item ids as in Activate: 2 = 2 PLAYERS).</summary>
@@ -48,6 +48,8 @@ public sealed class Game
     public bool OptHoles { get; set; }
     public bool OptFireBall { get; set; }
     public Mishaps OptMishaps { get; set; } = Mishaps.Sometimes;
+    /// <summary>Phone vibration on the big moments (the renderer does the buzzing).</summary>
+    public bool OptVibrate { get; set; } = true;
     public bool Paused { get; private set; }
     /// <summary>Seconds left on the "back again to quit" prompt of the main menu (0 = not asked).</summary>
     public float ExitAsk { get; private set; }
@@ -182,7 +184,7 @@ public sealed class Game
         else if (fire) Activate(MenuIndex, 1);
     }
 
-    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] == 3, 1 => row < 4, _ => false };
+    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] == 3, 1 => row < 5, _ => false };
 
     private void OpenPage(int page, int index)
     {
@@ -194,8 +196,9 @@ public sealed class Game
     /// Restores the settings the renderer saved last time (localStorage). Out-of-range values are
     /// ignored, so a stale or edited save cannot break the menu.
     /// </summary>
-    public void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps = (int)Mishaps.Sometimes)
+    public void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps = (int)Mishaps.Sometimes, bool vibrate = true)
     {
+        OptVibrate = vibrate;
         if (weather >= 0 && weather < Enum.GetValues<Weather>().Length) OptWeather = (Weather)weather;
         OptLongPitch = longPitch;
         // Holes and the fireball used to be options of their own; now they come as mishaps, so an old
@@ -241,8 +244,9 @@ public sealed class Game
                     case 0: OptWeather = (Weather)Step((int)OptWeather, Enum.GetValues<Weather>().Length, side); break;
                     case 1: OptLongPitch = !OptLongPitch; break;
                     case 2: OptMishaps = (Mishaps)Step((int)OptMishaps, Enum.GetValues<Mishaps>().Length, side); break;
-                    case 3: Language = Step(Language, LanguageCount, side); break;
-                    case 4: OpenPage(0, MainRow(4)); break;
+                    case 3: OptVibrate = !OptVibrate; break;
+                    case 4: Language = Step(Language, LanguageCount, side); break;
+                    case 5: OpenPage(0, MainRow(4)); break;
                 }
                 break;
             default:
@@ -404,6 +408,7 @@ public sealed class Game
         buf[RenderLayout.FeedbackRequests] = FeedbackRequests;
         buf[RenderLayout.OptWeather] = (int)OptWeather;
         buf[RenderLayout.OptLong] = OptLongPitch ? 1 : 0;
+        buf[RenderLayout.OptVibrate] = OptVibrate ? 1 : 0;
         buf[RenderLayout.OptHoles] = OptHoles ? 1 : 0;
         buf[RenderLayout.OptFire] = OptFireBall ? 1 : 0;
         buf[RenderLayout.OptMishaps] = (int)OptMishaps;
@@ -476,6 +481,8 @@ public sealed class Game
         buf[RenderLayout.WindX] = m.Wind.X;
         buf[RenderLayout.WindY] = m.Wind.Y;
         m.Events = Sfx.None;
+        buf[RenderLayout.Haptics] = Tutorial != null ? 0 : (int)m.Haptics;   // the tour is a demo: no buzzing
+        m.Haptics = Haptic.None;
         buf[RenderLayout.FlairKind] = m.FlairAge < 1.2f ? (int)m.LastFlair : 0;
         buf[RenderLayout.FlairX] = m.FlairSpot.X;
         buf[RenderLayout.FlairY] = m.FlairSpot.Y;

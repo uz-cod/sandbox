@@ -4,6 +4,7 @@
 
 import { initTouch, touchButtons, drawTouch, touchEnabled, MENU_Y0, menuDY } from './touch.js';
 import { T, setLang, langNames, guessLang } from './i18n.js';
+import { buzz, showHapticsLab } from './haptics.js';
 
 // ---------------------------------------------------------------- layout (keep in sync with RenderLayout.cs)
 const L = {
@@ -18,8 +19,8 @@ const L = {
   KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, SubsUsedA: 94, SubsUsedB: 95, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
   ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
   TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
-  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99,
-  PlayersStart: 100, Stride: 8,
+  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99, Haptics: 100, OptVibrate: 101,
+  PlayersStart: 104, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
 /** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
@@ -90,6 +91,8 @@ let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '', lastInput
 // ---------------------------------------------------------------- entry points called from C#
 
 export async function start() {
+  // ?haptics: the vibration test bench instead of the game (it has a PLAY button back to it).
+  if (new URLSearchParams(location.search).has('haptics')) { showHapticsLab(); return; }
   canvas = document.getElementById('screen');
   ctx = canvas.getContext('2d', { alpha: false });
   ctx.imageSmoothingEnabled = false;
@@ -133,7 +136,7 @@ function restoreSettings() {
     host.SetLanguage(s.lang, false);
     // 'sky' replaced 'weather' when snow went (old values: 3 snow, 4 mud, 5 wind).
     const sky = s.sky ?? ({ 3: 0, 4: W.Mud, 5: W.Wind }[s.weather] ?? s.weather ?? 0);
-    host.SetOptions(sky, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4, s.mishaps ?? 1);
+    host.SetOptions(sky, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4, s.mishaps ?? 1, s.vibrate ?? true);
   } else {
     host.SetLanguage(guessLang(), true);
   }
@@ -143,7 +146,7 @@ function saveSettings(f) {
   if (f[L.Screen] !== 0 || f[L.MenuPage] === 2) return;   // the language page is a choice in progress
   const json = JSON.stringify({
     lang: f[L.Language], sky: f[L.OptWeather], long: !!f[L.OptLong], holes: !!f[L.OptHoles],
-    fire: !!f[L.OptFire], minutes: f[L.Duration], mishaps: f[L.OptMishaps],
+    fire: !!f[L.OptFire], minutes: f[L.Duration], mishaps: f[L.OptMishaps], vibrate: !!f[L.OptVibrate],
   });
   if (json === savedJson) return;
   savedJson = json;
@@ -2191,8 +2194,9 @@ function drawMenu(f, time) {
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
     `${rows[1]}: ${yesNo(f[L.OptLong])}`,
     `${rows[2]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
-    `${rows[3]}: < ${tx.langName} >`,
-    rows[4],
+    `${rows[3]}: ${yesNo(f[L.OptVibrate])}`,
+    `${rows[4]}: < ${tx.langName} >`,
+    rows[5],
   ] : langNames;
   const sel = f[L.MenuIndex];
   items.forEach((s, i) => {
@@ -2346,6 +2350,7 @@ function sound(f) {
     audio.crowd(screen === 1 ? 0.12 : 0.0, 0.5);
     lastScreen = screen;
   }
+  if (f[L.OptVibrate]) buzz(f[L.Haptics]);
   const e = f[L.Events];
   if (!e) return;
   if (e & SFX.Kick) audio.kick();

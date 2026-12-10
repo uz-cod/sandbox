@@ -994,6 +994,7 @@ public sealed partial class Match
         AwardRestart(RestartKind.FreeKick, _burstTeam ?? PossessionTeam, spot, MatchMessage.None, wall: false);
         Ball.Place(spot);
         Events |= Sfx.Bang;
+        Haptics |= Haptic.Boom;
     }
 
     private void TryHitReferee(float radius)

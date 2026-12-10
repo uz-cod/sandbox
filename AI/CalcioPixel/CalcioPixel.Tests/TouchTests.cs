@@ -117,8 +117,12 @@ public class TouchTests
         g.MenuTouch(2, 1);
         Assert.Equal(Mishaps.Often, g.OptMishaps);   // now and then -> often
         g.MenuTouch(3, 1);
-        Assert.Equal(2, g.Language);          // English -> Spanish
+        Assert.False(g.OptVibrate);           // vibration on -> off
+        g.MenuTouch(3, 1);
+        Assert.True(g.OptVibrate);
         g.MenuTouch(4, 1);
+        Assert.Equal(2, g.Language);          // English -> Spanish
+        g.MenuTouch(5, 1);
         Assert.Equal(0, g.MenuPage);
         Assert.Equal(options, g.MenuIndex);
 

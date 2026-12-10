@@ -200,8 +200,14 @@ public sealed partial class Match
             ShootResults[t] |= 1 << Math.Min(ShootKicks[t], 30);
             Events |= Sfx.Goal;
             Ball.Vel *= 0.3f;
+            BuzzGoal(Teams[t]);
         }
-        else Events |= Sfx.Save;
+        else
+        {
+            Events |= Sfx.Save;
+            BuzzSave(Teams[1 - t]);
+            if (HumanSide(Teams[t]) && !HumanSide(Teams[1 - t])) Haptics |= Haptic.Miss;
+        }
         ShootKicks[t]++;
         ClearRestart();
         _shootDone = true;

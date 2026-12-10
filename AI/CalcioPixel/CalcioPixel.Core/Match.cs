@@ -215,6 +215,7 @@ public sealed partial class Match
         var card = ++p.Yellows >= 2 ? CardKind.Red : CardKind.Yellow;
         if (card == CardKind.Red && p.Team.Players.Length <= 7) card = CardKind.Yellow;
         Card = card;
+        if (card == CardKind.Red) Haptics |= Haptic.Boom;
         CardPlayer = p;
         _cardTimer = 3.2f;
         Events |= Sfx.Whistle;
@@ -658,6 +659,7 @@ public sealed partial class Match
         if (card != CardKind.None)
         {
             Card = card;
+            if (card == CardKind.Red) Haptics |= Haptic.Boom;
             CardPlayer = offender;
             _cardTimer = 3.2f;
         }
@@ -1068,6 +1070,7 @@ public sealed partial class Match
         {
             Ball.KickId++;
             Events |= Sfx.Post;
+            Haptics |= Haptic.Post;
         }
         return hit;
     }
@@ -1190,6 +1193,7 @@ public sealed partial class Match
         foreach (var t in Teams) t.Human?.Reset();
         ShowMessage(MatchMessage.Goal, 3.0f);
         Events |= Sfx.Goal | Sfx.Whistle;
+        BuzzGoal(team);
         CoachesOnGoal(team);
     }
 
@@ -1278,6 +1282,7 @@ public sealed partial class Match
                 if (speed > 12f && fromOpponent)
                 {
                     Events |= Sfx.Save;
+                    BuzzSave(p.Team);
                 }
                 return;
             }
@@ -1303,6 +1308,7 @@ public sealed partial class Match
                 Ball.IntendedReceiver = null;
                 Ball.KickId++;
                 Events |= Sfx.Save;
+                BuzzSave(p.Team);
             }
             return;
         }
@@ -1395,6 +1401,7 @@ public sealed partial class Match
             o.NoTouch = 0.5f;
             o.Stun = 0.3f;
             Events |= Sfx.Tackle;
+            BuzzIfHuman(opp, Haptic.Tackle);   // you nicked it off him
             return;
         }
     }
@@ -1717,6 +1724,7 @@ public sealed partial class Match
         p.NoTouch = 0.2f;
         p.SlideHit = true;
         Events |= Sfx.Tackle;
+        BuzzIfHuman(p, Haptic.Tackle);   // a clean slide: the ball won
     }
 
     // ------------------------------------------------------------------ human control
