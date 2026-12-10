@@ -280,7 +280,9 @@ the finger's release; from a gamepad the browser may block it. The questions are
 Always on in matches (not in training):
 
 * **Stoppage time**: each half gets a little added time at random (about 1-4 match minutes, scaled to
-  the chosen length), shown on the clock as `45'+2`. When it runs out the referee waits if play is
+  the chosen length), shown on the clock as `45'+2`. The clock sits in the middle of the scoreboard
+  strip (on a phone right of the pause button) over a bar that fills through the half: green, yellow
+  from 70%, red for the last 10%, blinking red/orange through the added time. When it runs out the referee waits if play is
   interesting: a penalty, a corner or free kick near a box, the ball near a box or a shot on its way
   to goal. That "let play" window is capped (12% of the half), so a half can never drag on.
 * **Extra time and penalties**: a drawn match goes to two short halves of extra time (a third of a

@@ -1549,44 +1549,32 @@ function drawHud(f, time) {
   const added = f[L.AddedMinutes], shootout = f[L.Phase] === PHASE.Shootout || f[L.ShootKicksA] + f[L.ShootKicksB] > 0;
   const clock = f[L.Phase] === PHASE.Shootout || (f[L.Phase] === PHASE.FullTime && shootout) ? T().pens
     : `${T().half(f[L.Half])} ${String(f[L.Minute]).padStart(2, '0')}'${added ? '+' + added : ''}`;
-  text(clock, VW - textWidth(clock) - 4, 2, '#ffe14d', 1, null);
-  if (!shootout && f[L.Phase] !== PHASE.FullTime) drawTimeIndicator(f, time, VW - textWidth(clock) - 4);
+  drawClock(f, time, clock, !shootout && f[L.Phase] !== PHASE.FullTime);
   if (shootout) drawShootout(f, time);
   drawHudCommon(f, time);
 }
 
-// How far into the half, at a glance. Two styles to choose from (?timebar=a or ?timebar=b):
-// a) a hairline under the scoreboard filling left to right; in added time it turns orange and a
-//    second, red line fills over it;
-// b) a little stopwatch left of the clock, a wedge filling clockwise; in added time it goes orange
-//    with a red wedge for the minutes added.
-const TIMEBAR = new URLSearchParams(location.search).get('timebar') ?? 'a';
-function drawTimeIndicator(f, time, clockX) {
-  const p = f[L.HalfProgress], ap = f[L.AddedProgress];
-  const added = p >= 1 && f[L.AddedMinutes] > 0;
-  if (TIMEBAR === 'b') {
-    const r = 3, cx = clockX - 7, cy = 4;   // 7x7 dial, centred on the clock text
-    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
-      const d2 = x * x + y * y;
-      if (d2 > r * r + 1) continue;
-      // Angle clockwise from 12 o'clock, 0-1.
-      const a = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
-      let c = 'rgba(255,255,255,0.18)';
-      if (added) c = a < ap ? '#ff4d4d' : '#ff9d2e';
-      else if (a < p) c = '#ffe14d';
-      rectPx(cx + x, cy + y, 1, 1, c);
+// The clock, in the middle of the scoreboard strip where the eye finds it, written over a bar that
+// shows how far into the half we are and changes colour: green, yellow from 70%, red for the last
+// 10%; in added time it starts again, blinking red/orange, for the minutes added. On a phone the
+// middle is the pause button's, so clock and bar take the empty stretch between it and the edge.
+function drawClock(f, time, clock, withBar) {
+  const x0 = phone ? Math.round(VW / 2) + 22 : Math.round(VW / 2) - 60;
+  const w = phone ? VW - 6 - x0 : 120, h = 9, y0 = 0;
+  if (withBar) {
+    const p = f[L.HalfProgress], ap = f[L.AddedProgress];
+    const added = p >= 1 && f[L.AddedMinutes] > 0;
+    const fill = added ? ap : p;
+    const color = added ? (Math.floor(time * 3) % 2 === 0 ? '#d42a2a' : '#e07a1a')
+      : p < 0.7 ? '#2f9e47' : p < 0.9 ? '#c9a21e' : '#d42a2a';
+    rectPx(x0, y0 + 1, w, h - 2, 'rgba(0,0,0,0.55)');
+    const fw = Math.round(w * fill);
+    if (fw > 0) {
+      rectPx(x0, y0 + 1, fw, h - 2, color);
+      rectPx(x0, y0 + 1, fw, 1, 'rgba(255,255,255,0.3)');   // a highlight on top, arcade style
     }
-    return;
   }
-  // a) hairline at the bottom edge of the scoreboard strip.
-  const w = VW, y = 9;
-  rectPx(0, y, w, 1, 'rgba(0,0,0,0.45)');
-  if (added) {
-    rectPx(0, y, w, 1, 'rgba(255,157,46,0.75)');
-    rectPx(0, y, Math.round(w * ap), 1, '#ff4d4d');
-  } else {
-    rectPx(0, y, Math.round(w * p), 1, 'rgba(255,225,77,0.75)');
-  }
+  text(clock, x0 + Math.round((w - textWidth(clock)) / 2), 2, withBar ? '#ffffff' : '#ffe14d', 1, '#000');
 }
 
 // HOW TO PLAY: the caption of the scene on show, with how to do it on this device, and progress.
