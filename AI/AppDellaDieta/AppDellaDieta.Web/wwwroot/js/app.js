@@ -48,13 +48,13 @@
     // --- Food recognition, on the device with onnxruntime-web (no server: the photo never leaves the phone).
     //  1. ConvNeXt-Tiny fine-tuned on Food-101 (101 dishes), INT8 ONNX, ~34 MB.
     //  2. TinyCLIP ViT-40M image encoder, INT8 ONNX, ~40 MB, compared with precomputed text embeddings of the
-    //     101 dishes + 56 everyday Italian foods (fruit, bread, plain pasta, rice, milk, biscuits, panettone…): zero-shot.
+    //     101 dishes + 60 everyday Italian foods (fruit, bread, plain pasta, rice, legumes, milk, biscuits, panettone…): zero-shot.
     // Both are downloaded on first use and kept with the Cache API.
     const MODELS = {
         dishes: { url: 'models/food101-convnext-tiny-q.onnx', size: 34278923 },
         clip: { url: 'models/tinyclip-vit40m-vision-q.onnx', size: 40343302 },
         // ?n= is the number of labels: a new list is a new URL, so only this small file is downloaded again.
-        text: { url: 'models/clip-text-embeddings.f32?n=157', size: 321536 },
+        text: { url: 'models/clip-text-embeddings.f32?n=161', size: 329728 },
     };
     const MODEL_CACHE = 'appdelladieta-model-v3';  // bump only when a model file changes (each is ~35-40 MB)
     if ('caches' in window) ['appdelladieta-model-v1', 'appdelladieta-model-v2'].forEach(n => caches.delete(n).catch(() => { }));  // older model sets

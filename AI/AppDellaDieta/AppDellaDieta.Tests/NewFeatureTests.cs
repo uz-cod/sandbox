@@ -201,7 +201,7 @@ public class ExtrasRecognitionTests
     [Fact]
     public void Extras_are_fruit_yogurt_bread_and_vegetables()
     {
-        Assert.Equal(56, Dishes.Extras.Count);
+        Assert.Equal(60, Dishes.Extras.Count);
         Assert.Contains(Dishes.Extras, d => d.Name == "Banana" && d.Category == DishCategory.Fruit);
         Assert.Contains(Dishes.Extras, d => d.Name == "Yogurt bianco" && d.Category == DishCategory.Yogurt);
         Assert.Contains(Dishes.Extras, d => d.Name == "Pane" && d.Category == DishCategory.Bread);
@@ -209,7 +209,8 @@ public class ExtrasRecognitionTests
         Assert.Equal("apple", Dishes.Extras[0].Label);   // the embeddings file starts the extras with apple
         Assert.Equal("peppers", Dishes.Extras[30].Label); // the first batch ends with peppers
         Assert.Equal("snack_cake", Dishes.Extras[45].Label);   // then the Christmas sweets
-        Assert.Equal("dried_fruit_nuts", Dishes.Extras[^1].Label);
+        Assert.Equal("dried_fruit_nuts", Dishes.Extras[55].Label);   // then legumes and cotechino
+        Assert.Equal("cotechino_lentils", Dishes.Extras[^1].Label);
     }
 
     [Fact]
@@ -297,7 +298,7 @@ public class CorrectionTests
     [Fact]
     public void Search_finds_every_known_dish_by_italian_name_ignoring_accents()
     {
-        Assert.Equal(157, Dishes.Known.Count);
+        Assert.Equal(161, Dishes.Known.Count);
         Assert.Equal("Tè", Dishes.Search("te").First().Name);
         Assert.Equal("Tiramisù", Dishes.Search("TIRAMISU").First().Name);
         Assert.Contains(Dishes.Search("riso"), d => d.Name == "Riso in bianco");
@@ -397,4 +398,29 @@ public class ChristmasTests
     [Fact]
     public void Nobody_dresses_a_panettone() =>
         Assert.Equal(0, Dishes.DressingKcal(DishCategory.Festive));
+}
+
+public class NewYearTests
+{
+    [Theory]
+    [InlineData("lenticchie", "Lenticchie", DishCategory.Legume)]
+    [InlineData("ceci", "Ceci", DishCategory.Legume)]
+    [InlineData("zampone", "Cotechino o zampone", DishCategory.Main)]
+    [InlineData("cotechino lenticchie", "Cotechino con lenticchie", DishCategory.Main)]
+    public void New_year_foods_are_searchable_from_the_photo(string query, string name, DishCategory category)
+    {
+        var d = Dishes.Search(query).First();
+        Assert.Equal((name, category), (d.Name, d.Category));
+    }
+
+    [Theory]
+    [InlineData("cotechino")]
+    [InlineData("zampone")]
+    [InlineData("lenticchie")]
+    [InlineData("ceci")]
+    public void And_in_the_diary_catalog(string query) =>
+        Assert.Single(FoodCatalog.Search(FoodCatalog.Builtin, query));
+
+    [Fact]
+    public void Legumes_take_a_spoon_of_oil() => Assert.Equal(90, Dishes.DressingKcal(DishCategory.Legume));
 }

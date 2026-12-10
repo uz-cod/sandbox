@@ -68,6 +68,8 @@ public static class FoodCatalog
         F("Ceci (lessati)", "Legumi", 164, 8.9, 27, 2.6, 150),
         F("Lenticchie (lessate)", "Legumi", 116, 9, 20, 0.4, 150),
         F("Fagioli (lessati)", "Legumi", 127, 8.7, 22.8, 0.5, 150),
+        F("Cotechino (cotto)", "Carne", 350, 20, 1, 30, 100),
+        F("Zampone (cotto)", "Carne", 340, 20, 1, 28, 100),
         F("Mela", "Frutta", 52, 0.3, 14, 0.2, 180),
         F("Banana", "Frutta", 89, 1.1, 23, 0.3, 120),
         F("Arancia", "Frutta", 47, 0.9, 12, 0.1, 150),

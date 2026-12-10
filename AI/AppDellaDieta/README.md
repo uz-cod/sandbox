@@ -11,7 +11,7 @@ Pubblicata su GitHub Pages: https://uz-cod.github.io/sandbox/app-della-dieta/
 | Scheda | Cosa fa |
 |---|---|
 | **Oggi** | Anello delle calorie, macro, giudizio del "coach" sulla giornata, andamento del peso, giorni ligi di fila, foto, recap |
-| **Diario** | Pasti del giorno (colazione, spuntino, pranzo, merenda, cena, fuori pasto); ricerca tra ~70 alimenti italiani (anche panettone, pandoro, torrone…), alimenti personalizzati, foto |
+| **Diario** | Pasti del giorno (colazione, spuntino, pranzo, merenda, cena, fuori pasto); ricerca tra ~70 alimenti italiani (anche panettone, pandoro, torrone, cotechino, zampone…), alimenti personalizzati, foto |
 | **Peso** | Curva del peso (mattino / sera) rispetto al percorso previsto, registrazione e storico |
 | **Impostazioni** | Utente, piano, controlli, extra della sera, peso in home, pesate, orari, notifiche, export/import, abbandono |
 
@@ -20,11 +20,12 @@ Pubblicata su GitHub Pages: https://uz-cod.github.io/sandbox/app-della-dieta/
   (onnxruntime-web, WebAssembly):
   1. ConvNeXt-Tiny addestrato su Food-101 (101 piatti, INT8, 34 MB, Apache-2.0): 84% al primo tentativo, 97% tra i
      primi cinque su 1000 foto di validazione.
-  2. TinyCLIP ViT-40M (MIT, 40 MB), zero-shot, per i cibi di tutti i giorni che Food-101 non conosce (56):
+  2. TinyCLIP ViT-40M (MIT, 40 MB), zero-shot, per i cibi di tutti i giorni che Food-101 non conosce (60):
      frutta, yogurt, pane, grissini, cracker, cornetto, verdure, pasta al pomodoro / al pesto / in bianco, riso in bianco,
      trancio di pizza, hamburger al piatto, bastoncini di pesce, formaggio, mozzarella, latte, caffellatte, tè,
      bibite gassate, biscotti, merendine e i dolci di Natale: panettone, pandoro, torrone, struffoli,
-     panforte, cantucci, ricciarelli, mostaccioli, tronchetto, frutta secca. (Pizza, risotto, hamburger, lasagne, carbonara, ragù… li fa già il primo.)
+     panforte, cantucci, ricciarelli, mostaccioli, tronchetto, frutta secca; per Capodanno lenticchie, ceci,
+     cotechino o zampone, cotechino con lenticchie. (Pizza, risotto, hamburger, lasagne, carbonara, ragù… li fa già il primo.)
      CLIP prende il posto del primo modello solo se è sicuro (> 70%) che sia uno di questi.
      Misurato su foto reali: pane 84%, frutta 96%, latticini 88%; piatti Food-101 presi per errore ~1%.
   Mostra i 3 più probabili con la percentuale (sotto il 50% dice che non è sicuro), la porzione
@@ -33,7 +34,7 @@ Pubblicata su GitHub Pages: https://uz-cod.github.io/sandbox/app-della-dieta/
   ~0,4 s a foto. I modelli (~80 MB) si scaricano alla prima foto e restano in cache (Cache API). Se non sono
   disponibili (offline al primo uso) si torna alla stima a occhio dai colori.
 - **Correggere a mano**, quando il modello sbaglia:
-  - "🔎 Non è questo?" apre la ricerca tra tutti i 157 piatti conosciuti (senza accenti, "te" trova "Tè"), con i
+  - "🔎 Non è questo?" apre la ricerca tra tutti i 161 piatti conosciuti (senza accenti, "te" trova "Tè"), con i
     piatti **usati di recente** come scorciatoie; se non c'è, "lo scrivo io" passa a nome e calorie a mano;
   - le calorie si correggono con −50 / −10 / +10 / +50 o scrivendo il numero;
   - l'app **ricorda le correzioni**: se correggi "Alette di pollo" in "Bastoncini di pesce", la prossima volta che
