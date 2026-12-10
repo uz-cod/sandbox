@@ -37,7 +37,7 @@ export function initTouch(d) {
 
   ui = document.createElement('div');
   ui.id = 'touch-ui';
-  ui.innerHTML = '<button id="t-pause">II</button>' +
+  ui.innerHTML = '<button id="t-pause"><i></i><i></i></button>' +
     '<div id="t-paused"><button id="t-resume"></button><button id="t-menu"></button></div>';
   document.body.appendChild(ui);
   pauseBtn = ui.querySelector('#t-pause');

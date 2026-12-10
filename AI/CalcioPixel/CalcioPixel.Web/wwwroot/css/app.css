@@ -111,7 +111,18 @@ body.touch #touch {
     top: max(10px, env(safe-area-inset-top));
     right: max(10px, env(safe-area-inset-right));
     z-index: 20;
-    padding: 6px 14px !important;
+    padding: 7px 12px !important;
+    line-height: 0;
+}
+
+/* The usual pause icon, two bars (letters "II" read as a Roman 2: second half?). */
+#t-pause i {
+    display: inline-block;
+    width: 4px;
+    height: 14px;
+    margin: 0 2px;
+    background: currentColor;
+    border-radius: 1px;
 }
 
 #t-paused {
