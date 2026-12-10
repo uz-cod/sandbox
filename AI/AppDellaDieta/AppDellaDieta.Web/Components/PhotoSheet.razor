@@ -1,14 +1,16 @@
 @inherits StoreComponent
 @using Microsoft.AspNetCore.Components.Forms
+@implements IAsyncDisposable
 
 <div class="sheet-backdrop" @onclick="OnClose"></div>
-<div class="sheet photo-sheet" role="dialog" aria-label="Indovina le calorie">
+<div class="sheet photo-sheet" role="dialog" aria-label="Riconosci il piatto">
     <div class="sheet-grip"></div>
-    <h2>📷 Indovino le calorie</h2>
+    <button class="sheet-close" @onclick="OnClose" aria-label="Chiudi">✕</button>
+    <h2>📷 Cosa stai mangiando?</h2>
 
     @if (preview is null)
     {
-        <p class="muted">Fotografa il piatto dall'alto, bello inquadrato. Io tiro a indovinare (non sono un nutrizionista, ma ho occhio).</p>
+        <p class="muted">Fotografa il piatto dall'alto, bello inquadrato. Lo riconosco io, qui sul telefono: la foto non va da nessuna parte.</p>
         <label class="photo-drop">
             <InputFile OnChange="OnFileAsync" accept="image/*" capture="environment" />
             <span class="photo-drop-icon">📸</span>
@@ -19,27 +21,85 @@
     else
     {
         <img class="photo-preview" src="@preview" alt="Il tuo piatto" />
-        @if (guess is null)
+
+        @if (busy)
         {
-            <p class="center muted thinking">Sto guardando bene il piatto…</p>
+            <div class="center">
+                @if (downloadProgress is { } p && p < 1)
+                {
+                    <p class="muted">Preparo il riconoscimento (solo la prima volta, ~45 MB)…</p>
+                    <div class="bar download"><div style="width:@((p * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></div></div>
+                }
+                else
+                {
+                    <p class="muted thinking">Sto guardando bene il piatto…</p>
+                }
+            </div>
+        }
+        else if (manual || recognition is null)
+        {
+            @if (recognition is null && fallbackReason is not null)
+            {
+                <p class="hint center">@fallbackReason</p>
+            }
+            <label>Cos'era?
+                <input @bind="manualName" placeholder="es. Pasta al pomodoro" maxlength="50" />
+            </label>
+            <p class="big-number center">@kcal<small> kcal</small></p>
+            <label>Quante calorie, a occhio?
+                <input type="range" min="0" max="1500" step="10" @bind="kcal" @bind:event="oninput" />
+            </label>
+            <MealPicker @bind-Value="meal" />
+            <div class="actions">
+                @if (recognition is not null)
+                {
+                    <button class="ghost" @onclick="() => manual = false">Indietro</button>
+                }
+                else
+                {
+                    <button class="ghost" @onclick="Reset">Un'altra foto</button>
+                }
+                <button class="primary" disabled="@(kcal <= 0)" @onclick="AddManualAsync">Aggiungi</button>
+            </div>
         }
         else
         {
-            <p class="guess-label">@guess.Label</p>
-            <p class="big-number center">@kcal<small> kcal</small></p>
-            <p class="center coach-quote">“@guess.Comment”</p>
-            <label>Non ci ho preso? Correggi
-                <input type="range" min="0" max="1500" step="10" @bind="kcal" @bind:event="oninput" />
-            </label>
-            <div class="segmented small">
-                @foreach (var m in Enum.GetValues<MealType>())
+            var dish = selected!;
+            <p class="guess-label">
+                @if (recognition.Confident && dish == recognition.Best.Dish)
                 {
-                    <button class="@(meal == m ? "on" : "")" @onclick="() => meal = m">@Labels.Of(m)</button>
+                    <span>Sembra proprio…</span>
+                }
+                else
+                {
+                    <span>Non sono sicurissimo. È uno di questi?</span>
+                }
+            </p>
+            <div class="candidates">
+                @foreach (var c in recognition.Candidates)
+                {
+                    <button class="candidate @(c.Dish == dish ? "on" : "")" @onclick="() => Select(c.Dish)">
+                        <b>@c.Dish.Name</b>
+                        <span>@((c.Probability * 100).ToString("0"))%</span>
+                    </button>
                 }
             </div>
+            <div class="segmented">
+                @foreach (var size in Enum.GetValues<PortionSize>())
+                {
+                    <button class="@(portion == size ? "on" : "")" @onclick="() => SetPortion(size)">@Dishes.Label(size)</button>
+                }
+            </div>
+            <p class="big-number center">@kcal<small> kcal</small></p>
+            <p class="muted center">@dish.Portion@(portion == PortionSize.Normal ? "" : $" × {Dishes.Multiplier(portion).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}")</p>
+            <p class="center coach-quote">“@Dishes.Comment(dish.Category, State.Reminders.Tone)”</p>
+            <label>Correggi le calorie
+                <input type="range" min="0" max="1500" step="10" @bind="kcal" @bind:event="oninput" />
+            </label>
+            <MealPicker @bind-Value="meal" />
             <div class="actions">
-                <button class="ghost" @onclick="Reset">Un'altra foto</button>
-                <button class="primary" disabled="@(kcal <= 0)" @onclick="AddAsync">Aggiungi al diario</button>
+                <button class="ghost" @onclick="StartManual">Nessuno di questi</button>
+                <button class="primary" disabled="@(kcal <= 0)" @onclick="AddDishAsync">Aggiungi</button>
             </div>
         }
     }
@@ -50,17 +110,33 @@
     [Parameter] public MealType? Meal { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
+    private DotNetObjectReference<PhotoSheet>? self;
     private string? preview;
     private string? thumb;
-    private CalorieGuess? guess;
+    private string? error;
+    private bool busy;
+    private double? downloadProgress;
+    private Recognition? recognition;
+    private Dish? selected;
+    private PortionSize portion = PortionSize.Normal;
     private int kcal;
     private MealType meal;
-    private string? error;
+    private bool manual;
+    private string manualName = "";
+    private string? fallbackReason;
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
         meal = Meal ?? MealClock.Suggest(TimeOnly.FromDateTime(Store.Now));
+        self = DotNetObjectReference.Create(this);
+    }
+
+    [JSInvokable]
+    public void OnModelProgress(double fraction)
+    {
+        downloadProgress = fraction;
+        StateHasChanged();
     }
 
     private async Task OnFileAsync(InputFileChangeEventArgs e)
@@ -68,38 +144,105 @@
         error = null;
         try
         {
-            // The browser resizes the photo: a small one to look at, a tiny one to keep in the diary.
-            preview = await ToDataUrlAsync(await e.File.RequestImageFileAsync("image/jpeg", 480, 480));
+            // The browser resizes the photo: one to recognise and show, a tiny one to keep in the diary.
+            preview = await ToDataUrlAsync(await e.File.RequestImageFileAsync("image/jpeg", 640, 640));
             thumb = await ToDataUrlAsync(await e.File.RequestImageFileAsync("image/jpeg", 120, 120));
-            StateHasChanged();
-            var c = await Store.AnalyzePhotoAsync(preview);
-            guess = PhotoGuess.Estimate(c, State.Reminders.Tone);
-            kcal = guess.Kcal;
         }
         catch (Exception ex) when (ex is IOException or JSException or InvalidOperationException)
         {
             preview = null;
             error = "Non riesco a leggere questa foto. Riprova con un'altra.";
+            return;
         }
+
+        busy = true;
+        StateHasChanged();
+        try
+        {
+            recognition = Dishes.Recognize(await Store.RecognizeFoodAsync(preview, self!));
+            Select(recognition.Best.Dish);
+        }
+        catch (Exception ex) when (ex is JSException or TaskCanceledException or ArgumentException)
+        {
+            // No model (offline on first use, old browser…): fall back to the colour guess.
+            recognition = null;
+            fallbackReason = "Il riconoscimento non è disponibile ora (serve la connessione la prima volta): ti propongo una stima a occhio.";
+            await FallbackAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task FallbackAsync()
+    {
+        try
+        {
+            var guess = PhotoGuess.Estimate(await Store.AnalyzePhotoAsync(preview!), State.Reminders.Tone);
+            kcal = guess.Kcal;
+            manualName = guess.Label;
+        }
+        catch (JSException)
+        {
+            kcal = 400;
+        }
+    }
+
+    private void Select(Dish dish)
+    {
+        selected = dish;
+        kcal = Dishes.KcalFor(dish, portion);
+    }
+
+    private void SetPortion(PortionSize size)
+    {
+        portion = size;
+        kcal = Dishes.KcalFor(selected!, size);
+    }
+
+    private void StartManual()
+    {
+        manual = true;
+        manualName = "";
     }
 
     private static async Task<string> ToDataUrlAsync(IBrowserFile file)
     {
         using var ms = new MemoryStream();
-        await file.OpenReadStream(maxAllowedSize: 5_000_000).CopyToAsync(ms);
+        await file.OpenReadStream(maxAllowedSize: 8_000_000).CopyToAsync(ms);
         return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
     }
 
     private void Reset()
     {
         preview = thumb = null;
-        guess = null;
+        recognition = null;
+        selected = null;
+        manual = false;
+        fallbackReason = null;
+        portion = PortionSize.Normal;
     }
 
-    private async Task AddAsync()
+    private async Task AddDishAsync()
     {
-        State.Meals.Add(PhotoGuess.ToEntry(Day, meal, kcal, guess!.Label, thumb));
+        State.Meals.Add(Dishes.ToEntry(selected!, portion, kcal, Day, meal, thumb));
         await Store.SaveAsync();
         await OnClose.InvokeAsync();
+    }
+
+    private async Task AddManualAsync()
+    {
+        var name = string.IsNullOrWhiteSpace(manualName) ? "Piatto fotografato" : manualName.Trim();
+        State.Meals.Add(PhotoGuess.ToEntry(Day, meal, kcal, name, thumb));
+        await Store.SaveAsync();
+        await OnClose.InvokeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        self?.Dispose();
+        base.Dispose();
+        await Task.CompletedTask;
     }
 }

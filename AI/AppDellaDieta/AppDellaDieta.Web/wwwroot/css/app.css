@@ -318,3 +318,12 @@ input[type=range] { padding: 0; background: none; accent-color: var(--green); }
 .file-btn { display: flex; align-items: center; justify-content: center; margin: 0; color: var(--green-dark); font-size: 1rem; cursor: pointer; }
 .file-btn input { display: none; }
 .warning .actions { margin-top: .6rem; }
+
+/* Dish recognition */
+.candidates { display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0 .7rem; }
+.candidate { display: flex; justify-content: space-between; align-items: center; border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: .6rem .9rem; cursor: pointer; font-size: .95rem; color: var(--ink); text-align: left; }
+.candidate span { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.candidate.on { border-color: var(--green); background: var(--green-soft); }
+.candidate.on span { color: var(--green-dark); }
+.bar.download { max-width: 260px; margin: .5rem auto 1rem; height: 9px; }
+.sheet-close { position: absolute; top: .7rem; right: .9rem; width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--bg); color: var(--muted); font-size: .9rem; cursor: pointer; }

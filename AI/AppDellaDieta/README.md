@@ -16,9 +16,14 @@ Pubblicata su GitHub Pages: https://uz-cod.github.io/sandbox/app-della-dieta/
 | **Impostazioni** | Utente, piano, controlli, extra della sera, peso in home, pesate, orari, notifiche, export/import, abbandono |
 
 - **Login fittizia**: al primo avvio chiede solo il nome, salvato in localStorage. "Esci" dimentica il nome, i dati restano.
-- **Foto del piatto**: l'app "indovina" le calorie dai colori della foto (canvas 64×64 nel browser, classificazione
-  HSV: verde = verdura, beige = carboidrati, marrone = carne/fritto/dolci, rosso = sugo/carne, bianco = piatto).
-  Volutamente non scientifico: la stima si corregge con uno slider e finisce nel diario come "stima" con la miniatura.
+- **Foto del piatto**: riconoscimento sul dispositivo, senza backend. Un modello ConvNeXt-Tiny addestrato su Food-101
+  (101 piatti, ONNX quantizzato INT8, 34 MB, Apache-2.0) gira nel browser con onnxruntime-web (WebAssembly).
+  Misurato qui su 1000 foto di validazione: 84% primo tentativo, 97% tra i primi cinque, ~0,3 s a foto.
+  Mostra i 3 piatti più probabili con la percentuale (sotto il 50% dice che non è sicuro), la porzione
+  (piccola ×0,7 / normale / abbondante ×1,4) e le calorie tipiche, correggibili. La foto non lascia il telefono.
+  Il modello si scarica alla prima foto e resta in cache (Cache API). Se non è disponibile (offline al primo uso)
+  si torna alla vecchia stima a occhio dai colori. Food-101 non conosce frutta, yogurt, pane semplice:
+  per quelli c'è "Nessuno di questi" (nome e calorie a mano) o la ricerca nel diario.
 - **Recap serale**: il controllo prima di dormire riepiloga il diario e propone gli extra fuori pasto con un tocco
   (default: biscotti, cracker, merendina, frutta; modificabili nelle impostazioni).
 - **Peso in home**: "Solo andamento" (default, discreto: freccia ▼ verde / ▲ rossa con la differenza dall'inizio)
@@ -48,6 +53,7 @@ background. Senza un server di push funzionano **solo finché l'app è aperta** 
 ```
 AppDellaDieta.Core   logica pura, senza dipendenze: nutrizione, piano, promemoria, coach, alimenti, stato (JSON source-generated)
 AppDellaDieta.Web    Blazor WebAssembly: componenti in Components/, Store (localStorage + JS interop), wwwroot
+                     wwwroot/models: modello Food-101 (vedi README lì), wwwroot/lib/ort: onnxruntime-web 1.22.0
 AppDellaDieta.Tests  xUnit sul Core
 ```
 
