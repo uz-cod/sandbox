@@ -469,6 +469,7 @@ public sealed partial class Match
         ResolveCollisions();
         UpdateBall();
         if (Training) CollideCones();
+        UpdateDrill();
         if (Options.Holes || _holes.Count > 0) UpdateHoles();
         if (Options.FireBall || Fire != FireState.None) UpdateFire();
 
@@ -538,6 +539,7 @@ public sealed partial class Match
 
     private void AwardRestart(RestartKind kind, Team team, Vector2 spot, MatchMessage msg, bool wall = true)
     {
+        if (DrillSwallowsRestart()) return;
         if (Training && team == Teams[1])
         {
             // Practice: every restart is yours. A ball over the goal line comes back as a free kick
@@ -569,13 +571,13 @@ public sealed partial class Match
         };
 
         _wall.Clear();
-        if (kind == RestartKind.FreeKick && !Training && wall)
+        if (kind == RestartKind.FreeKick && (!Training || Drill == TrainingDrill.FreeKicks) && wall)
         {
             var def = team.Opponent;
             float dGoal = Vector2.Distance(spot, def.OwnGoal);
             if (dGoal < 32f)
             {
-                int n = dGoal < 22f ? 4 : 3;
+                int n = dGoal < 22f || InDrill ? 4 : 3;
                 Vector2 toGoal = Vec.NormOr(def.OwnGoal - spot, Vector2.UnitY);
                 // Stand on the line to the near post side of the centre, 9.15 m from the ball.
                 Vector2 centre = spot + toGoal * CentreCircle;
@@ -880,7 +882,11 @@ public sealed partial class Match
             Integrate(p);
         }
 
-        if (PhaseTimer > 3.0f)
+        if (InDrill)
+        {
+            if (PhaseTimer > 1.6f) { Phase = MatchPhase.Play; PhaseTimer = 0f; EndDrillAttempt(); }
+        }
+        else if (PhaseTimer > 3.0f)
             SetupKickOff(Training ? Teams[0] : _scorer?.Team.Opponent ?? _firstKickOff.Opponent);
     }
 
@@ -1982,6 +1988,7 @@ public sealed partial class Match
 
     private void AiUpdate(Player p)
     {
+        if (HoldDrillWall(p)) return;
         if (Ball.Owner != p && AvoidFire(p)) return;
         if (Fire == FireState.Smoking && Ball.Owner == p && Restart == RestartKind.None)
         {
@@ -2287,6 +2294,7 @@ public sealed partial class Match
 
     private void AiDistribute(Player k, bool longBall)
     {
+        if (InDrill && k.Team == Teams[1]) return;   // he holds it: the next attempt is being set up
         if (Training && k.Team == Teams[1])
         {
             // Practice: the keeper gives the ball back to you, along the ground if you are close.

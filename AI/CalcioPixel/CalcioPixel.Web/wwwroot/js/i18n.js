@@ -16,7 +16,7 @@ const it = {
     'CANE IN CAMPO!', 'BANG! PALLONE SCOPPIATO', 'ARBITRO KO!', 'SUPPLEMENTARI', 'CALCI DI RIGORE'],
   traits: ['BOMBER', 'ALA VELOCE', 'MACELLAIO', 'SAPONETTA'],
   click: 'CLICK!', arrested: 'ARRESTATO!', wind: 'VENTO',
-  training: 'ALLENAMENTO', goals: n => `GOL ${n}`,
+  training: 'ALLENAMENTO', goals: n => `GOL ${n}`, drills: ['PARTITA', 'RIGORI', 'PUNIZIONI'],
   half: h => ['1T', '2T', '1S', '2S'][h - 1] ?? '',
   tutorial: {
     title: 'COME SI GIOCA', nextKeys: 'FUOCO: AVANTI   ESC: ESCI', nextTouch: 'TOCCA PER ANDARE AVANTI',
@@ -109,7 +109,7 @@ const en = {
     'DOG ON THE PITCH!', 'BANG! THE BALL BURST', 'REFEREE KO!', 'EXTRA TIME', 'PENALTY SHOOT-OUT'],
   traits: ['GOAL MACHINE', 'SPEEDY WINGER', 'HATCHET MAN', 'BUTTERFINGERS'],
   click: 'CLICK!', arrested: 'ARRESTED!', wind: 'WIND',
-  training: 'TRAINING', goals: n => `GOALS ${n}`,
+  training: 'TRAINING', goals: n => `GOALS ${n}`, drills: ['MATCH', 'PENALTIES', 'FREE KICKS'],
   half: h => ['1H', '2H', 'ET1', 'ET2'][h - 1] ?? '',
   tutorial: {
     title: 'HOW TO PLAY', nextKeys: 'FIRE: NEXT   ESC: QUIT', nextTouch: 'TAP TO GO ON',
@@ -199,7 +199,7 @@ const es = {
     '¡PERRO EN EL CAMPO!', '¡BANG! EL BALON REVENTO', '¡ARBITRO KO!', 'PRORROGA', 'TANDA DE PENALTIS'],
   traits: ['GOLEADOR', 'EXTREMO VELOZ', 'CARNICERO', 'MANOS DE MANTEQUILLA'],
   click: '¡CLIC!', arrested: '¡DETENIDO!', wind: 'VIENTO',
-  training: 'ENTRENAMIENTO', goals: n => `GOLES ${n}`,
+  training: 'ENTRENAMIENTO', goals: n => `GOLES ${n}`, drills: ['PARTIDO', 'PENALTIS', 'FALTAS'],
   half: h => ['1T', '2T', '1P', '2P'][h - 1] ?? '',
   tutorial: {
     title: 'COMO SE JUEGA', nextKeys: 'FUEGO: SIGUIENTE   ESC: SALIR', nextTouch: 'TOCA PARA SEGUIR',

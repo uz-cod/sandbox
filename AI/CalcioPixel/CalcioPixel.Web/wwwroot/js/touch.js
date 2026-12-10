@@ -108,6 +108,7 @@ function onDown(e) {
     return;
   }
   if (paused()) return;
+  if (deps.tabTap?.(e.clientX, e.clientY)) return;   // a training tab, not the stick
 
   if (e.clientX < innerWidth / 2) {
     if (joy.id === -1) Object.assign(joy, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY });

@@ -80,6 +80,13 @@ public sealed class Team
         Refresh();
     }
 
+    /// <summary>Training free kicks: these cones get up and stand in the wall.</summary>
+    internal void Uncone(IEnumerable<Player> men)
+    {
+        foreach (var p in men) p.IsCone = false;
+        Refresh();
+    }
+
     private void Refresh()
     {
         Players = Roster.Where(x => !x.SentOff && !x.IsCone).ToArray();

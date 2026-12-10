@@ -19,7 +19,7 @@ const L = {
   KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, SubsUsedA: 94, SubsUsedB: 95, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
   ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
   TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
-  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99, Haptics: 100, OptVibrate: 101, OptDifficulty: 102,
+  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99, Haptics: 100, OptVibrate: 101, OptDifficulty: 102, Drill: 103,
   PlayersStart: 104, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
@@ -107,6 +107,7 @@ export async function start() {
     getFrame: () => frame,
     openFeedback: () => openFeedback(),
     pressKey: code => { latched.add(code); audio.unlock(); },
+    tabTap: (x, y) => drillTabTap(x, y),
   });
   canvas.focus();
 
@@ -258,12 +259,14 @@ function setupInput() {
     // FEEDBACK row: open the form inside the key event, or the browser blocks the new tab.
     if (!e.repeat && FIRE_CODES.has(e.code) && feedbackSelected()) openFeedback();
     if (!e.repeat) latched.add(e.code);
+    // T: next training tab (match, penalties, free kicks).
+    if (!e.repeat && e.code === 'KeyT' && frame?.[L.Training] && host) host.SetDrill((frame[L.Drill] % 3 + 1) % 3);
     keys.add(e.code);
     audio.unlock();
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
-  canvas.addEventListener('pointerdown', () => { canvas.focus(); audio.unlock(); });
+  canvas.addEventListener('pointerdown', e => { canvas.focus(); audio.unlock(); drillTabTap(e.clientX, e.clientY); });
 }
 
 const down = code => keys.has(code) || latched.has(code);
@@ -1957,16 +1960,50 @@ function drawCone(sx, sy) {
   rectPx(sx - 2, sy - 3, 1, 2, '#c95300');
 }
 
+// Training tabs (match against cones, penalties, free kicks) under the top bar, left: tap or T.
+const TAB_Y = 12, TAB_H = 11;
+function drillTabs() {
+  let x = 4;
+  return T().drills.map((label, i) => {
+    const w = textWidth(label) + 10, r = { i, label, x, w };
+    x += w + 3;
+    return r;
+  });
+}
+/** A tap / click on a training tab: switches the drill. Returns true if it was one. */
+function drillTabTap(clientX, clientY) {
+  const f = frame;
+  if (!f || !host || f[L.Screen] !== 1 || !f[L.Training] || f[L.Paused]) return false;
+  const r = canvas.getBoundingClientRect();
+  const vx = (clientX - r.left) / r.width * VW, vy = (clientY - r.top) / r.height * VH;
+  // The touch band is taller than the tab (a finger is not a cursor).
+  if (vy < TAB_Y - 3 || vy > TAB_Y + TAB_H + (touchEnabled() ? 10 : 2)) return false;
+  const tab = drillTabs().find(t => vx >= t.x - 2 && vx < t.x + t.w + 2);
+  if (!tab) return false;
+  if (tab.i !== f[L.Drill] % 3) host.SetDrill(tab.i);
+  return true;
+}
 function drawTrainingHud(f, time) {
   rectPx(0, 0, VW, 9, 'rgba(0,0,0,0.6)');
   rectPx(3, 2, 5, 5, '#ff7a1a');
   text(T().training, 10, 2, '#ffffff', 1, null);
-  const goals = T().goals(f[L.ScoreA]);
+  const drill = f[L.Drill] % 3, shots = Math.floor(f[L.Drill] / 3);
+  const goals = T().goals(f[L.ScoreA]) + (drill ? ` / ${shots}` : '');
   text(goals, VW - textWidth(goals) - 4, 2, '#ffe14d', 1, null);
+  for (const t of drillTabs()) {
+    const on = t.i === drill;
+    rectPx(t.x, TAB_Y, t.w, TAB_H, on ? '#ffe14d' : '#5a6e82');
+    rectPx(t.x + 1, TAB_Y + 1, t.w - 2, TAB_H - 2, on ? '#ffe14d' : 'rgba(10,16,28,0.85)');
+    text(t.label, t.x + 5, TAB_Y + 3, on ? '#14181f' : '#dce6f0', 1, on ? null : '#000');
+  }
+  if (!touchEnabled()) {
+    const last = drillTabs().at(-1);
+    text('(T)', last.x + last.w + 4, TAB_Y + 3, '#8b98a9', 1, null);
+  }
   const tips = touchEnabled() ? T().tipsTouch : T().tipsKeys;
   const tip = tips[Math.floor(time / 6) % tips.length];
-  // Under the scoreboard on a PC (the radar is bottom right), at the bottom on a phone (radar top right).
-  const y = phone ? VH - 14 : 13;
+  // Under the tabs on a PC (the radar is bottom right), at the bottom on a phone (radar top right).
+  const y = phone ? VH - 14 : TAB_Y + TAB_H + 5;
   rectPx(0, y - 3, VW, 13, 'rgba(0,0,0,0.5)');
   textCentered(tip, y, '#ffe14d', 1, null);
 }
@@ -2100,7 +2137,7 @@ function drawHudCommon(f, time) {
     rectPx(0, y - 3, VW, 13, fire === 2 ? 'rgba(160,20,0,0.75)' : 'rgba(60,60,60,0.7)');
     textCentered(label, y, fire === 2 ? '#ffe14d' : '#ffffff', 1, null);
   }
-  if (f[L.Weather] === W.Wind) drawWindSock(f, 4, f[L.Training] && !phone ? 26 : 13);
+  if (f[L.Weather] === W.Wind) drawWindSock(f, 4, f[L.Training] ? (phone ? 27 : 42) : 13);
 
   // Big messages.
   const tx = T(), TEAMS = tx.teams;

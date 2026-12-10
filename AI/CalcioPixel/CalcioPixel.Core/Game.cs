@@ -264,6 +264,14 @@ public sealed class Game
 
     private static int Step(int v, int n, int side) => (v + (side < 0 ? n - 1 : 1)) % n;
 
+    /// <summary>A training tab (0 match against cones, 1 penalties, 2 free kicks); only in training.</summary>
+    public void SetDrill(int drill)
+    {
+        if (Screen != GameScreen.Match || Match is not { Training: true } m || Paused || Tutorial != null) return;
+        if (drill < 0 || drill >= Enum.GetValues<TrainingDrill>().Length) return;
+        m.SetDrill((TrainingDrill)drill);
+    }
+
     /// <summary>Touch swipe for player 1 (see <see cref="Match.QueueSwipe"/>). Ignored outside a running match.</summary>
     public void TouchSwipe(Vector2 dir, float power, float curl)
     {
@@ -423,6 +431,7 @@ public sealed class Game
         buf[RenderLayout.OptMishaps] = (int)OptMishaps;
 
         var m = Screen == GameScreen.Menu ? Demo : Match!;
+        buf[RenderLayout.Drill] = m.Training ? (int)m.Drill + 3 * m.DrillShots : 0;
         HalfLength = m.PitchHalfLength;
         if (Screen == GameScreen.Match)
             buf[RenderLayout.FlairReady] = (m.FlairReady(m.Teams[0]) ? 1 : 0) + (m.FlairReady(m.Teams[1]) ? 2 : 0);

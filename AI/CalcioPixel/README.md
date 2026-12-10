@@ -215,8 +215,8 @@ the player is on the ground). With `?debug` in the URL the page exposes the last
 
 ## Modes and options
 
-The main menu has six rows: **TRAINING**, **1 PLAYER VS CPU**, **HOW TO PLAY**, **MATCH LENGTH**,
-**OPTIONS** and **TELL US WHAT YOU THINK**. **2 PLAYERS** is hidden for now: the code is all there, and
+The main menu has seven rows: **TRAINING**, **1 PLAYER VS CPU**, **HOW TO PLAY**, **MATCH LENGTH**,
+**CPU LEVEL**, **OPTIONS** and **TELL US WHAT YOU THINK**. **2 PLAYERS** is hidden for now: the code is all there, and
 `Game.TwoPlayersEnabled = true` brings the row back (with its line in the keyboard help) (arrows + fire, or touch; in the options left/right changes
 the value, Esc goes back). Options apply to matches and to training.
 
@@ -239,6 +239,12 @@ the finger's release; from a gamepad the browser may block it. The questions are
   crosses. The ball bounces off the cones, and dribble into one and you lose it. Restarts are always
   yours: a shot wide comes back as a free kick from 25 m, and the keeper always gives you the ball
   back. Tips scroll at the bottom (different for keyboard and touch).
+  Three tabs under the top bar, left, switch what you practise (tap or click them, or press **T**):
+  **MATCH** (the above), **PENALTIES** (one after another against the keeper) and **FREE KICKS**
+  (from a new spot each time, 18-30 m out, over a four-man wall that stands still). In the last two
+  the cones are stacked by the touchline and the counter reads goals / attempts; an attempt ends with
+  a goal, the ball out, the keeper or the wall holding it, or after 4.5 s (`Drills.cs`). On a phone a
+  tab's touch band reaches below it, so a thumb does not miss it, and never starts the stick.
 * **Weather** (random by default, picked at kick-off):
   * *rain*: the ball skids (friction 2.6 instead of 4 m/s²) and bounces low; the keeper holds fewer
     shots and the wet ball squirms out in front of him, good for the rebound;
