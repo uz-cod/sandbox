@@ -1,6 +1,6 @@
 namespace AppDellaDieta.Core;
 
-public enum DishCategory { Pasta, Pizza, Main, Fish, Salad, Soup, Sandwich, Fried, Starter, Dessert, OneDish }
+public enum DishCategory { Pasta, Pizza, Main, Fish, Salad, Soup, Sandwich, Fried, Starter, Dessert, OneDish, Fruit, Yogurt, Bread, Vegetable, Dairy, Drink, Snack }
 
 /// <summary>A dish the photo model knows: its Food-101 label, Italian name, usual portion and calories.</summary>
 public sealed record Dish(string Label, string Name, string Portion, int Kcal, DishCategory Category);
@@ -126,6 +126,64 @@ public static class Dishes
         new("waffles", "Waffle", "2 waffle", 450, DishCategory.Dessert),
     ];
 
+    /// <summary>
+    /// Everyday foods Food-101 does not know (fruit, yogurt, bread, vegetables), recognised zero-shot by a
+    /// TinyCLIP image encoder against precomputed text embeddings. The embeddings file lists the 101 dishes
+    /// first, then these, in this order.
+    /// </summary>
+    public static IReadOnlyList<Dish> Extras { get; } =
+    [
+        new("apple", "Mela", "1 mela", 80, DishCategory.Fruit),
+        new("banana", "Banana", "1 banana", 105, DishCategory.Fruit),
+        new("orange", "Arancia o mandarini", "1 arancia", 70, DishCategory.Fruit),
+        new("pear", "Pera", "1 pera", 95, DishCategory.Fruit),
+        new("strawberries", "Fragole", "1 coppetta", 50, DishCategory.Fruit),
+        new("grapes", "Uva", "1 grappolo", 100, DishCategory.Fruit),
+        new("kiwi", "Kiwi", "2 kiwi", 90, DishCategory.Fruit),
+        new("pineapple", "Ananas", "2 fette", 80, DishCategory.Fruit),
+        new("watermelon", "Anguria", "1 fetta", 90, DishCategory.Fruit),
+        new("melon", "Melone", "2 fette", 70, DishCategory.Fruit),
+        new("peach", "Pesca", "1 pesca", 60, DishCategory.Fruit),
+        new("cherries", "Ciliegie", "1 coppetta", 90, DishCategory.Fruit),
+        new("fruit_salad", "Macedonia di frutta", "1 coppetta", 120, DishCategory.Fruit),
+        new("yogurt", "Yogurt bianco", "1 vasetto", 85, DishCategory.Yogurt),
+        new("yogurt_fruit", "Yogurt con frutta", "1 ciotola", 160, DishCategory.Yogurt),
+        new("yogurt_granola", "Yogurt con cereali", "1 ciotola", 250, DishCategory.Yogurt),
+        new("bread_slices", "Pane", "2 fette", 160, DishCategory.Bread),
+        new("bread_roll", "Panino (rosetta)", "1 panino", 180, DishCategory.Bread),
+        new("toast", "Pane in cassetta tostato", "2 fette", 150, DishCategory.Bread),
+        new("rusks", "Fette biscottate", "3 fette", 120, DishCategory.Bread),
+        new("breadsticks", "Grissini", "5 grissini", 100, DishCategory.Bread),
+        new("focaccia", "Focaccia", "1 pezzo", 300, DishCategory.Bread),
+        new("crackers", "Cracker", "1 pacchetto", 110, DishCategory.Bread),
+        new("croissant", "Cornetto", "1 cornetto", 250, DishCategory.Bread),
+        new("green_salad", "Insalata verde", "1 ciotola", 40, DishCategory.Vegetable),
+        new("grilled_vegetables", "Verdure grigliate", "1 piatto", 120, DishCategory.Vegetable),
+        new("tomatoes", "Pomodori", "2 pomodori", 35, DishCategory.Vegetable),
+        new("broccoli", "Broccoli", "1 porzione", 60, DishCategory.Vegetable),
+        new("carrots", "Carote", "2 carote", 50, DishCategory.Vegetable),
+        new("cooked_vegetables", "Verdure cotte", "1 porzione", 80, DishCategory.Vegetable),
+        new("peppers", "Peperoni", "1 peperone", 40, DishCategory.Vegetable),
+        new("pasta_tomato", "Pasta al pomodoro", "1 piatto", 450, DishCategory.Pasta),
+        new("pasta_pesto", "Pasta al pesto", "1 piatto", 550, DishCategory.Pasta),
+        new("pasta_plain", "Pasta in bianco", "1 piatto", 420, DishCategory.Pasta),
+        new("white_rice", "Riso in bianco", "1 piatto", 380, DishCategory.Pasta),
+        new("pizza_slice", "Trancio di pizza", "1 trancio", 300, DishCategory.Pizza),
+        new("burger_patty", "Hamburger al piatto", "1 hamburger (150 g)", 330, DishCategory.Main),
+        new("fish_sticks", "Bastoncini di pesce", "6 bastoncini", 300, DishCategory.Fried),
+        new("cheese", "Formaggio", "1 porzione (50 g)", 190, DishCategory.Dairy),
+        new("mozzarella", "Mozzarella", "1 mozzarella (125 g)", 310, DishCategory.Dairy),
+        new("milk", "Latte", "1 tazza", 120, DishCategory.Drink),
+        new("caffellatte", "Caffellatte o cappuccino", "1 tazza", 110, DishCategory.Drink),
+        new("tea", "Tè", "1 tazza", 20, DishCategory.Drink),
+        new("soda", "Bibita gassata", "1 lattina", 140, DishCategory.Drink),
+        new("cookies", "Biscotti", "4 biscotti", 200, DishCategory.Snack),
+        new("snack_cake", "Merendina", "1 merendina", 170, DishCategory.Snack),
+    ];
+
+    /// <summary>CLIP overrides the dish model only when it is this sure the photo is one of the <see cref="Extras"/>.</summary>
+    public const double ExtrasThreshold = 0.7;
+
     /// <summary>Below this the app says it is not sure and asks the user to pick.</summary>
     public const double ConfidenceThreshold = 0.5;
 
@@ -143,6 +201,33 @@ public static class Dishes
         _ => "Normale",
     };
 
+    /// <summary>
+    /// Combines the two models. <paramref name="clip"/> holds CLIP's probabilities over the 101 dishes followed
+    /// by the <see cref="Extras"/> (or null when CLIP could not run). When CLIP's best guess is an extra and the
+    /// extras together pass <see cref="ExtrasThreshold"/>, the answer is its two best extras plus the dish
+    /// model's best dish as a third option; otherwise it is the dish model's top three.
+    /// Measured: bread 84%, fruit 96% recognised; 0.6% of Food-101 dishes wrongly taken over.
+    /// </summary>
+    public static Recognition Recognize(IReadOnlyList<double> dishes, IReadOnlyList<double>? clip)
+    {
+        if (clip is null) return Recognize(dishes);
+        if (clip.Count != All.Count + Extras.Count)
+            throw new ArgumentException($"Expected {All.Count + Extras.Count} CLIP probabilities, got {clip.Count}.", nameof(clip));
+
+        var best = 0;
+        for (var i = 1; i < clip.Count; i++) if (clip[i] > clip[best]) best = i;
+        var extrasMass = clip.Skip(All.Count).Sum();
+        if (best < All.Count || extrasMass <= ExtrasThreshold) return Recognize(dishes);
+
+        var extras = clip.Skip(All.Count)
+            .Select((p, i) => new DishCandidate(Extras[i], p / extrasMass))
+            .OrderByDescending(c => c.Probability)
+            .Take(2);
+        var dish = Recognize(dishes).Best;
+        var candidates = extras.Append(dish).ToList();
+        return new Recognition(candidates, candidates[0].Probability >= ConfidenceThreshold);
+    }
+
     /// <summary>The top <paramref name="count"/> dishes from the model's 101 probabilities.</summary>
     public static Recognition Recognize(IReadOnlyList<double> probabilities, int count = 3)
     {
@@ -156,16 +241,31 @@ public static class Dishes
         return new Recognition(top, top[0].Probability >= ConfidenceThreshold);
     }
 
-    public static int KcalFor(Dish dish, PortionSize size) => (int)(Math.Round(dish.Kcal * Multiplier(size) / 10, MidpointRounding.AwayFromZero) * 10);
+    public static int KcalFor(Dish dish, PortionSize size, bool dressed = false) =>
+        (int)(Math.Round((dish.Kcal * Multiplier(size) + (dressed ? DressingKcal(dish.Category) : 0)) / 10, MidpointRounding.AwayFromZero) * 10);
 
-    public static MealEntry ToEntry(Dish dish, PortionSize size, int kcal, DateOnly date, MealType meal, string? photo)
+    /// <summary>
+    /// What the photo cannot see: the oil, butter or sauce added on top (a spoonful of oil is 90 kcal).
+    /// Zero for things nobody dresses, such as fruit, drinks or biscuits.
+    /// </summary>
+    public static int DressingKcal(DishCategory c) => c switch
+    {
+        DishCategory.Pasta or DishCategory.Salad or DishCategory.Vegetable => 90,
+        DishCategory.Main or DishCategory.Fish or DishCategory.OneDish or DishCategory.Pizza => 45,
+        _ => 0,
+    };
+
+    public static MealEntry ToEntry(Dish dish, PortionSize size, int kcal, DateOnly date, MealType meal, string? photo, bool dressed = false)
     {
         var (p, c, f) = Split(dish.Category);
+        var dressing = dressed ? Math.Min(DressingKcal(dish.Category), kcal) : 0;   // all fat
+        var food = kcal - dressing;
+        var name = size == PortionSize.Normal ? $"📷 {dish.Name}" : $"📷 {dish.Name} ({Label(size).ToLowerInvariant()})";
         return new MealEntry
         {
             Date = date, Meal = meal, Grams = 100, KcalPer100 = kcal,
-            FoodName = size == PortionSize.Normal ? $"📷 {dish.Name}" : $"📷 {dish.Name} ({Label(size).ToLowerInvariant()})",
-            ProteinPer100 = kcal * p / 4, CarbsPer100 = kcal * c / 4, FatPer100 = kcal * f / 9,
+            FoodName = dressing > 0 ? name + " + condimento" : name,
+            ProteinPer100 = food * p / 4, CarbsPer100 = food * c / 4, FatPer100 = (food * f + dressing) / 9,
             IsEstimate = true, Photo = photo,
         };
     }
@@ -183,6 +283,13 @@ public static class Dishes
         DishCategory.Fried => (0.12, 0.40, 0.48),
         DishCategory.Starter => (0.15, 0.35, 0.50),
         DishCategory.Dessert => (0.06, 0.55, 0.39),
+        DishCategory.Fruit => (0.05, 0.92, 0.03),
+        DishCategory.Yogurt => (0.25, 0.45, 0.30),
+        DishCategory.Bread => (0.12, 0.73, 0.15),
+        DishCategory.Vegetable => (0.20, 0.60, 0.20),
+        DishCategory.Dairy => (0.28, 0.02, 0.70),
+        DishCategory.Drink => (0.10, 0.80, 0.10),
+        DishCategory.Snack => (0.06, 0.62, 0.32),
         _ => (0.20, 0.55, 0.25),
     };
 
@@ -201,6 +308,13 @@ public static class Dishes
             DishCategory.Fried => ("Fritto: goditelo, ma che resti un'eccezione.", "Fritto. Per questa settimana basta così.", "Fritto. Lo sento da qui. Anche le tue arterie."),
             DishCategory.Starter => ("Un assaggio, ci sta.", "Antipasto: occhio che poi arriva il resto.", "Questo era solo l'antipasto, vero? VERO?"),
             DishCategory.Dessert => ("Un dolce ogni tanto rende felici.", "Dolce. Era proprio necessario?", "Zucchero. Lo vedo io e lo vedrà la bilancia."),
+            DishCategory.Fruit => ("Frutta: bravissimo!", "Frutta, ottimo. Questa sì che è una scelta.", "Frutta?! Chi sei e cosa ne hai fatto del vero te?"),
+            DishCategory.Yogurt => ("Uno yogurt, leggero e buono.", "Yogurt: bene, se non è pieno di zucchero.", "Yogurt. Spero bianco, non quello alla crema con le palline."),
+            DishCategory.Bread => ("Un po' di pane ci sta.", "Pane: conta le fette, non solo i pasti.", "Pane. 'Solo un pezzetto', dicono tutti."),
+            DishCategory.Vegetable => ("Verdure: il tuo corpo ringrazia!", "Verdure, perfetto. Olio con giudizio.", "Verdure. Finalmente. Non abituarti a sentirti dire bravo."),
+            DishCategory.Dairy => ("Un po' di formaggio, con misura.", "Formaggio: è un secondo, non un contorno.", "Formaggio. 'Solo un pezzetto' di nuovo, eh?"),
+            DishCategory.Drink => ("Anche quello che si beve conta, bravo a segnarlo.", "Le calorie liquide non saziano: occhio.", "Una bibita. Zucchero sciolto, ma la bilancia lo trova lo stesso."),
+            DishCategory.Snack => ("Uno spuntino ci sta, se resta uno.", "Biscotti e merendine: la confezione non è la porzione.", "Merendina. Quella 'piccola'. Come le altre tre di ieri."),
             _ => ("Piatto unico, comodo e completo.", "Piatto unico: è il pasto, non un antipasto.", "Piatto unico. Unico. Non ce n'è un secondo."),
         };
         return tone switch

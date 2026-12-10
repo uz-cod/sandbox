@@ -327,3 +327,6 @@ input[type=range] { padding: 0; background: none; accent-color: var(--green); }
 .candidate.on span { color: var(--green-dark); }
 .bar.download { max-width: 260px; margin: .5rem auto 1rem; height: 9px; }
 .sheet-close { position: absolute; top: .7rem; right: .9rem; width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--bg); color: var(--muted); font-size: .9rem; cursor: pointer; }
+.version { color: var(--muted); font-size: .72rem; margin-top: 1rem; opacity: .8; }
+.chip.dressing { display: block; margin: .7rem auto 0; border: 1.5px dashed var(--line); color: var(--muted); box-shadow: none; }
+.chip.dressing.on { border-style: solid; border-color: var(--green); background: var(--green-soft); color: var(--green-dark); }

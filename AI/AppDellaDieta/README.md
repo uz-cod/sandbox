@@ -16,18 +16,26 @@ Pubblicata su GitHub Pages: https://uz-cod.github.io/sandbox/app-della-dieta/
 | **Impostazioni** | Utente, piano, controlli, extra della sera, peso in home, pesate, orari, notifiche, export/import, abbandono |
 
 - **Login fittizia**: al primo avvio chiede solo il nome, salvato in localStorage. "Esci" dimentica il nome, i dati restano.
-- **Foto del piatto**: riconoscimento sul dispositivo, senza backend. Un modello ConvNeXt-Tiny addestrato su Food-101
-  (101 piatti, ONNX quantizzato INT8, 34 MB, Apache-2.0) gira nel browser con onnxruntime-web (WebAssembly).
-  Misurato qui su 1000 foto di validazione: 84% primo tentativo, 97% tra i primi cinque, ~0,3 s a foto.
-  Mostra i 3 piatti più probabili con la percentuale (sotto il 50% dice che non è sicuro), la porzione
-  (piccola ×0,7 / normale / abbondante ×1,4) e le calorie tipiche, correggibili. La foto non lascia il telefono.
-  Il modello si scarica alla prima foto e resta in cache (Cache API). Se non è disponibile (offline al primo uso)
-  si torna alla vecchia stima a occhio dai colori. Food-101 non conosce frutta, yogurt, pane semplice:
-  per quelli c'è "Nessuno di questi" (nome e calorie a mano) o la ricerca nel diario.
+- **Foto del piatto**: riconoscimento sul dispositivo, senza backend, con due modelli ONNX nel browser
+  (onnxruntime-web, WebAssembly):
+  1. ConvNeXt-Tiny addestrato su Food-101 (101 piatti, INT8, 34 MB, Apache-2.0): 84% al primo tentativo, 97% tra i
+     primi cinque su 1000 foto di validazione.
+  2. TinyCLIP ViT-40M (MIT, 40 MB), zero-shot, per i cibi di tutti i giorni che Food-101 non conosce (46):
+     frutta, yogurt, pane, grissini, cracker, cornetto, verdure, pasta al pomodoro / al pesto / in bianco, riso in bianco,
+     trancio di pizza, hamburger al piatto, bastoncini di pesce, formaggio, mozzarella, latte, caffellatte, tè,
+     bibite gassate, biscotti, merendine. (Pizza, risotto, hamburger, lasagne, carbonara, ragù… li fa già il primo.)
+     CLIP prende il posto del primo modello solo se è sicuro (> 70%) che sia uno di questi.
+     Misurato su foto reali: pane 84%, frutta 96%, latticini 88%; piatti Food-101 presi per errore ~1%.
+  Mostra i 3 più probabili con la percentuale (sotto il 50% dice che non è sicuro), la porzione
+  (piccola ×0,7 / normale / abbondante ×1,4), le calorie tipiche (correggibili) e un tasto **"+ condimento"**
+  (olio, burro, sugo: +90 kcal su pasta, riso, insalate e verdure, +45 su secondi e pizza), perché la foto non lo vede.
+  ~0,4 s a foto. I modelli (~80 MB) si scaricano alla prima foto e restano in cache (Cache API). Se non sono
+  disponibili (offline al primo uso) si torna alla stima a occhio dai colori; per il resto c'è "Nessuno di questi".
 - **Recap serale**: il controllo prima di dormire riepiloga il diario e propone gli extra fuori pasto con un tocco
   (default: biscotti, cracker, merendina, frutta; modificabili nelle impostazioni).
 - **Peso in home**: "Solo andamento" (default, discreto: freccia ▼ verde / ▲ rossa con la differenza dall'inizio)
   oppure "Mostra peso" (peso → obiettivo, più la freccia).
+- **Versione**: in fondo alle impostazioni e nella schermata di login, `v1.0.<commit della cartella>` · data di build.
 - **Export/Import JSON**: tutti i dati in un file leggibile (`appdelladieta-AAAA-MM-GG.json`), reimportabile.
 
 - **Piano**: data di inizio e di fine scelte dall'utente, peso di partenza (obbligatorio, pesandosi prima di iniziare) e peso obiettivo.
@@ -53,7 +61,7 @@ background. Senza un server di push funzionano **solo finché l'app è aperta** 
 ```
 AppDellaDieta.Core   logica pura, senza dipendenze: nutrizione, piano, promemoria, coach, alimenti, stato (JSON source-generated)
 AppDellaDieta.Web    Blazor WebAssembly: componenti in Components/, Store (localStorage + JS interop), wwwroot
-                     wwwroot/models: modello Food-101 (vedi README lì), wwwroot/lib/ort: onnxruntime-web 1.22.0
+                     wwwroot/models: modelli Food-101 e TinyCLIP (vedi README lì), wwwroot/lib/ort: onnxruntime-web 1.22.0
 AppDellaDieta.Tests  xUnit sul Core
 ```
 

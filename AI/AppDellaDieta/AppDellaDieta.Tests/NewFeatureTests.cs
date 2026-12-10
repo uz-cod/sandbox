@@ -180,3 +180,111 @@ public class DishTests
             Assert.Equal(3, Enum.GetValues<CoachTone>().Select(t => Dishes.Comment(c, t)).Distinct().Count());
     }
 }
+
+public class ExtrasRecognitionTests
+{
+    private static double[] Dishes101(string label, double p)
+    {
+        var v = Enumerable.Repeat((1 - p) / 100, 101).ToArray();
+        v[Dishes.All.ToList().FindIndex(d => d.Label == label)] = p;
+        return v;
+    }
+
+    private static double[] Clip(params (string label, double p)[] hits)
+    {
+        var all = Dishes.All.Concat(Dishes.Extras).ToList();
+        var v = Enumerable.Repeat(0.0001, all.Count).ToArray();
+        foreach (var (label, p) in hits) v[all.FindIndex(d => d.Label == label)] = p;
+        return v;
+    }
+
+    [Fact]
+    public void Extras_are_fruit_yogurt_bread_and_vegetables()
+    {
+        Assert.Equal(46, Dishes.Extras.Count);
+        Assert.Contains(Dishes.Extras, d => d.Name == "Banana" && d.Category == DishCategory.Fruit);
+        Assert.Contains(Dishes.Extras, d => d.Name == "Yogurt bianco" && d.Category == DishCategory.Yogurt);
+        Assert.Contains(Dishes.Extras, d => d.Name == "Pane" && d.Category == DishCategory.Bread);
+        Assert.Contains(Dishes.Extras, d => d.Category == DishCategory.Vegetable);
+        Assert.Equal("apple", Dishes.Extras[0].Label);   // the embeddings file starts the extras with apple
+        Assert.Equal("peppers", Dishes.Extras[30].Label); // the first batch ends with peppers
+        Assert.Equal("snack_cake", Dishes.Extras[^1].Label);
+    }
+
+    [Fact]
+    public void Sure_clip_takes_over_with_the_dish_model_as_third_option()
+    {
+        var r = Dishes.Recognize(Dishes101("apple_pie", 0.4), Clip(("banana", 0.8), ("apple", 0.1)));
+        Assert.Equal(["Banana", "Mela", "Torta di mele"], r.Candidates.Select(c => c.Dish.Name));
+        Assert.True(r.Confident);
+    }
+
+    [Fact]
+    public void Unsure_clip_leaves_the_dish_model_in_charge()
+    {
+        var r = Dishes.Recognize(Dishes101("pizza", 0.9), Clip(("bread_slices", 0.4), ("pizza", 0.35)));
+        Assert.Equal("Pizza", r.Best.Dish.Name);
+    }
+
+    [Fact]
+    public void A_dish_on_top_in_clip_never_triggers_the_extras()
+    {
+        var r = Dishes.Recognize(Dishes101("lasagna", 0.6), Clip(("lasagna", 0.25), ("bread_slices", 0.24), ("toast", 0.24), ("crackers", 0.24)));
+        Assert.Equal("Lasagne", r.Best.Dish.Name);
+    }
+
+    [Fact]
+    public void Without_clip_it_is_the_dish_model_alone() =>
+        Assert.Equal("Tiramisù", Dishes.Recognize(Dishes101("tiramisu", 0.7), null).Best.Dish.Name);
+
+    [Fact]
+    public void Wrong_clip_size_is_an_error() =>
+        Assert.Throws<ArgumentException>(() => Dishes.Recognize(Dishes101("pizza", 0.9), new double[50]));
+}
+
+public class EverydayFoodTests
+{
+    [Theory]
+    [InlineData("Pasta al pomodoro", DishCategory.Pasta)]
+    [InlineData("Riso in bianco", DishCategory.Pasta)]
+    [InlineData("Bastoncini di pesce", DishCategory.Fried)]
+    [InlineData("Latte", DishCategory.Drink)]
+    [InlineData("Tè", DishCategory.Drink)]
+    [InlineData("Bibita gassata", DishCategory.Drink)]
+    [InlineData("Biscotti", DishCategory.Snack)]
+    [InlineData("Merendina", DishCategory.Snack)]
+    [InlineData("Formaggio", DishCategory.Dairy)]
+    [InlineData("Grissini", DishCategory.Bread)]
+    public void Common_italian_foods_are_known(string name, DishCategory category) =>
+        Assert.Contains(Dishes.Extras, d => d.Name == name && d.Category == category);
+
+    [Fact]
+    public void Every_category_has_a_comment_and_a_split()
+    {
+        foreach (var c in Enum.GetValues<DishCategory>())
+        {
+            var (p, cb, f) = Dishes.Split(c);
+            Assert.Equal(1, p + cb + f, 3);
+            Assert.False(string.IsNullOrEmpty(Dishes.Comment(c, CoachTone.Firm)));
+        }
+    }
+
+    [Fact]
+    public void Dressing_adds_a_spoon_of_oil_to_pasta_but_nothing_to_a_drink()
+    {
+        var pasta = Dishes.Extras.Single(d => d.Label == "pasta_tomato");
+        var soda = Dishes.Extras.Single(d => d.Label == "soda");
+        Assert.Equal(540, Dishes.KcalFor(pasta, PortionSize.Normal, dressed: true));
+        Assert.Equal(140, Dishes.KcalFor(soda, PortionSize.Normal, dressed: true));
+    }
+
+    [Fact]
+    public void Dressing_is_counted_as_fat_and_named()
+    {
+        var pasta = Dishes.Extras.Single(d => d.Label == "pasta_tomato");
+        var e = Dishes.ToEntry(pasta, PortionSize.Normal, 540, new DateOnly(2026, 1, 1), MealType.Lunch, null, dressed: true);
+        Assert.EndsWith("+ condimento", e.FoodName);
+        Assert.Equal((450 * 0.25 + 90) / 9, e.FatPer100, 6);
+        Assert.Equal(540, e.Totals.Kcal, 6);
+    }
+}

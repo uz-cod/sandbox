@@ -27,7 +27,7 @@
             <div class="center">
                 @if (downloadProgress is { } p && p < 1)
                 {
-                    <p class="muted">Preparo il riconoscimento (solo la prima volta, ~45 MB)…</p>
+                    <p class="muted">Preparo il riconoscimento (solo la prima volta, ~80 MB: meglio col Wi-Fi)…</p>
                     <div class="bar download"><div style="width:@((p * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></div></div>
                 }
                 else
@@ -90,6 +90,10 @@
                     <button class="@(portion == size ? "on" : "")" @onclick="() => SetPortion(size)">@Dishes.Label(size)</button>
                 }
             </div>
+            @if (Dishes.DressingKcal(dish.Category) is > 0 and var dressing)
+            {
+                <button class="chip dressing @(dressed ? "on" : "")" @onclick="ToggleDressing">🫒 + condimento (olio, burro, sugo) · @dressing kcal</button>
+            }
             <p class="big-number center">@kcal<small> kcal</small></p>
             <p class="muted center">@dish.Portion@(portion == PortionSize.Normal ? "" : $" × {Dishes.Multiplier(portion).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}")</p>
             <p class="center coach-quote">“@Dishes.Comment(dish.Category, State.Reminders.Tone)”</p>
@@ -119,6 +123,7 @@
     private Recognition? recognition;
     private Dish? selected;
     private PortionSize portion = PortionSize.Normal;
+    private bool dressed;
     private int kcal;
     private MealType meal;
     private bool manual;
@@ -159,7 +164,10 @@
         StateHasChanged();
         try
         {
-            recognition = Dishes.Recognize(await Store.RecognizeFoodAsync(preview, self!));
+            var scores = await Store.RecognizeFoodAsync(preview, self!);
+            var dishes = scores[..Dishes.All.Count];
+            var clip = scores.Length > Dishes.All.Count ? scores[Dishes.All.Count..] : null;
+            recognition = Dishes.Recognize(dishes, clip);
             Select(recognition.Best.Dish);
         }
         catch (Exception ex) when (ex is JSException or TaskCanceledException or ArgumentException)
@@ -192,13 +200,19 @@
     private void Select(Dish dish)
     {
         selected = dish;
-        kcal = Dishes.KcalFor(dish, portion);
+        kcal = Dishes.KcalFor(dish, portion, dressed);
     }
 
     private void SetPortion(PortionSize size)
     {
         portion = size;
-        kcal = Dishes.KcalFor(selected!, size);
+        kcal = Dishes.KcalFor(selected!, size, dressed);
+    }
+
+    private void ToggleDressing()
+    {
+        dressed = !dressed;
+        kcal = Dishes.KcalFor(selected!, portion, dressed);
     }
 
     private void StartManual()
@@ -222,11 +236,12 @@
         manual = false;
         fallbackReason = null;
         portion = PortionSize.Normal;
+        dressed = false;
     }
 
     private async Task AddDishAsync()
     {
-        State.Meals.Add(Dishes.ToEntry(selected!, portion, kcal, Day, meal, thumb));
+        State.Meals.Add(Dishes.ToEntry(selected!, portion, kcal, Day, meal, thumb, dressed && Dishes.DressingKcal(selected!.Category) > 0));
         await Store.SaveAsync();
         await OnClose.InvokeAsync();
     }

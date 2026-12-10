@@ -45,11 +45,20 @@
         });
     }
 
-    // --- Dish recognition: Food-101 ConvNeXt-Tiny (INT8 ONNX) run on the device with onnxruntime-web.
-    // The model (~34 MB) is downloaded on first use and kept with the Cache API: no server, the photo never leaves the phone.
-    const MODEL_URL = 'models/food101-convnext-tiny-q.onnx';
-    const MODEL_CACHE = 'appdelladieta-model-v1';
-    let sessionPromise = null;
+    // --- Food recognition, on the device with onnxruntime-web (no server: the photo never leaves the phone).
+    //  1. ConvNeXt-Tiny fine-tuned on Food-101 (101 dishes), INT8 ONNX, ~34 MB.
+    //  2. TinyCLIP ViT-40M image encoder, INT8 ONNX, ~40 MB, compared with precomputed text embeddings of the
+    //     101 dishes + 46 everyday Italian foods (fruit, yogurt, bread, plain pasta, rice, milk, biscuits…): zero-shot.
+    // Both are downloaded on first use and kept with the Cache API.
+    const MODELS = {
+        dishes: { url: 'models/food101-convnext-tiny-q.onnx', size: 34278923 },
+        clip: { url: 'models/tinyclip-vit40m-vision-q.onnx', size: 40343302 },
+        text: { url: 'models/clip-text-embeddings.f32', size: 301056 },
+    };
+    const MODEL_CACHE = 'appdelladieta-model-v3';  // bump when a model or the embeddings change
+    if ('caches' in window) ['appdelladieta-model-v1', 'appdelladieta-model-v2'].forEach(n => caches.delete(n).catch(() => { }));  // older model sets
+    let dishesPromise = null, clipPromise = null, ortPromise = null;
+    const progress = { received: {}, report: null };
 
     function loadScript(src) {
         return new Promise((resolve, reject) => {
@@ -61,42 +70,69 @@
         });
     }
 
-    async function fetchModel(onProgress) {
-        const url = new URL(MODEL_URL, document.baseURI).href;
+    function reportProgress() {
+        if (!progress.report) return;
+        const total = Object.values(MODELS).reduce((a, m) => a + m.size, 0);
+        const got = Object.values(progress.received).reduce((a, b) => a + b, 0);
+        progress.report(Math.min(got / total, 0.99));
+    }
+
+    async function fetchCached(key) {
+        const m = MODELS[key];
+        const url = new URL(m.url, document.baseURI).href;
         const cache = 'caches' in window ? await caches.open(MODEL_CACHE).catch(() => null) : null;
         const hit = cache && await cache.match(url);
-        if (hit) return new Uint8Array(await hit.arrayBuffer());
+        if (hit) { progress.received[key] = m.size; reportProgress(); return new Uint8Array(await hit.arrayBuffer()); }
 
         const resp = await fetch(url);
-        if (!resp.ok || !resp.body) throw new Error('Modello non disponibile (' + resp.status + ')');
-        const total = Number(resp.headers.get('content-length')) || 34278923;
+        if (!resp.ok || !resp.body) throw new Error('File non disponibile: ' + m.url + ' (' + resp.status + ')');
         const reader = resp.body.getReader();
         const chunks = [];
-        let received = 0, lastReport = 0;
+        let received = 0, last = 0;
         for (;;) {
             const { done, value } = await reader.read();
             if (done) break;
             chunks.push(value);
             received += value.length;
-            if (onProgress && received - lastReport > total / 50) { lastReport = received; onProgress(Math.min(received / total, 1)); }
+            if (received - last > 512 * 1024) { last = received; progress.received[key] = received; reportProgress(); }
         }
-        const model = new Uint8Array(received);
+        const data = new Uint8Array(received);
         let offset = 0;
-        for (const c of chunks) { model.set(c, offset); offset += c.length; }
-        if (cache) await cache.put(url, new Response(model, { headers: { 'content-type': 'application/octet-stream' } })).catch(() => { });
-        return model;
+        for (const c of chunks) { data.set(c, offset); offset += c.length; }
+        progress.received[key] = m.size; reportProgress();
+        if (cache) await cache.put(url, new Response(data, { headers: { 'content-type': 'application/octet-stream' } })).catch(() => { });
+        return data;
     }
 
-    function getSession(onProgress) {
-        sessionPromise ??= (async () => {
+    function loadOrt() {
+        ortPromise ??= (async () => {
             if (!window.ort) await loadScript('lib/ort/ort.wasm.min.js');
             ort.env.wasm.wasmPaths = new URL('lib/ort/', document.baseURI).href;
             // Threads need cross-origin isolation, which GitHub Pages does not offer: one thread is enough here.
             ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-            const model = await fetchModel(onProgress);
-            return await ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-        })().catch(e => { sessionPromise = null; throw e; });
-        return sessionPromise;
+        })().catch(e => { ortPromise = null; throw e; });
+        return ortPromise;
+    }
+
+    async function createSession(bytes) {
+        return ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    }
+
+    function getDishes() {
+        dishesPromise ??= (async () => { await loadOrt(); return createSession(await fetchCached('dishes')); })()
+            .catch(e => { dishesPromise = null; throw e; });
+        return dishesPromise;
+    }
+
+    function getClip() {
+        clipPromise ??= (async () => {
+            await loadOrt();
+            const [model, text] = await Promise.all([fetchCached('clip'), fetchCached('text')]);
+            const session = await createSession(model);
+            const t = new Float32Array(text.buffer, text.byteOffset, text.byteLength / 4);
+            return { session, text: t, dim: 512, count: t.length / 512 };
+        })().catch(e => { clipPromise = null; throw e; });
+        return clipPromise;
     }
 
     function loadImage(dataUrl) {
@@ -108,32 +144,58 @@
         });
     }
 
-    // Same preprocessing the model was trained and evaluated with: shortest edge 256, centre crop 224,
-    // ImageNet mean/std, CHW. Returns the 101 class probabilities (softmax), in the model's order.
-    async function recognizeFood(dataUrl, dotnet) {
-        const session = await getSession(p => dotnet && dotnet.invokeMethodAsync('OnModelProgress', p));
-        if (dotnet) await dotnet.invokeMethodAsync('OnModelProgress', 1);
-        const img = await loadImage(dataUrl);
-        const n = 224, scale = 256 / Math.min(img.width, img.height), side = n / scale;
+    // Shortest edge `shortEdge`, centre crop 224, normalised with mean/std, CHW float32.
+    function toTensor(img, shortEdge, mean, std) {
+        const n = 224, scale = shortEdge / Math.min(img.width, img.height), side = n / scale;
         const c = document.createElement('canvas');
         c.width = n; c.height = n;
         const g = c.getContext('2d', { willReadFrequently: true });
         g.imageSmoothingEnabled = true;
         g.imageSmoothingQuality = 'high';
         g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, n, n);
-        const px = g.getImageData(0, 0, n, n).data;
-        const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225], plane = n * n;
-        const x = new Float32Array(3 * plane);
+        const px = g.getImageData(0, 0, n, n).data, plane = n * n, x = new Float32Array(3 * plane);
         for (let i = 0; i < plane; i++)
             for (let ch = 0; ch < 3; ch++)
                 x[ch * plane + i] = (px[i * 4 + ch] / 255 - mean[ch]) / std[ch];
-        const out = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, n, n]) });
-        const logits = out[session.outputNames[0]].data;
+        return new ort.Tensor('float32', x, [1, 3, n, n]);
+    }
+
+    function softmax(values, scale = 1) {
         let max = -Infinity;
-        for (const v of logits) max = Math.max(max, v);
-        const exps = Array.from(logits, v => Math.exp(v - max));
+        for (const v of values) max = Math.max(max, v * scale);
+        const exps = Array.from(values, v => Math.exp(v * scale - max));
         const sum = exps.reduce((a, b) => a + b, 0);
         return exps.map(v => v / sum);
+    }
+
+    // Returns the 101 dish probabilities, followed (when CLIP is available) by CLIP's probabilities over
+    // the 101 dishes + the everyday foods: one flat array, split by length in C#.
+    async function recognizeFood(dataUrl, dotnet) {
+        progress.received = {};
+        progress.report = p => dotnet && dotnet.invokeMethodAsync('OnModelProgress', p);
+        const clipTask = getClip().catch(() => null);  // optional: without it, the 101 dishes still work
+        const dishes = await getDishes();
+        const clip = await clipTask;
+        progress.report = null;
+        if (dotnet) await dotnet.invokeMethodAsync('OnModelProgress', 1);
+
+        const img = await loadImage(dataUrl);
+        const d = await dishes.run({ [dishes.inputNames[0]]: toTensor(img, 256, [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]) });
+        const result = softmax(d[dishes.outputNames[0]].data);
+        if (!clip) return result;
+
+        const c = await clip.session.run({ [clip.session.inputNames[0]]: toTensor(img, 224, [0.48145466, 0.4578275, 0.40821073], [0.26862954, 0.26130258, 0.27577711]) });
+        const e = c[clip.session.outputNames[0]].data;
+        let norm = 0;
+        for (const v of e) norm += v * v;
+        norm = Math.sqrt(norm);
+        const sims = new Array(clip.count);
+        for (let k = 0; k < clip.count; k++) {
+            let dot = 0;
+            for (let j = 0; j < clip.dim; j++) dot += clip.text[k * clip.dim + j] * e[j];
+            sims[k] = dot / norm;
+        }
+        return result.concat(softmax(sims, 100));
     }
 
     function download(fileName, content) {
