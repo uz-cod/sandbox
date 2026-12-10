@@ -26,7 +26,7 @@ public sealed class Player
 
     public Team Team { get; }
     public int Slot { get; }
-    public int Number { get; }
+    public int Number { get; internal set; }
     public bool IsKeeper => Slot == 0;
 
     /// <summary>Training: an opponent replaced by a cone that stands at <see cref="ConePos"/>.</summary>
@@ -68,6 +68,8 @@ public sealed class Player
     internal Player? SupportFor;
     internal float SupportTimer;
     public bool SentOff;
+    /// <summary>Seconds left of a knock from a foul: a bit slower meanwhile (a red cross over his head).</summary>
+    public float Hurt;
 
     public int AnimFrame => (int)(AnimDistance * 2.2f) & 3;
 

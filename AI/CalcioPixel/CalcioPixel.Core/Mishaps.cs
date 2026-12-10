@@ -3,7 +3,7 @@ using static CalcioPixel.Core.Pitch;
 
 namespace CalcioPixel.Core;
 
-public enum MishapKind { None, Dog, Burst, RefKo, Mower, Pigeons, CoachRant }
+public enum MishapKind { None, Dog, Burst, RefKo, Mower, Pigeons, CoachRant, Hole, FireBall }
 
 /// <summary>Someone (or something) walking about: where, which way, how far it has walked (legs).</summary>
 public sealed class Walker
@@ -696,7 +696,7 @@ public sealed partial class Match
     private MishapKind _lastMishap, _armed;
     private float _armedTime;
     /// <summary>The optional ones. The referee KO is standard, like the stretcher and the arrest (see <see cref="UpdateRefereeKo"/>).</summary>
-    private static readonly MishapKind[] AllMishaps = [MishapKind.Dog, MishapKind.Burst, MishapKind.Mower, MishapKind.Pigeons, MishapKind.CoachRant];
+    private static readonly MishapKind[] AllMishaps = [MishapKind.Dog, MishapKind.Burst, MishapKind.Mower, MishapKind.Pigeons, MishapKind.CoachRant, MishapKind.Hole, MishapKind.FireBall];
 
     /// <summary>Match time (both halves) at which the referee starts getting in the way, once a match.</summary>
     private float _refKoAt;
@@ -801,6 +801,8 @@ public sealed partial class Match
                 else StartPigeons();
                 break;
             case MishapKind.CoachRant: StartCoachRant(); break;
+            case MishapKind.Hole: SpawnHole(); break;                 // one hole: it flashes, opens, closes
+            case MishapKind.FireBall: LightFireBall(); break;         // the ball smokes, then burns once
             default:
                 // These wait for their moment: a hard shot, a ball at the referee.
                 _armed = kind;

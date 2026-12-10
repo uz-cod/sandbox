@@ -56,7 +56,7 @@ On the first visit the game opens a language page (ITALIANO / ENGLISH / ESPAÑOL
 on the browser's language; the texts change as you move the cursor, and fire (or a second tap)
 chooses. The language can be changed later under OPTIONS.
 
-The language and the options (weather, endless pitch, holes, fireball, match length) are saved in
+The language and the options (weather, endless pitch, mishaps, match length) are saved in
 the browser's `localStorage` (`uzsoccer.settings`) and restored on the next visit
 (`GameHost.SetLanguage` / `GameHost.SetOptions`). Nothing else is stored and nothing leaves the device.
 
@@ -246,27 +246,31 @@ the finger's release; from a gamepad the browser may block it. The questions are
   same as a normal match: same grass stripes, same boxes, same radar (to scale, scrolling with the
   camera), same kick-off line-up. The teams stay a 105 m block moving with the ball: only the
   distance to goal changes.
-* **Holes in the pitch**: every 10-18 s a black hole opens (it flashes for two seconds with a "!"
-  first, then stays open 14 s and closes). The ball magically steers round them; the player you
-  control falls in if he runs over one (only his head and waving arms stick out) and it is a **goal
-  for the other team**. CPU players go round them.
-* **Fireball**: every 20-35 s the ball smokes for a second and a half (grey warning at the top) then
-  catches fire for 6 s (flames, smoke trail, red "DON'T TOUCH IT" warning). Whoever touches it while
-  it burns (trap, header, save, or still on his feet when it lights up) cannot control it: the ball
-  flies off and he is **booked** (second yellow = red). The CPU gets rid of it as soon as it smokes
-  and keeps away while it burns, keeper included.
 * **Mishaps** (NO / NOW AND THEN / OFTEN, default now and then): every 2-3 minutes of play (often:
   about every minute) something silly happens, never the same thing twice in a row, never in
-  training:
-  * *Dog invader*: a dog runs on, grabs the ball and zig-zags off with it. Two stewards in hi-vis
-    vests chase it, creep up on it from both sides, dive... and crash into each other (stars). The
+  training. Holes and the fireball used to be separate options; they are now two of the mishaps
+  (an old saved setting can no longer switch them on permanently):
+  * *Holes in the pitch*: a black hole opens (it flashes for two seconds with a "!"
+  first, then stays open 14 s and closes). The ball magically steers round it; the player you
+    control falls in if he runs over it (only his head and waving arms stick out) and it is a
+    **goal for the other team**. CPU players go round it.
+  * *Fireball*: the ball smokes for a second and a half (grey warning at the top) then
+  catches fire for 6 s (flames, smoke trail, red "DON'T TOUCH IT" warning). Whoever touches it
+    while it burns (trap, header, save, or still on his feet when it lights up) cannot control it:
+    the ball flies off and he is **booked** (second yellow = red). The CPU gets rid of it as soon as
+    it smokes and keeps away while it burns, keeper included.
+  * *Coach rant*: a coach storms onto the pitch to a player about 15 m from the ball (never the
+    keeper, the player you control or the one on the ball), yells at him for three seconds (red
+    face, waving arms, "#@!") and walks back. Play goes on: the player just stands there taking it.
+  * *Dog invader*: a dog runs on, grabs the ball and zig-zags off with it. Two monkey stewards in
+    hi-vis vests chase it, creep up on it from both sides, dive... and crash into each other (stars). The
     dog drops the ball at the referee's feet, sits wagging its tail and trots off.
     The dog is slower than a player (6.3 m/s against 8): while it has the ball, the player you
     control (the only one not frozen watching) can run up to it and take it back (within 1.3 m).
     Then play just goes on, no free kick, the clock runs again and the dog and the stewards leave.
   * *Ball burst*: on the next really hard shot, BANG: the ball whizzes about like a let-go balloon
-    and lands flat. A ball boy runs on with a new one and takes the dead one away.
-  * *Mower*: the groundsman crosses the pitch on his yellow ride-on mower during play, slowly,
+    and lands flat. A monkey ball boy runs on with a new one and takes the dead one away.
+  * *Mower*: a monkey groundsman crosses the pitch on his yellow ride-on mower during play, slowly,
     looking at nobody, leaving a freshly mown stripe: players get shoved aside, the ball bounces off.
   * *Pigeons*: a flock lands near play and pecks about until the ball or a player comes near, then
     they all take off. Once in three times a single pigeon sits on a crossbar instead, and knocks
@@ -309,24 +313,31 @@ Always on in matches (not in training):
   of them gets the ball a coloured tag with number and speciality appears over his head (at most
   once every 25 s per player).
 * **Stretcher**: after a nasty foul (from behind and carded, about once a match) the victim stays
-  down with stars round his head. Two monkeys come in with a stretcher from the nearest touchline
+  down with stars round his head. Two monkeys (all the support staff are monkeys: stretcher
+  bearers, stewards, ball boy, groundsman and police) come in with a stretcher from the nearest touchline
   and load him; a few steps later he slides off the back and lies there while they walk on with
   the empty stretcher. Then he gets up shaking his fist ("#@!"), the monkeys turn round ("!") and
   run for it, and he chases them off the pitch. Play waits for the whole gag and the camera
-  watches it. His team plays a man down (never fewer than seven).
+  watches it. Then a **substitute** comes on: on that team's bench (a dugout just outside the
+  left touchline, back wall in team colours, three subs sitting) one gets up, walks to the
+  touchline, does a few star jumps and runs on with number 12, 13 or 14. Play waits for him (about
+  4 s, the camera follows). Three substitutions a match; after that the side plays a man down
+  (never fewer than seven).
+* **Knocks**: any other foul leaves the victim hurt for 8-20 s of play: he runs at 82% speed and a
+  small red cross on white shows beside his head until it wears off.
 * **Arrest**: at every sending-off an American police car (the black-and-white cruiser everyone
   knows from the films: white doors and roof, a gold star on the door, a red and blue light bar,
   a push bar, no words) drives on from the nearest touchline and parks beside the player. Two
-  American cops (navy uniform, peaked cap, badge, sunglasses) jump out, cuff him ("CLICK!"),
+  monkey cops (navy uniform, peaked cap, badge, sunglasses) jump out, cuff him ("CLICK!"),
   frog-march him to the back door under an "ARRESTED!" sign, bundle him
   in, climb in after him, the door slams and the car drives off. Like the stretcher, it is a big
   moment: play (and the clock) waits for the whole scene, the camera watches it and the other
   players keep 7 m away.
 
-With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot')`
+With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot' | 'knock')`
 to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,
-a sending-off with arrest, or a shot into the top corner (to watch the net bulge); and
-`'dog' | 'burst' | 'refko' | 'mower' | 'pigeons' | 'bar'` to start a mishap now; `'flair:bicycle'`
+a sending-off with arrest, or a shot into the top corner (to watch the net bulge), or a knock on your player (red cross, slower); and
+`'dog' | 'burst' | 'refko' | 'mower' | 'pigeons' | 'bar' | 'coach'` to start a mishap now; `'flair:bicycle'`
 (also `diving`, `scissor`, `slide`, `firsttime`, `header`) has a team-mate put in the ball for that
 showpiece, already booked; `'added'` jumps to two seconds before the end of the half (to watch
 stoppage time) and `'pens'` levels the score and starts the shoot-out at once.
@@ -345,7 +356,7 @@ CalcioPixel.Tests   xUnit on the Core
 **The C# ↔ JS boundary.** JavaScript keeps the `requestAnimationFrame` loop and calls
 `GameHost.Frame(dt, p1, p2)` (`[JSExport]`) every frame, passing the keys as a bitmask. C# advances
 the simulation and fills a single `double[]` (layout in `RenderLayout.cs`: camera, score, ball,
-weather, holes, fire, language, stoppage time, shoot-out and tutorial state, then from slot
+weather, holes, fire, language, stoppage time, shoot-out and tutorial state, substitutions used (94/95), then from slot
 `PlayersStart` = 96 up to 32 sprites × 8 values for players, cones and scene actors),
 handed over with **one** `[JSImport] Render(Span<double>)` call marshalled as `JSType.MemoryView`:
 a view on WASM memory, no per-sprite copies or serialisation. JS takes a `slice()` and draws. So

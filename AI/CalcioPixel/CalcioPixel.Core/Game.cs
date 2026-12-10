@@ -31,7 +31,7 @@ public sealed class Game
     /// <summary>0 = main menu, 1 = options, 2 = language choice (first run).</summary>
     public int MenuPage { get; private set; }
     /// <summary>Rows on each menu page.</summary>
-    public static readonly int[] PageRows = [6, 7, 3];
+    public static readonly int[] PageRows = [6, 5, 3];
     /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
     public static readonly bool TwoPlayersEnabled = false;
     /// <summary>Main-page items in row order (item ids as in Activate: 2 = 2 PLAYERS).</summary>
@@ -179,7 +179,7 @@ public sealed class Game
         else if (fire) Activate(MenuIndex, 1);
     }
 
-    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] == 3, 1 => row < 6, _ => false };
+    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] == 3, 1 => row < 4, _ => false };
 
     private void OpenPage(int page, int index)
     {
@@ -195,8 +195,9 @@ public sealed class Game
     {
         if (weather >= 0 && weather < Enum.GetValues<Weather>().Length) OptWeather = (Weather)weather;
         OptLongPitch = longPitch;
-        OptHoles = holes;
-        OptFireBall = fireBall;
+        // Holes and the fireball used to be options of their own; now they come as mishaps, so an old
+        // save that had them on must not leave them on for good with no row to turn them off.
+        OptHoles = OptFireBall = false;
         if (mishaps >= 0 && mishaps < Enum.GetValues<Mishaps>().Length) OptMishaps = (Mishaps)mishaps;
         int d = Array.IndexOf(Durations, durationMinutes);
         if (d >= 0) DurationIndex = d;
@@ -233,13 +234,12 @@ public sealed class Game
             case 1:
                 switch (item)
                 {
+                    // Holes and the fireball are mishaps now (with the dog, the mower...), not rows of their own.
                     case 0: OptWeather = (Weather)Step((int)OptWeather, Enum.GetValues<Weather>().Length, side); break;
                     case 1: OptLongPitch = !OptLongPitch; break;
-                    case 2: OptHoles = !OptHoles; break;
-                    case 3: OptFireBall = !OptFireBall; break;
-                    case 4: OptMishaps = (Mishaps)Step((int)OptMishaps, Enum.GetValues<Mishaps>().Length, side); break;
-                    case 5: Language = Step(Language, LanguageCount, side); break;
-                    case 6: OpenPage(0, MainRow(4)); break;
+                    case 2: OptMishaps = (Mishaps)Step((int)OptMishaps, Enum.GetValues<Mishaps>().Length, side); break;
+                    case 3: Language = Step(Language, LanguageCount, side); break;
+                    case 4: OpenPage(0, MainRow(4)); break;
                 }
                 break;
             default:
@@ -408,6 +408,8 @@ public sealed class Game
         buf[RenderLayout.AddedMinutes] = m.AddedMinutes;
         buf[RenderLayout.HalfProgress] = m.HalfProgress;
         buf[RenderLayout.AddedProgress] = m.AddedProgress;
+        buf[RenderLayout.SubsUsedA] = m.Teams[0].SubsUsed;
+        buf[RenderLayout.SubsUsedB] = m.Teams[1].SubsUsed;
         buf[RenderLayout.ShootKicksA] = m.ShootKicks[0];
         buf[RenderLayout.ShootGoalsA] = m.ShootGoals[0];
         buf[RenderLayout.ShootResultsA] = m.ShootResults[0];
@@ -473,6 +475,7 @@ public sealed class Game
             if (p.State == PlayerState.Celebrating) flags |= RenderLayout.FlagCelebrating;
             if (m.Ball.Owner == p) flags |= RenderLayout.FlagHasBall;
             if (p.InHole) flags |= RenderLayout.FlagInHole;
+            if (p.Hurt > 0f) flags |= RenderLayout.FlagHurt;
 
             int marker = 0;
             if (p.Team.Human?.Controlled == p) marker = p.Team.Human.Index + 1;

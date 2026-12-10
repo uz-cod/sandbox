@@ -359,6 +359,84 @@ public class SceneTests
     }
 
     [Fact]
+    public void After_the_stretcher_a_substitute_gets_off_the_bench_warms_up_and_comes_on_while_play_waits()
+    {
+        var m = Open();
+        var offender = m.Teams[0].Roster[3];
+        var victim = m.Teams[1].Roster[9];
+        victim.Pos = new Vector2(-8f, 10f);
+        offender.Pos = new Vector2(-8f, 11.2f);
+        m.CommitFoul(offender, victim, fromBehind: true, CardKind.Yellow);
+        for (int i = 0; i < 60 * 30 && m.Scenes.Count > 0; i++) m.Step(Buttons.None, Buttons.None);
+
+        var sub = Assert.IsType<SubstitutionGag>(Assert.Single(m.Gags, g => g is SubstitutionGag));
+        Assert.Equal(1, m.Teams[1].SubsUsed);
+        Assert.Equal(12, victim.Number);                       // a fresh man, a new number
+        Vector2 seat = sub.W.Pos;
+        Assert.True(seat.X < -Pitch.HalfWidth - 3f, "he starts on the bench");
+        bool warmed = false;
+        for (int i = 0; i < 60 * 20 && m.Gags.Contains(sub); i++)
+        {
+            Assert.True(m.SceneRunning, "the free kick waits for the substitution");
+            Assert.Equal(10, m.Teams[1].Players.Length);
+            warmed |= sub.WarmingUp;
+            m.Step(Buttons.None, Buttons.None);
+        }
+        Assert.True(warmed);
+        Assert.DoesNotContain(sub, m.Gags);
+        Assert.Equal(11, m.Teams[1].Players.Length);           // back to eleven
+        Assert.Contains(victim, m.Teams[1].Players);
+        Assert.True(victim.Pos.X > -Pitch.HalfWidth, "he is on the pitch");
+        Assert.False(m.SceneRunning);
+    }
+
+    [Fact]
+    public void Only_three_substitutes_then_his_side_plays_a_man_short()
+    {
+        var m = Open();
+        var team = m.Teams[1];
+        team.SubsUsed = Match.MaxSubs;
+        var offender = m.Teams[0].Roster[3];
+        var victim = team.Roster[9];
+        victim.Pos = new Vector2(-8f, 10f);
+        offender.Pos = new Vector2(-8f, 11.2f);
+        m.CommitFoul(offender, victim, fromBehind: true, CardKind.Yellow);
+        for (int i = 0; i < 60 * 40 && (m.Scenes.Count > 0 || m.Gags.Count > 0); i++) m.Step(Buttons.None, Buttons.None);
+        Assert.Equal(10, team.Players.Length);
+    }
+
+    [Fact]
+    public void A_fouled_player_who_gets_up_has_a_knock_and_is_slower_for_a_while()
+    {
+        var m = Open();
+        var offender = m.Teams[0].Roster[3];
+        var victim = m.Teams[1].Roster[9];
+        victim.Pos = new Vector2(-8f, 10f);
+        offender.Pos = new Vector2(-8f, 11.2f);
+        m.CommitFoul(offender, victim, fromBehind: false, CardKind.None);
+        Assert.InRange(victim.Hurt, 8f, 20f);
+        Assert.Contains(victim, m.Teams[1].Players);   // no stretcher: he plays on
+
+        // Same match, same moment, with and without the knock: he covers less ground with it.
+        float Run(bool hurt)
+        {
+            var t = Open();
+            var p = t.Teams[1].Roster[9];
+            p.Hurt = hurt ? 10f : 0f;
+            Vector2 start = p.Pos;
+            float dist = 0f;
+            for (int i = 0; i < 60 * 3; i++)
+            {
+                Vector2 before = p.Pos;
+                t.Step(Buttons.None, Buttons.None);
+                dist += Vector2.Distance(before, p.Pos);
+            }
+            return dist;
+        }
+        Assert.True(Run(true) < Run(false) * 0.95f, $"{Run(true)} vs {Run(false)}");
+    }
+
+    [Fact]
     public void Debug_commands_trigger_the_oddities()
     {
         var g = new Game();

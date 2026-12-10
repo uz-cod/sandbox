@@ -15,12 +15,12 @@ const L = {
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
   HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69, OptMishaps: 70,
   FlairKind: 71, FlairX: 72, FlairY: 73, FlairZ: 74, FlairAge: 75, ExitAsk: 76, FlairReady: 77,
-  KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
+  KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, SubsUsedA: 94, SubsUsedB: 95, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
   ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
   TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
   PlayersStart: 96, Stride: 8,
 };
-const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024 };
+const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
 /** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
 const FLAIR = { Bicycle: 1, DivingHeader: 2, Scissor: 3, SlideFinish: 4, FirstTime: 5, JumpHeader: 6 };
 const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6, Van: 7,
@@ -28,7 +28,7 @@ const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser
 const REF_STATE = { Normal: 0, Down: 1, Dizzy: 2, Pointing: 3 };
 const MOOD = { Calm: 0, Joy: 1, Rage: 2, Shout: 3 };
 const ARREST = { VanIn: 0, CopsOut: 1, Cuffing: 2, Escort: 3, Boarding: 4, VanOut: 5 };   // Scene arrest phases
-const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3 };   // Scene.StretcherStage
+const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3, SubWalk: 4, WarmUp: 5 };   // Scene.StretcherStage, then a substitute's
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128, Bang: 256, Flair: 512 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
 
@@ -184,10 +184,12 @@ function drawGallery(time) {
     ['PALLA BUCATA', (x, y) => drawBallBoy(x, y, dir, walk, 2, time)],
     ['POLIZIOTTO', (x, y) => drawMonkey(x, y, dir, walk, 0, time, 'cop')],
     ['TOSAERBA', (x, y) => drawMower(x, y, dir, time)],
-    ['ALLENATORE', (x, y) => drawCoach(x, y, 0, 0, 0, MOOD.Shout, time)],
     ['BARELLIERE', (x, y) => drawMonkey(x, y, dir, walk, 0, time)],
+    ['ALLENATORE', (x, y) => drawCoach(x, y, 0, 0, 0, MOOD.Shout, time)],
+    ['RISCALDAMENTO', (x, y) => { const up = Math.floor(time * 7) % 2; drawStanding(x, y - up * 2, 0, up ? 1 : 3, up ? F.Celebrating : 0, KITS[0], SKINS[1], HAIRS[1]); }],
+    ['ACCIACCATO', (x, y) => drawPlayer(x, y, 1, dir, walk, F.Hurt, 7, 0, 0)],
   ];
-  const cols = 4, cw = VW / cols / k, rh = VH / 2 / k;
+  const cols = 5, cw = VW / cols / k, rh = VH / 2 / k;
   items.forEach(([label, fn], i) => {
     const cx = Math.round((i % cols + 0.5) * cw), cy = Math.round((Math.floor(i / cols) + 0.75) * rh);
     ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -531,6 +533,7 @@ function draw(f) {
   drawGoal(-1, time);
   drawHoles(f, time);
   drawMownStripes(f);
+  if (!f[L.Training]) drawBenches(f);
 
   // Gather sprites and draw them back to front.
   const n = f[L.PlayerCount];
@@ -988,6 +991,35 @@ function drawMower(sx, sy, dir, time) {
   if (Math.floor(time * 6) % 2) R(-8, sy - 10, 1, 1, 'rgba(200,200,200,0.7)');   // exhaust puff
 }
 
+// The two benches, on the left past the coaches, level with each side's own half: a dugout with a
+// clear roof, the substitutes still sitting there in their kit (one fewer for each one used).
+function drawBenches(f) {
+  const upA = f[L.TeamAAttacksUp];
+  for (let t = 0; t < 2; t++) {
+    const sign = (t === 0) === !!upA ? 1 : -1;     // own goal at the bottom (+y) for the side attacking up
+    const cx = -HW - 4.4, cy = sign * 15;
+    const x0 = SX(cx - 0.9), y0 = SY(cy - 3.0), w = Math.round(1.8 * S), h = Math.round(6 * S);
+    if (x0 > VW || x0 + w < 0 || y0 > VH || y0 + h < 0) continue;
+    rectPx(x0, y0, w, h, '#3a3f4a');                         // floor
+    rectPx(x0, y0, 2, h, KITS[t].shade);                      // back wall, team colour
+    const used = f[t === 0 ? L.SubsUsedA : L.SubsUsedB];
+    for (let seat = 0; seat < 3; seat++) {
+      const sy = SY(cy + (seat - 1) * 1.6), sx = x0 + 4;
+      rectPx(sx - 1, sy - 2, 3, 4, '#1c1f26');                // seat
+      if (seat < used) continue;                              // he has gone on
+      const k = KITS[t], skin = SKINS[(seat * 5 + t) % SKINS.length];
+      rectPx(sx, sy - 2, 3, 3, k.shirt);                      // sitting: shirt, shorts on the knees, head
+      rectPx(sx + 2, sy - 2, 1, 3, k.shade);
+      rectPx(sx + 3, sy - 1, 2, 2, k.shorts);
+      rectPx(sx, sy - 5, 3, 3, skin);
+      rectPx(sx, sy - 5, 3, 1, HAIRS[(seat * 3 + t) % HAIRS.length]);
+    }
+    rectPx(x0 - 1, y0 - 1, w + 2, 1, 'rgba(210,230,255,0.55)');   // clear roof, edge on
+    ctx.fillStyle = 'rgba(190,215,240,0.18)';
+    ctx.fillRect(x0 - 1, y0, w + 2, h);
+  }
+}
+
 function drawMownStripes(f) {
   for (let i = 0; i < f[L.PlayerCount]; i++) {
     const o = L.PlayersStart + i * L.Stride;
@@ -1194,6 +1226,19 @@ function drawActor(f, o, time) {
       break;
     }
     case ACTOR.Chaser: {
+      if (stage === STAGE.WarmUp) {
+        // The substitute warming up on the touchline: star jumps, arms up and down.
+        const up = Math.floor(time * 7) % 2;
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(sx - 1, sy, 4, 1);
+        drawStanding(sx, sy - up * 2, 0, up ? 1 : 3, up ? F.Celebrating : 0, KITS[team], skin, hair);
+        break;
+      }
+      if (stage === STAGE.SubWalk) {
+        shadow(sx, sy);
+        drawStanding(sx, sy, dir, frameNo, 0, KITS[team], skin, hair);
+        break;
+      }
       // Back on his feet and furious: fist in the air, cursing, after the monkeys.
       shadow(sx, sy);
       const running = stage === STAGE.Chase;
@@ -1428,6 +1473,15 @@ function drawPlayer(sx, sy, team, dir, frameNo, flags, number, slot, power, read
     drawLying(sx, sy, dir, flags, kit, skin, hair);
   } else {
     drawStanding(sx, sy, dir, frameNo, flags, kit, skin, hair);
+  }
+
+  if ((flags & F.Hurt) && !(flags & (F.Sliding | F.Down | F.Diving)) && !flair) {
+    // Took a knock: a little red cross on white beside his head, while he is slower.
+    const cx = sx + 5, cy = sy - 15;
+    rectPx(cx - 2, cy - 1, 5, 3, '#ffffff');
+    rectPx(cx - 1, cy - 2, 3, 5, '#ffffff');
+    rectPx(cx - 1, cy, 3, 1, '#e3262b');
+    rectPx(cx, cy - 1, 1, 3, '#e3262b');
   }
 
   if (marker) {
@@ -1893,11 +1947,9 @@ function drawMenu(f, time) {
   const items = page === 0 ? (f[L.TwoPlayers] ? [0, 1, 2, 6, 3, 4, 5] : [0, 1, 6, 3, 4, 5]).map(i => tx.main(f[L.Duration])[i]) : page === 1 ? [
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
     `${rows[1]}: ${yesNo(f[L.OptLong])}`,
-    `${rows[2]}: ${yesNo(f[L.OptHoles])}`,
-    `${rows[3]}: ${yesNo(f[L.OptFire])}`,
-    `${rows[4]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
-    `${rows[5]}: < ${tx.langName} >`,
-    rows[6],
+    `${rows[2]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
+    `${rows[3]}: < ${tx.langName} >`,
+    rows[4],
   ] : langNames;
   const sel = f[L.MenuIndex];
   items.forEach((s, i) => {

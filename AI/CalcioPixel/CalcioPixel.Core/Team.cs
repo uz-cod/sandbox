@@ -59,6 +59,15 @@ public sealed class Team
         Refresh();
     }
 
+    /// <summary>Substitutes used (they come on after a stretcher).</summary>
+    public int SubsUsed;
+
+    internal void BringBack(Player p)
+    {
+        p.SentOff = false;
+        Refresh();
+    }
+
     internal void MakeCones(IReadOnlyList<Vector2> spots)
     {
         for (int i = 1; i < Roster.Length; i++)

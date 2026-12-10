@@ -112,20 +112,20 @@ public class TouchTests
         // OPTIONS page and back.
         g.MenuTouch(options, 1);
         Assert.Equal(1, g.MenuPage);
+        g.MenuTouch(1, 1);
+        Assert.True(g.OptLongPitch);
         g.MenuTouch(2, 1);
-        Assert.True(g.OptHoles);
-        g.MenuTouch(4, 1);
         Assert.Equal(Mishaps.Often, g.OptMishaps);   // now and then -> often
-        g.MenuTouch(5, 1);
+        g.MenuTouch(3, 1);
         Assert.Equal(2, g.Language);          // English -> Spanish
-        g.MenuTouch(6, 1);
+        g.MenuTouch(4, 1);
         Assert.Equal(0, g.MenuPage);
         Assert.Equal(options, g.MenuIndex);
 
         g.MenuTouch(1, 0);
         Assert.Equal(GameScreen.Match, g.Screen);
         Assert.Equal(1, g.Humans);
-        Assert.True(g.Match!.Options.Holes);
+        Assert.True(g.Match!.Options.LongPitch);
         Assert.Equal(Mishaps.Often, g.Match.Options.Mishaps);
         Assert.False(g.Match.Training);
     }
@@ -164,7 +164,7 @@ public class TouchTests
         var g = new Game();
         g.SetOptions((int)Weather.Mud, true, true, false, 6);
         Assert.Equal(Weather.Mud, g.OptWeather);
-        Assert.True(g.OptLongPitch && g.OptHoles && !g.OptFireBall);
+        Assert.True(g.OptLongPitch && !g.OptHoles && !g.OptFireBall);   // holes and fire are mishaps now: an old save cannot turn them on
         Assert.Equal(6, Game.Durations[g.DurationIndex]);
         g.SetOptions(99, false, false, false, 7);
         Assert.Equal(Weather.Mud, g.OptWeather);

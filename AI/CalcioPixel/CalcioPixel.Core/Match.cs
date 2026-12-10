@@ -141,7 +141,9 @@ public sealed partial class Match
     private float _traitTimer;
     private float _elapsed;
 
-    private static float SpeedFactor(Player p) => p.Trait == Trait.Winger ? 1.1f : 1f;
+    /// <summary>Knocked players run at this fraction of their speed (see <see cref="Player.Hurt"/>).</summary>
+    public const float HurtSpeed = 0.82f;
+    private static float SpeedFactor(Player p) => (p.Trait == Trait.Winger ? 1.1f : 1f) * (p.Hurt > 0f ? HurtSpeed : 1f);
 
     // ------------------------------------------------------------------ fire ball
 
@@ -150,6 +152,14 @@ public sealed partial class Match
     private float _fireTimer = 25f;
 
     private bool Burning => Fire == FireState.Burning;
+
+    /// <summary>The fireball as a mishap: it starts smoking now, burns once, and that is it.</summary>
+    private void LightFireBall()
+    {
+        if (Fire != FireState.None) return;
+        Fire = FireState.Smoking;
+        _fireTimer = FireSmoke;
+    }
 
     /// <summary>Now and then the ball smokes, then catches fire for a few seconds: whoever touches it is booked.</summary>
     private void UpdateFire()
@@ -672,6 +682,8 @@ public sealed partial class Match
         // About one in three of those (forced from the debug page): roughly one stretcher a match.
         if (fromBehind && card != CardKind.None && team.Players.Length > 7 && !Training
             && (forceCard != null || _rng.NextSingle() < 0.35f)) Injure(victim);
+        // Otherwise he gets up with a knock: a bit slower for a while (8-20 s of play).
+        else if (!Training) victim.Hurt = MathF.Max(victim.Hurt, 8f + 12f * _rng.NextSingle());
     }
 
     // ------------------------------------------------------------------ scenes
@@ -712,7 +724,11 @@ public sealed partial class Match
         for (int i = _scenes.Count - 1; i >= 0; i--)
         {
             _scenes[i].Step(Dt);
-            if (_scenes[i].Done) _scenes.RemoveAt(i);
+            if (_scenes[i].Done)
+            {
+                if (_scenes[i].Kind == SceneKind.Stretcher) StartSubstitution(_scenes[i].Who);
+                _scenes.RemoveAt(i);
+            }
         }
     }
 
@@ -1518,6 +1534,7 @@ public sealed partial class Match
     {
         p.NoTouch = MathF.Max(0f, p.NoTouch - Dt);
         p.Stun = MathF.Max(0f, p.Stun - Dt);
+        if (p.Hurt > 0f && Phase == MatchPhase.Play) p.Hurt = MathF.Max(0f, p.Hurt - Dt);
         p.StateTimer += Dt;
     }
 
@@ -2441,6 +2458,10 @@ public sealed partial class Match
             case "mower": StartMishap(MishapKind.Mower); break;
             case "pigeons": StartPigeons(); break;
             case "coach": StartCoachRant(); break;
+            case "knock":
+                // Your man takes a knock: slower for a while, red cross over his head.
+                if (Teams[0].Human?.Controlled is { } kp) kp.Hurt = 15f;
+                break;
             case "bar": StartBarPigeon(); break;
             case "barhere":
                 // A pigeon on the crossbar of the goal you attack, right where "barshot" aims.

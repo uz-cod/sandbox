@@ -82,6 +82,9 @@ public static class RenderLayout
     public const int HalfProgress = 92;  // 0-1 through the regular time of the half (HUD time indicator)
     public const int AddedProgress = 93; // 0-1 through the added time
 
+    public const int SubsUsedA = 94;     // substitutes used by each side (the bench shows the rest)
+    public const int SubsUsedB = 95;
+
     public const int PlayersStart = 96;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
@@ -99,11 +102,15 @@ public static class RenderLayout
     public const int FlagInHole = 128;
     /// <summary>Doing a showpiece: marker slot = human (0-2) + 4 * FlairKind + 64 * animation stage (0-3).</summary>
     public const int FlagFlair = 512;
+    /// <summary>Took a knock from a foul: a little red cross over his head while he is slower.</summary>
+    public const int FlagHurt = 2048;
     /// <summary>
     /// A scene actor, not a player: the kind is in the marker slot (low 4 bits), plus 16 when the
     /// injured man is on the stretcher / the player is in handcuffs, plus 32 * the scene phase.
     /// </summary>
     public const int FlagActor = 256;
+    /// <summary>Chaser stages past the stretcher's: a substitute walking from the bench, warming up.</summary>
+    public const int StageSubWalk = 4, StageWarmUp = 5;
     public const int ActorMonkey = 1, ActorStretcher = 2, ActorInjured = 3, ActorCop = 4, ActorArrested = 5, ActorChaser = 6, ActorVan = 7;
     /// <summary>
     /// Referee: flag = holding up a card (number = 1 yellow, 2 red), phase = <see cref="RefereeState"/>.
