@@ -1,0 +1,91 @@
+@inherits StoreComponent
+@* Fix a diary entry after the fact: name, calories (estimates) or grams (weighed foods), meal. *@
+
+<div class="sheet-backdrop" @onclick="OnClose"></div>
+<div class="sheet" role="dialog" aria-label="Correggi">
+    <div class="sheet-grip"></div>
+    <button class="sheet-close" @onclick="OnClose" aria-label="Chiudi">✕</button>
+    <h2>Correggi</h2>
+    @if (Entry.Photo is not null)
+    {
+        <img class="thumb big" src="@Entry.Photo" alt="" />
+    }
+    <label>Cos'era?
+        <input @bind="name" @bind:event="oninput" maxlength="60" />
+    </label>
+    @if (Entry.IsEstimate)
+    {
+        @if (Entry.Photo is not null)
+        {
+            <DishSuggestions Query="@(name == Entry.FoodName || name == "📷 " + picked?.Name ? "" : name.Replace("📷", ""))" Recent="[]" OnPick="Pick" />
+        }
+        <KcalEditor @bind-Value="kcal" />
+    }
+    else
+    {
+        <div class="grams">
+            <button class="icon" @onclick="() => grams = Math.Max(1, grams - 10)">−</button>
+            <input type="number" inputmode="decimal" min="1" @bind="grams" @bind:event="oninput" />
+            <span>g</span>
+            <button class="icon" @onclick="() => grams += 10">+</button>
+        </div>
+        <p class="big-number center">@Fmt.Kcal(Entry.KcalPer100 * grams / 100)<small> kcal</small></p>
+    }
+    <MealPicker @bind-Value="meal" />
+    <div class="actions">
+        <button class="ghost" @onclick="DeleteAsync">Elimina</button>
+        <button class="primary" disabled="@(string.IsNullOrWhiteSpace(name) || (Entry.IsEstimate ? kcal <= 0 : grams <= 0))" @onclick="SaveAsync">Salva</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MealEntry Entry { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string name = "";
+    private int kcal;
+    private double grams;
+    private MealType meal;
+    private Dish? picked;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        name = Entry.FoodName;
+        kcal = (int)Math.Round(Entry.Totals.Kcal);
+        grams = Entry.Grams;
+        meal = Entry.Meal;
+    }
+
+    private void Pick(Dish dish)
+    {
+        picked = dish;
+        name = "📷 " + dish.Name;
+        kcal = Dishes.KcalFor(dish, PortionSize.Normal);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (picked is not null)
+        {
+            // A different dish: take its macro split too, keep the photo.
+            var fresh = Dishes.ToEntry(picked, PortionSize.Normal, kcal, Entry.Date, meal, Entry.Photo);
+            (Entry.KcalPer100, Entry.ProteinPer100, Entry.CarbsPer100, Entry.FatPer100, Entry.Grams) =
+                (fresh.KcalPer100, fresh.ProteinPer100, fresh.CarbsPer100, fresh.FatPer100, fresh.Grams);
+            Dishes.Touch(State.RecentDishes, picked);
+        }
+        Entry.FoodName = name.Trim();
+        Entry.Meal = meal;
+        if (Entry.IsEstimate) Entry.SetKcal(kcal);
+        else Entry.Grams = grams;
+        await Store.SaveAsync();
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        State.Meals.Remove(Entry);
+        await Store.SaveAsync();
+        await OnClose.InvokeAsync();
+    }
+}

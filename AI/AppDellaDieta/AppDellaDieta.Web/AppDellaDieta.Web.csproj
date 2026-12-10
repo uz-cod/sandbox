@@ -15,6 +15,35 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" PrivateAssets="all" />
   </ItemGroup>
 
+  <!--
+    Version line shown in the app: v1.0.<revision> · <build date>. Revision = commits touching AI/AppDellaDieta
+    (+1 when the working tree there has uncommitted changes), as UZ Soccer does. Written to a generated C# file,
+    so no reflection (trimming-safe). Without git (e.g. a source zip) the revision is 0.
+  -->
+  <Target Name="DietaBuildInfo" BeforeTargets="CoreCompile">
+    <Exec Command="git rev-list --count HEAD -- ." WorkingDirectory="$(MSBuildProjectDirectory)/.." ConsoleToMSBuild="true"
+          StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="DietaCommits" />
+    </Exec>
+    <Exec Command="git status --porcelain -- ." WorkingDirectory="$(MSBuildProjectDirectory)/.." ConsoleToMSBuild="true"
+          StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="DietaDirty" />
+    </Exec>
+    <PropertyGroup>
+      <DietaCommits Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(DietaCommits)', '^\d+$'))">0</DietaCommits>
+      <DietaRevision>$(DietaCommits)</DietaRevision>
+      <DietaRevision Condition="'$(DietaDirty)' != ''">$([MSBuild]::Add($(DietaCommits), 1))</DietaRevision>
+      <DietaBuildDate>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</DietaBuildDate>
+      <DietaBuildInfoFile>$(IntermediateOutputPath)BuildInfo.g.cs</DietaBuildInfoFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(DietaBuildInfoFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace AppDellaDieta.Web%3B;internal static class BuildInfo { public const string Version = &quot;v1.0.$(DietaRevision)&quot;%3B public const string Date = &quot;$(DietaBuildDate)&quot;%3B }" />
+    <ItemGroup>
+      <Compile Include="$(DietaBuildInfoFile)" />
+      <FileWrites Include="$(DietaBuildInfoFile)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\AppDellaDieta.Core\AppDellaDieta.Core.csproj" />
   </ItemGroup>

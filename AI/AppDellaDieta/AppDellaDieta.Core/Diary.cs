@@ -32,6 +32,26 @@ public sealed class MealEntry
         KcalPer100 * Grams / 100, ProteinPer100 * Grams / 100,
         CarbsPer100 * Grams / 100, FatPer100 * Grams / 100);
 
+    /// <summary>
+    /// Sets the entry's total calories, scaling protein, carbs and fat with them (the split stays the same).
+    /// Weighed entries keep their grams and change the per-100 g values: it is a correction, not a new food.
+    /// </summary>
+    public void SetKcal(double kcal)
+    {
+        kcal = Math.Max(0, kcal);
+        if (Grams <= 0) Grams = 100;
+        var current = Totals.Kcal;
+        if (current > 0)
+        {
+            var k = kcal / current;
+            KcalPer100 *= k; ProteinPer100 *= k; CarbsPer100 *= k; FatPer100 *= k;
+        }
+        else
+        {
+            KcalPer100 = kcal * 100 / Grams;
+        }
+    }
+
     public static MealEntry From(Food food, DateOnly date, MealType meal, double grams) => new()
     {
         Date = date, Meal = meal, FoodName = food.Name, Grams = grams,

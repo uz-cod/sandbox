@@ -28,14 +28,14 @@
         </div>
         @foreach (var item in items)
         {
-            <div class="entry">
+            <div class="entry editable" @onclick="() => editing = item" title="Tocca per correggere">
                 @if (item.Photo is not null)
                 {
                     <img class="thumb" src="@item.Photo" alt="" />
                 }
                 <div><b>@item.FoodName</b><span class="muted">@(item.IsEstimate ? "stima" : $"{Math.Round(item.Grams)} g")</span></div>
                 <span>@Fmt.Kcal(item.Totals.Kcal)</span>
-                <button class="icon del" @onclick="() => RemoveAsync(item)" aria-label="Elimina @item.FoodName">✕</button>
+                <button class="icon del" @onclick="() => RemoveAsync(item)" @onclick:stopPropagation="true" aria-label="Elimina @item.FoodName">✕</button>
             </div>
         }
     </section>
@@ -44,6 +44,11 @@
 @if (adding is { } m)
 {
     <AddFood Day="day" Meal="m" OnClose="() => adding = null" OnPhoto="() => { photoMeal = m; adding = null; }" />
+}
+
+@if (editing is { } e)
+{
+    <EntryEditor Entry="e" OnClose="() => editing = null" />
 }
 
 @if (photoMeal is { } pm)
@@ -55,6 +60,7 @@
     private DateOnly day;
     private MealType? adding;
     private MealType? photoMeal;
+    private MealEntry? editing;
 
     protected override void OnInitialized()
     {

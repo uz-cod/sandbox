@@ -11,6 +11,7 @@
         <button class="primary" type="submit" disabled="@string.IsNullOrWhiteSpace(name)">Entra</button>
     </form>
     <p class="hint">Nessuna password: il nome resta solo su questo dispositivo.</p>
+    <p class="version">@BuildInfo.Version · @BuildInfo.Date</p>
 </div>
 
 @code {
