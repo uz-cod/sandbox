@@ -27,7 +27,7 @@ const FLAIR = { Bicycle: 1, DivingHeader: 2, Scissor: 3, SlideFinish: 4, FirstTi
 const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser: 6, Van: 7,
   Referee: 8, Coach: 9, Dog: 10, Steward: 11, BallBoy: 12, Mower: 13, Pigeon: 14, BurstBall: 15 };
 const REF_STATE = { Normal: 0, Down: 1, Dizzy: 2, Pointing: 3 };
-const MOOD = { Calm: 0, Joy: 1, Rage: 2, Shout: 3 };
+const MOOD = { Calm: 0, Joy: 1, Rage: 2, Shout: 3, Jacket: 7 };   // Jacket: not a mood, a flung jacket (RenderLayout.CoachJacket)
 const ARREST = { VanIn: 0, CopsOut: 1, Cuffing: 2, Escort: 3, Boarding: 4, VanOut: 5 };   // Scene arrest phases
 const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3, SubWalk: 4, WarmUp: 5 };   // Scene.StretcherStage, then a substitute's
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128, Bang: 256, Flair: 512 };
@@ -963,10 +963,34 @@ function drawReferee(sx, sy, dir, frameNo, state, card, cardUp, time) {
   }
 }
 
-function drawCoach(sx, sy, team, dir, frameNo, mood, time) {
+/** A coach's jacket, flung in a rant: tumbling through the air, then lying crumpled on the grass. */
+function drawJacket(sx, sy, team, z, landed, frame) {
+  const k = KITS[team], dark = '#1a1a1a', lining = k.shade;
+  if (landed) {
+    // Crumpled on the grass: body, a sleeve flung out, the lining showing.
+    rectPx(sx - 3, sy - 2, 6, 3, dark);
+    rectPx(sx - 5, sy - 1, 2, 1, dark);
+    rectPx(sx + 3, sy, 3, 1, dark);
+    rectPx(sx - 1, sy - 1, 2, 2, lining);
+    return;
+  }
+  const lift = Math.round(z * S);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(sx - 2, sy, 5, 1);
+  const y = sy - lift;
+  // Four tumble frames: spread out, edge on, upside down, sleeves flapping.
+  if (frame === 0) { rectPx(sx - 3, y - 3, 6, 3, dark); rectPx(sx - 5, y - 3, 2, 1, dark); rectPx(sx + 3, y - 3, 2, 1, dark); rectPx(sx - 1, y - 2, 2, 1, lining); }
+  else if (frame === 1) { rectPx(sx - 1, y - 5, 2, 5, dark); rectPx(sx, y - 4, 1, 2, lining); }
+  else if (frame === 2) { rectPx(sx - 3, y - 3, 6, 3, lining); rectPx(sx - 3, y - 3, 6, 1, dark); rectPx(sx - 5, y - 1, 2, 1, dark); }
+  else { rectPx(sx - 2, y - 4, 4, 4, dark); rectPx(sx - 4, y - 5, 2, 1, dark); rectPx(sx + 2, y - 2, 2, 1, dark); }
+}
+
+function drawCoach(sx, sy, team, dir, frameNo, mood, time, shirtsleeves = false) {
   const k = KITS[team];
   const skin = team ? '#c68642' : '#f1c27d', hair = team ? '#111111' : '#9a9a9a';
-  const suit = { shirt: k.shade, shade: '#1a1a1a', trim: '#ffffff', shorts: '#2b2b33', shortsShade: '#1c1c22', socks: '#111111', legs: '#2b2b33' };
+  const jacket = { shirt: k.shade, shade: '#1a1a1a', trim: '#ffffff', shorts: '#2b2b33', shortsShade: '#1c1c22', socks: '#111111', legs: '#2b2b33' };
+  // Once he has flung his jacket, a white shirt (tie still on) for the rest of the match.
+  const suit = shirtsleeves ? { ...jacket, shirt: '#f2f2f2', shade: '#c9ced8' } : jacket;
   if (mood === MOOD.Joy) {
     // Jumping for joy, arms in the air.
     const lift = Math.round(Math.abs(Math.sin(time * 9)) * 5);
@@ -1396,7 +1420,8 @@ function drawActor(f, o, time) {
       drawReferee(sx, sy, dir, frameNo, phase, number, loaded, time);
       break;
     case ACTOR.Coach:
-      drawCoach(sx, sy, team, dir, frameNo, phase, time);
+      if (phase === MOOD.Jacket) drawJacket(sx, sy, team, number / 10, loaded, stage);
+      else drawCoach(sx, sy, team, dir, frameNo, phase, time, loaded);
       break;
     case ACTOR.Dog:
       drawDog(sx, sy, dir, frameNo, phase === 1, time);
@@ -1946,37 +1971,24 @@ function drawClock(f, time, clock, withBar) {
 
 // HOW TO PLAY: the caption of the scene on show, with how to do it on this device, and progress.
 /**
- * HOW TO PLAY teaser: a white flash at each cut, then the gag's name pops up at the top on a comic
- * starburst, a little tilted, like a trailer.
+ * HOW TO PLAY teaser: a quick light flash at each cut, then the gag's name on a dark band across the
+ * top, sliding in from the side, with a thin yellow rule under it.
  */
 function drawTeaserCaption(f) {
   const clip = f[L.TeaserClip], t = f[L.TeaserTime];
   if (!clip) return;
-  if (t < 0.18) { ctx.fillStyle = `rgba(255,255,255,${(0.85 * (1 - t / 0.18)).toFixed(2)})`; ctx.fillRect(0, 0, VW, VH); }
+  if (t < 0.12) { ctx.fillStyle = `rgba(255,255,255,${(0.35 * (1 - t / 0.12)).toFixed(2)})`; ctx.fillRect(0, 0, VW, VH); }
   const caption = T().tutorial.clips?.[clip - 1] ?? '';
-  const fit = Math.max(1, Math.min(3, Math.floor((VW - 44) / textWidth(caption, 1))));
-  const scale = t < 0.08 ? 1 : t < 0.16 ? Math.min(fit + 1, Math.floor((VW - 8) / textWidth(caption, 1))) : fit;   // pops in, overshoots, settles
-  const w = textWidth(caption, scale), cx = VW / 2, cy = 34;
-  // The starburst: a jagged ring of spikes round the words, in yellow over red.
-  const rx = w / 2 + 24, ry = 7 * scale / 2 + 11, spikes = 20, wob = Math.sin(t * 20) * 0.04;
-  const burst = (k, color) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    for (let i = 0; i < spikes * 2; i++) {
-      const a = (i / (spikes * 2)) * Math.PI * 2 + wob, r = (i % 2 ? 0.78 : 1) * k;
-      ctx.lineTo(Math.round(cx + Math.cos(a) * rx * r), Math.round(cy + Math.sin(a) * ry * r));
-    }
-    ctx.closePath();
-    ctx.fill();
-  };
-  burst(1.08, '#000000');
-  burst(1, '#e3262b');
-  burst(0.84, '#ffe14d');
-  const jiggle = t < 0.4 ? Math.round(Math.sin(t * 60) * 1) : 0;
-  text(caption, Math.round(cx - w / 2) + jiggle, Math.round(cy - 7 * scale / 2), '#e3262b', scale, '#000');
-  // Shot counter, small, top right: the trailer goes on.
+  const scale = Math.max(1, Math.min(2, Math.floor((VW - 40) / textWidth(caption, 1))));
+  const w = textWidth(caption, scale), y0 = 22, h = 7 * scale + 10;
+  const slide = Math.min(1, t / 0.18), ease = 1 - (1 - slide) * (1 - slide);
+  const x = Math.round((VW - w) / 2 - (1 - ease) * (VW / 2 + w));
+  rectPx(0, y0, VW, h, 'rgba(0,0,0,0.6)');
+  rectPx(Math.round((VW - w) / 2) - 6, y0 + h - 2, Math.round((w + 12) * ease), 1, '#ffe14d');
+  text(caption, x, y0 + 5, '#ffffff', scale, '#000');
+  // Shot counter, small, on the band's right: the trailer goes on.
   const n = T().tutorial.clips?.length ?? 0;
-  for (let i = 0; i < n; i++) rectPx(VW - 6 - (n - i) * 5, 18, 4, 2, i < clip ? '#ffe14d' : '#3a4656');
+  for (let i = 0; i < n; i++) rectPx(VW - 6 - (n - i) * 5, y0 + 3, 4, 1, i < clip ? '#ffe14d' : '#5a6676');
 }
 
 function drawTutorial(f, time) {

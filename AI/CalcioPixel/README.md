@@ -224,10 +224,10 @@ the finger's release; from a gamepad the browser may block it. The questions are
 `tools/feedback-form.gs`, a Google Apps Script run once from script.google.com.
 
 * **How to play**: a quick guided demo, about a minute, in the menu language. It opens with
-  **SURPRISES!**, a 19-second teaser of the mishaps: eight real gags (dog, hole, fireball, ball burst,
-  stretcher, arrest, coach rant, party in the stands), each fast-forwarded off screen to its best moment
-  and shown for about two seconds under a big comic caption on a starburst, with a white flash at each
-  cut (`Teaser.cs`). Then eight short scenes
+  **SURPRISES!**, a 22-second teaser of the mishaps: nine real gags (dog, hole, fireball, mower, ball
+  burst, pigeons, stretcher, coach rant, arrest), each fast-forwarded off screen to its best moment and
+  shown for about two seconds under its name on a dark band, with a light flash at each cut
+  (`Teaser.cs`). Then eight short scenes
   played by the real engine with scripted inputs: moving, passing, shooting, curling the ball,
   the long ball from the back, a showpiece finish (the flashing ring), the slide tackle and a
   penalty. Each scene shows its title and the keys or gestures for the device in use (keyboard and
@@ -265,7 +265,9 @@ the finger's release; from a gamepad the browser may block it. The questions are
     it smokes and keeps away while it burns, keeper included.
   * *Coach rant*: a coach storms onto the pitch to a player about 15 m from the ball (never the
     keeper, the player you control or the one on the ball), yells at him for three seconds (red
-    face, waving arms, "#@!") and walks back. Play goes on: the player just stands there taking it.
+    face, waving arms, "#@!") and walks back. First he flings his jacket away: it tumbles through the
+  air and lies on the grass till half-time (just a prop, play goes over it), and he stays in his white
+  shirt for the rest of the match. Play goes on: the player just stands there taking it.
   * *Dog invader*: a dog runs on, grabs the ball and zig-zags off with it. Two monkey stewards in
     hi-vis vests chase it, creep up on it from both sides, dive... and crash into each other (stars). The
     dog drops the ball at the referee's feet, sits wagging its tail and trots off.

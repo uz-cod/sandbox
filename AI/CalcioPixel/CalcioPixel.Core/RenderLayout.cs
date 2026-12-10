@@ -110,6 +110,8 @@ public static class RenderLayout
     public const int FlagHurt = 2048;
     /// <summary>Players: the marker slot carries the final-whistle celebration pose (PartyKind) times this.</summary>
     public const int PoseUnit = 256;
+    /// <summary>ActorCoach with this phase is a flung jacket: number = height in decimetres, flag = landed, stage = tumble frame.</summary>
+    public const int CoachJacket = 7;
     /// <summary>
     /// A scene actor, not a player: the kind is in the marker slot (low 4 bits), plus 16 when the
     /// injured man is on the stretcher / the player is in handcuffs, plus 32 * the scene phase.

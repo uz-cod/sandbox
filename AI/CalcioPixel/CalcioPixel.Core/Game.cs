@@ -376,11 +376,6 @@ public sealed class Game
         {
             target.Y += tut.AttackSign * TutorialLead;
             if (tut.AttackSign < 0f) extraUp = TutorialLead; else extraDown = TutorialLead;
-            if (tut.Focus != null && m.PartyFocus != null)
-            {
-                // The teaser's last shot: the terrace in sight above the caption panel.
-                if (m.PartySign < 0f) extraUp = PartyStands + Tutorial.CaptionMetres; else extraDown = PartyStands + Tutorial.CaptionMetres;
-            }
         }
         Vector2 cam = cut ? target : Camera + (target - Camera) * MathF.Min(1f, 8f * Match.Dt);
         const float margin = 6f;
@@ -558,7 +553,10 @@ public sealed class Game
             _sprites.Add(new Sprite(r.W.Pos, r.W.Facing, r.W.FrameWalk, RenderLayout.ActorReferee,
                 Number: (int)m.Card, Flag: m.Card != CardKind.None && r.State == RefereeState.Normal, Phase: (int)r.State));
         foreach (var c in m.Coaches)
-            _sprites.Add(new Sprite(c.W.Pos, c.W.Facing, c.W.FrameWalk, RenderLayout.ActorCoach, Team: c.Team.Id, Phase: (int)c.Mood));
+            _sprites.Add(new Sprite(c.W.Pos, c.W.Facing, c.W.FrameWalk, RenderLayout.ActorCoach, Team: c.Team.Id, Flag: c.Shirtsleeves, Phase: (int)c.Mood));
+        foreach (var j in m.Jackets)
+            _sprites.Add(new Sprite(j.Pos, Vector2.UnitX, 0f, RenderLayout.ActorCoach, Team: j.Team,
+                Number: (int)MathF.Round(j.Z * 10f), Flag: j.Landed, Phase: RenderLayout.CoachJacket, Stage: (int)(j.Spin * 12f) & 3));
         foreach (var g in m.Gags) g.Sprites(_sprites);
         foreach (var sp in _sprites) Put(buf, ref i, ref n, sp);
         buf[RenderLayout.PlayerCount] = n;

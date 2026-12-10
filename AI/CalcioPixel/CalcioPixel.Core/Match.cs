@@ -925,6 +925,7 @@ public sealed partial class Match
         Events |= Sfx.LongWhistle;
         Ball.IntendedReceiver = null;
         _gags.Clear();
+        _jackets.Clear();   // picked up at half-time
         _armed = MishapKind.None;
         _burstIn = -1f;
         if (Referee != null) { Referee.Held = false; Referee.State = RefereeState.Normal; }

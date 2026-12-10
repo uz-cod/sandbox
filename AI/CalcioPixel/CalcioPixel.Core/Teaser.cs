@@ -19,15 +19,16 @@ public sealed partial class Tutorial
         new("dog", 1.4f, 2.4f),
         new("hole", 1.5f, 2.3f),
         new("fire", 1.1f, 2.2f, GiveBall: true),
+        new("mower", 2.2f, 2.3f),
         new("burst", 0.1f, 2.0f),
+        new("pigeons", 1.0f, 2.4f),
         new("foul", 6.2f, 2.6f),
+        new("coach", 9f, 2.8f, Ready: m => m.Gags.OfType<CoachRantGag>().Any(g => g.Shouting)),
         new("red", 2.4f, 2.6f),
-        new("coach", 2.6f, 2.4f),
-        new("party:jump", 12f, 2.8f, Ready: m => m.PartyTime > 0.6f),
     ];
 
     /// <summary>The whole teaser, in seconds.</summary>
-    public const float TeaserLength = 2.4f + 2.3f + 2.2f + 2.0f + 2.6f + 2.6f + 2.4f + 2.8f;
+    public const float TeaserLength = 2.4f + 2.3f + 2.2f + 2.3f + 2.0f + 2.4f + 2.6f + 2.8f + 2.6f;
 
     /// <summary>Teaser: which shot (0-based) and seconds into it.</summary>
     public int ClipIndex { get; private set; }
@@ -37,12 +38,7 @@ public sealed partial class Tutorial
     /// <summary>Teaser: where the camera looks (the gag, wherever the ball is), or null.</summary>
     public Vector2? Focus =>
         Current != Lesson.Surprises ? null
-        : Match.SceneFocus
-          ?? (Match.PartyFocus is { } pf ? pf + new Vector2(0f, Match.PartySign * CaptionMetres) : (Vector2?)null)   // the terrace clear of the caption
-          ?? (Match.Gags.Count > 0 ? Match.Gags[0].Focus : null);
-
-    /// <summary>Metres of screen the caption panel at the bottom covers (the camera may go that much further).</summary>
-    public const float CaptionMetres = 8f;
+        : Match.SceneFocus ?? (Match.Gags.Count > 0 ? Match.Gags[0].Focus : null);
 
     private Vector2 _runTo;
 

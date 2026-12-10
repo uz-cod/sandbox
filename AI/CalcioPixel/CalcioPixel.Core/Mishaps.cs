@@ -62,6 +62,30 @@ public sealed class Coach(Team team)
     public float MoodTime, Pace;
     /// <summary>A gag is moving him (he has stormed onto the pitch): his usual pacing is off.</summary>
     public bool Held;
+    /// <summary>He has flung his jacket away in a rant: in his white shirt for the rest of the match.</summary>
+    public bool Shirtsleeves;
+}
+
+/// <summary>
+/// A coach's jacket, flung in a rant: it flies, lands on the grass and lies there till half-time.
+/// Just a prop: players and the ball go straight over it.
+/// </summary>
+public sealed class Jacket(Vector2 pos, Vector2 vel, int team)
+{
+    public Vector2 Pos = pos, Vel = vel;
+    public float Z = 1.6f, VZ = 4.5f, Spin;
+    public readonly int Team = team;
+    public bool Landed => Z <= 0f && VZ == 0f;
+
+    public void Step(float dt)
+    {
+        if (Landed) return;
+        Pos += Vel * dt;
+        VZ -= 12f * dt;
+        Z += VZ * dt;
+        Spin += dt;
+        if (Z <= 0f) { Z = 0f; VZ = 0f; Vel = Vector2.Zero; }
+    }
 }
 
 /// <summary>
@@ -637,6 +661,8 @@ public sealed class CoachRantGag : Gag
     public override Vector2 Focus => Coach.W.Pos;
     /// <summary>The player is being told off right now.</summary>
     public bool Shouting => Now == Stage.Shout;
+    /// <summary>Storming up to him, nearly there.</summary>
+    public bool Closing => Now == Stage.In && Vector2.Distance(Coach.W.Pos, Target.Pos) < 12f;
 
     private Vector2 Home => new(-HalfWidth - 3f, MathF.Sign(Coach.Team.OwnGoal.Y) * 9f);
 
@@ -655,10 +681,19 @@ public sealed class CoachRantGag : Gag
             }
             case Stage.Shout:
                 w.Moving = false;
+                if (_stageTime < 0.25f) break;   // whipping the jacket off and flinging it
+                if (!Coach.Shirtsleeves)
+                {
+                    Coach.Shirtsleeves = true;
+                    // Away to his side, never at the player: a high, angry fling.
+                    Vector2 toTarget = Vec.NormOr(Target.Pos - w.Pos, Vector2.UnitX);
+                    Vector2 side = new Vector2(-toTarget.Y, toTarget.X) * (m.RandomSign());
+                    m.ThrowJacket(w.Pos, (side * 0.8f - toTarget * 0.4f) * 5f, Coach.Team.Id);
+                }
                 w.Look(Target.Pos);
                 Coach.Mood = CoachMood.Shout;
                 Coach.MoodTime = 0f;
-                if (_stageTime > ShoutTime) { Coach.Mood = CoachMood.Calm; Next(Stage.Back); }
+                if (_stageTime > ShoutTime + 0.25f) { Coach.Mood = CoachMood.Calm; Next(Stage.Back); }
                 break;
             case Stage.Back:
                 if (w.MoveTo(Home, BackSpeed, dt) || _stageTime > 12f)
@@ -687,6 +722,13 @@ public sealed partial class Match
     /// <summary>On the pitch in a match (none in practice).</summary>
     public Referee? Referee { get; private set; }
     public Coach[] Coaches { get; private set; } = [];
+
+    /// <summary>Jackets flung by ranting coaches, lying on the pitch till half-time.</summary>
+    public IReadOnlyList<Jacket> Jackets => _jackets;
+    private readonly List<Jacket> _jackets = new();
+
+    internal void ThrowJacket(Vector2 from, Vector2 vel, int team) => _jackets.Add(new Jacket(from, vel, team));
+    internal float RandomSign() => _rng.Next(2) == 0 ? -1f : 1f;
     private readonly List<Gag> _gags = new();
     public IReadOnlyList<Gag> Gags => _gags;
     /// <summary>The ball is not drawn (it has just burst).</summary>
@@ -731,6 +773,7 @@ public sealed partial class Match
         }
         if (Referee != null) UpdateReferee(Referee);
         foreach (var c in Coaches) UpdateCoach(c);
+        foreach (var j in _jackets) j.Step(Dt);
         if (Phase == MatchPhase.Play)
         {
             UpdateRefereeKo();
@@ -834,7 +877,7 @@ public sealed partial class Match
     {
         foreach (var g in _gags)
         {
-            if (g is not CoachRantGag r || !r.Shouting || r.Target != p) continue;
+            if (g is not CoachRantGag r || !(r.Shouting || r.Closing) || r.Target != p) continue;   // he sees him coming and waits
             if (p.Team.Human?.Controlled == p || Vector2.Distance(p.Pos, Ball.Pos) < 12f || Restart != RestartKind.None) return false;
             p.Vel *= 1f - MathF.Min(1f, 10f * Dt);
             p.Facing = Vec.NormOr(r.Coach.W.Pos - p.Pos, p.Facing);

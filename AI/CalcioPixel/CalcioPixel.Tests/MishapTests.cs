@@ -196,6 +196,11 @@ public class MishapTests
         Assert.Equal(CoachMood.Calm, coach.Mood);
         Assert.True(coach.W.Pos.X < -HalfWidth, "back in his area");
         Assert.True(m.Clock > clock0 + 3f, "the clock kept running");
+        // He flung his jacket: it lies on the grass, and he is in his shirt for good.
+        var jacket = Assert.Single(m.Jackets);
+        Assert.True(jacket.Landed);
+        Assert.Equal(coach.Team.Id, jacket.Team);
+        Assert.True(coach.Shirtsleeves);
     }
 
     [Fact]
