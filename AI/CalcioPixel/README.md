@@ -223,16 +223,15 @@ tab. Browsers only allow a new tab from a user gesture, so it is opened inside t
 the finger's release; from a gamepad the browser may block it. The questions are built by
 `tools/feedback-form.gs`, a Google Apps Script run once from script.google.com.
 
-* **How to play**: a quick guided demo, about a minute, in the menu language. It opens with
-  **SURPRISES!**, a 22-second teaser of the mishaps: nine real gags (dog, hole, fireball, mower, ball
-  burst, pigeons, stretcher, coach rant, arrest), each fast-forwarded off screen to its best moment and
-  shown for about two seconds under its name on a dark band, with a light flash at each cut
-  (`Teaser.cs`). Then eight short scenes
+* **How to play**: a quick guided demo, about a minute, in the menu language. Eight short scenes
   played by the real engine with scripted inputs: moving, passing, shooting, curling the ball,
   the long ball from the back, a showpiece finish (the flashing ring), the slide tackle and a
   penalty. Each scene shows its title and the keys or gestures for the device in use (keyboard and
-  gamepad, or touch), with a progress bar. Fire / tap / swipe skips to the next scene, Esc / back
-  leaves, P pauses; at the end it returns to the menu (`Tutorial.cs`).
+  gamepad, or touch), with a progress bar. It ends with **SURPRISES!**, a 22-second teaser of the
+  mishaps: nine real gags (dog, hole, fireball, mower, ball burst, pigeons, stretcher, coach rant,
+  arrest), each fast-forwarded off screen to its best moment and shown for about two seconds under
+  its name on a dark band, with a light flash at each cut (`Teaser.cs`). Fire / tap / swipe skips
+  to the next scene, Esc / back leaves, P pauses; at the end it returns to the menu (`Tutorial.cs`).
 * **Training**: you against ten cones and a real keeper, no clock. The cones are fixed: a slalom in
   the middle, two "defenders" at the edge of the box, two on the wings and one at the near post for
   crosses. The ball bounces off the cones, and dribble into one and you lose it. Restarts are always

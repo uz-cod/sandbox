@@ -10,11 +10,11 @@ namespace CalcioPixel.Core;
 /// </summary>
 public sealed partial class Tutorial
 {
-    public enum Lesson { Surprises, Move, Pass, Shot, Curl, LongBall, Showpiece, Tackle, Penalty }
+    public enum Lesson { Move, Pass, Shot, Curl, LongBall, Showpiece, Tackle, Penalty, Surprises }
 
     public static readonly Lesson[] Lessons = Enum.GetValues<Lesson>();
     /// <summary>Seconds each scene runs before moving on by itself.</summary>
-    private static readonly float[] Durations = [TeaserLength, 4.5f, 5f, 5f, 5f, 5.5f, 6.5f, 5f, 5.5f];
+    private static readonly float[] Durations = [4.5f, 5f, 5f, 5f, 5.5f, 6.5f, 5f, 5.5f, TeaserLength];
 
     public int Step { get; private set; }
     public float Time { get; private set; }
