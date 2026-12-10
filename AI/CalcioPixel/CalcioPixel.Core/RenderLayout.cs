@@ -79,6 +79,8 @@ public static class RenderLayout
     public const int TutorialTime = 89;  // (fraction of the current scene done, 0-1)
     public const int TutorialSteps = 90;
     public const int PenaltyKick = 91;   // 1 while a penalty is waiting to be taken
+    public const int HalfProgress = 92;  // 0-1 through the regular time of the half (HUD time indicator)
+    public const int AddedProgress = 93; // 0-1 through the added time
 
     public const int PlayersStart = 96;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)

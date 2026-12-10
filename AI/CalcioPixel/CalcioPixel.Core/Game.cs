@@ -406,6 +406,8 @@ public sealed class Game
             buf[RenderLayout.TutorialSteps] = Tutorial.Lessons.Length;
         }
         buf[RenderLayout.AddedMinutes] = m.AddedMinutes;
+        buf[RenderLayout.HalfProgress] = m.HalfProgress;
+        buf[RenderLayout.AddedProgress] = m.AddedProgress;
         buf[RenderLayout.ShootKicksA] = m.ShootKicks[0];
         buf[RenderLayout.ShootGoalsA] = m.ShootGoals[0];
         buf[RenderLayout.ShootResultsA] = m.ShootResults[0];

@@ -20,6 +20,10 @@ public sealed partial class Match
     public float CurrentHalfDuration => Half <= 2 ? HalfDuration : HalfDuration * ExtraTimeFraction;
 
     /// <summary>Added minutes announced for this half (shown as 45+2'), 0 before the 45th minute.</summary>
+    /// <summary>How far into the regular time of this half (0-1), for the HUD's time indicator.</summary>
+    public float HalfProgress => Math.Clamp(Clock / CurrentHalfDuration, 0f, 1f);
+    /// <summary>How far into the added time (0-1; 0 before it starts).</summary>
+    public float AddedProgress => _added <= 0f ? 0f : Math.Clamp((Clock - CurrentHalfDuration) / _added, 0f, 1f);
     public int AddedMinutes => _added < 0f ? 0 : Math.Max(1, (int)MathF.Round(_added / CurrentHalfDuration * (Half <= 2 ? 45f : 15f)));
 
     /// <summary>

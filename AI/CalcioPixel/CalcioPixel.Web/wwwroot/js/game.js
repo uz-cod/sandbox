@@ -15,7 +15,7 @@ const L = {
   Weather: 33, WindX: 34, WindY: 35, FireX: 36, FireY: 37, FireState: 38,
   HoleCount: 39, HolesStart: 40, HoleStride: 4, TraitKind: 64, TraitTeam: 65, TraitNumber: 66, Language: 67, FeedbackRequests: 68, TwoPlayers: 69, OptMishaps: 70,
   FlairKind: 71, FlairX: 72, FlairY: 73, FlairZ: 74, FlairAge: 75, ExitAsk: 76, FlairReady: 77,
-  KeeperGuess: 78, AddedMinutes: 79, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
+  KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
   ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
   TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
   PlayersStart: 96, Stride: 8,
@@ -1550,8 +1550,43 @@ function drawHud(f, time) {
   const clock = f[L.Phase] === PHASE.Shootout || (f[L.Phase] === PHASE.FullTime && shootout) ? T().pens
     : `${T().half(f[L.Half])} ${String(f[L.Minute]).padStart(2, '0')}'${added ? '+' + added : ''}`;
   text(clock, VW - textWidth(clock) - 4, 2, '#ffe14d', 1, null);
+  if (!shootout && f[L.Phase] !== PHASE.FullTime) drawTimeIndicator(f, time, VW - textWidth(clock) - 4);
   if (shootout) drawShootout(f, time);
   drawHudCommon(f, time);
+}
+
+// How far into the half, at a glance. Two styles to choose from (?timebar=a or ?timebar=b):
+// a) a hairline under the scoreboard filling left to right; in added time it turns orange and a
+//    second, red line fills over it;
+// b) a little stopwatch left of the clock, a wedge filling clockwise; in added time it goes orange
+//    with a red wedge for the minutes added.
+const TIMEBAR = new URLSearchParams(location.search).get('timebar') ?? 'a';
+function drawTimeIndicator(f, time, clockX) {
+  const p = f[L.HalfProgress], ap = f[L.AddedProgress];
+  const added = p >= 1 && f[L.AddedMinutes] > 0;
+  if (TIMEBAR === 'b') {
+    const r = 3, cx = clockX - 7, cy = 4;   // 7x7 dial, centred on the clock text
+    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+      const d2 = x * x + y * y;
+      if (d2 > r * r + 1) continue;
+      // Angle clockwise from 12 o'clock, 0-1.
+      const a = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
+      let c = 'rgba(255,255,255,0.18)';
+      if (added) c = a < ap ? '#ff4d4d' : '#ff9d2e';
+      else if (a < p) c = '#ffe14d';
+      rectPx(cx + x, cy + y, 1, 1, c);
+    }
+    return;
+  }
+  // a) hairline at the bottom edge of the scoreboard strip.
+  const w = VW, y = 9;
+  rectPx(0, y, w, 1, 'rgba(0,0,0,0.45)');
+  if (added) {
+    rectPx(0, y, w, 1, 'rgba(255,157,46,0.75)');
+    rectPx(0, y, Math.round(w * ap), 1, '#ff4d4d');
+  } else {
+    rectPx(0, y, Math.round(w * p), 1, 'rgba(255,225,77,0.75)');
+  }
 }
 
 // HOW TO PLAY: the caption of the scene on show, with how to do it on this device, and progress.
