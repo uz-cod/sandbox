@@ -37,7 +37,7 @@ public readonly record struct CupResult(int A, int B, int GoalsA, int GoalsB, in
 public enum CupStatus { Playing, Out, Won, Over }
 
 /// <summary>
-/// COPPA DEL NONNO: eight made-up sides, straight knockout (quarter-finals, semi-finals, final).
+/// COPPA DELLE SCHIAPPE: eight made-up sides, straight knockout (quarter-finals, semi-finals, final).
 /// The player picks a side; the other matches of each round are made up on the spot. A draw goes
 /// straight to penalties. Saved after every match (see <see cref="Serialize"/>); one appeal (the
 /// "ricorso al TAR") per cup replays a lost match.

@@ -363,7 +363,7 @@ Always on in matches (not in training):
   aeroplanes, or a row bowing to the fans (in a Mexican-wave ripple). The camera goes to watch and the
   FULL TIME panel moves out of the way. The advertising boards carry made-up logos (`?noads` for plain strips).
 
-**Torneo: COPPA DEL NONNO.** Prima riga del menu. Otto squadre di fantasia, eliminazione diretta
+**Torneo: COPPA DELLE SCHIAPPE.** Prima riga del menu. Otto squadre di fantasia, eliminazione diretta
 (quarti, semifinali, finale), partite della durata scelta nelle opzioni (3 minuti di default) e un
 pareggio va subito ai rigori (`MatchOptions.StraightToPenalties`, niente supplementari). Due tocchi
 dal menu al calcio d'inizio: scegli la squadra (griglia 4×2 con maglia, carattere e riga ironica),

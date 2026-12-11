@@ -91,9 +91,9 @@ const it = {
   cpuLevels: ['FACILE', 'NORMALE', 'DIFFICILE'],
   optionRows: ['METEO', 'CAMPO LUNGHISSIMO', 'IMPREVISTI', 'DURATA PARTITA', 'LIVELLO CPU', 'VIBRAZIONE', 'LINGUA', 'INDIETRO'],
   mishaps: ['NO', 'OGNI TANTO', 'SPESSO'],
-  // COPPA DEL NONNO (the cup). Lines with several versions: one is picked per cup and round.
+  // COPPA DELLE SCHIAPPE (the cup). Lines with several versions: one is picked per cup and round.
   cup: {
-    title: 'COPPA DEL NONNO', pick: 'SCEGLI LA TUA SQUADRA', play: 'GIOCA >',
+    title: 'COPPA DELLE SCHIAPPE', pick: 'SCEGLI LA TUA SQUADRA', play: 'GIOCA >',
     // [name, short name (full-time panel), scoreboard code]: translated, the joke is in the name.
     teams: [['ATLETICO BAR SPORT', 'BAR SPORT', 'BAR'], ['DINAMO CONDOMINIO', 'CONDOMINIO', 'CON'],
       ['VIRTUS PENSIONATI', 'PENSIONATI', 'PEN'], ['SPORTING POLENTA', 'POLENTA', 'POL'],
@@ -240,7 +240,7 @@ const en = {
   optionRows: ['WEATHER', 'ENDLESS PITCH', 'MISHAPS', 'MATCH LENGTH', 'CPU LEVEL', 'VIBRATION', 'LANGUAGE', 'BACK'],
   mishaps: ['NO', 'NOW AND THEN', 'OFTEN'],
   cup: {
-    title: "GRANDPA'S CUP", pick: 'PICK YOUR TEAM', play: 'PLAY >',
+    title: 'NO-HOPERS CUP', pick: 'PICK YOUR TEAM', play: 'PLAY >',
     teams: [['SPORTS BAR ATHLETIC', 'SPORTS BAR', 'BAR'], ['DYNAMO TOWER BLOCK', 'TOWER BLOCK', 'TWR'],
       ['PENSIONERS UNITED', 'PENSIONERS', 'PEN'], ['SPORTING MUDBATH', 'MUDBATH', 'MUD'],
       ['LAWNMOWER ROVERS', 'LAWNMOWER', 'MOW'], ['PIGEON UNITED', 'PIGEONS', 'PIG'],
@@ -385,7 +385,7 @@ const es = {
   optionRows: ['TIEMPO', 'CAMPO INFINITO', 'IMPREVISTOS', 'DURACION', 'NIVEL CPU', 'VIBRACION', 'IDIOMA', 'VOLVER'],
   mishaps: ['NO', 'A VECES', 'A MENUDO'],
   cup: {
-    title: 'COPA DEL ABUELO', pick: 'ELIGE TU EQUIPO', play: 'JUGAR >',
+    title: 'COPA DE LOS PAQUETES', pick: 'ELIGE TU EQUIPO', play: 'JUGAR >',
     teams: [['ATLETICO BAR PEPE', 'BAR PEPE', 'BAR'], ['DINAMO ESCALERA B', 'ESCALERA B', 'ESC'],
       ['REAL JUBILADOS', 'JUBILADOS', 'JUB'], ['SPORTING BARRIZAL', 'BARRIZAL', 'BRZ'],
       ['OLIMPICO CORTACESPED', 'CORTACESPED', 'COR'], ['UNION PALOMAS', 'PALOMAS', 'PAL'],

@@ -61,7 +61,7 @@ const KEEPER_KITS = [
   { shirt: '#2a9d3f', shade: '#1a6327', trim: '#111111', shorts: '#111111', shortsShade: '#000000', socks: '#2a9d3f', dot: '#2a9d3f' },
   { shirt: '#f4d03f', shade: '#b8951f', trim: '#111111', shorts: '#111111', shortsShade: '#000000', socks: '#f4d03f', dot: '#f4d03f' },
 ];
-// ---------------------------------------------------------------- the cup's sides (COPPA DEL NONNO)
+// ---------------------------------------------------------------- the cup's sides (COPPA DELLE SCHIAPPE)
 // Same order as Cup.Styles in C#. Kits here; names (translated: the joke is in the name) and jokes in
 // i18n.js. Scoreboard: the three-letter code; full-time panel: the short name.
 function kitOf(shirt, shade, trim, shorts, shortsShade, socks = shirt, dot = trim) {
@@ -2406,7 +2406,7 @@ function drawMenu(f, time) {
   }
 }
 
-// ---------------------------------------------------------------- the cup (COPPA DEL NONNO)
+// ---------------------------------------------------------------- the cup (COPPA DELLE SCHIAPPE)
 // Four pages over the attract match: pick a side, the chalkboard with the draw, knocked out,
 // champions. C# owns the state (Cup.cs); here only the drawing, the taps, the save and the roll of
 // honour (which is the browser's: dates and sides of the cups you won).

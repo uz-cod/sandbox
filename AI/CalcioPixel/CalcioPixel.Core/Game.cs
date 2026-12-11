@@ -5,7 +5,7 @@ namespace CalcioPixel.Core;
 
 public enum GameScreen { Menu, Match, Cup }
 
-/// <summary>The cup's own pages (COPPA DEL NONNO): pick a side, the chalkboard, knocked out, champions.</summary>
+/// <summary>The cup's own pages (COPPA DELLE SCHIAPPE): pick a side, the chalkboard, knocked out, champions.</summary>
 public enum CupPage { None, Teams, Bracket, Out, Champions }
 
 /// <summary>
@@ -312,7 +312,7 @@ public sealed class Game
 
     private static int Step(int v, int n, int side) => (v + (side < 0 ? n - 1 : 1)) % n;
 
-    // ------------------------------------------------------------------ the cup (COPPA DEL NONNO)
+    // ------------------------------------------------------------------ the cup (COPPA DELLE SCHIAPPE)
 
     /// <summary>TOURNAMENT: back to the cup where it was left, or a new one (pick a side).</summary>
     private void OpenCup(bool afterMatch = false)

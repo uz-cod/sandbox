@@ -35,7 +35,7 @@ l'esperienza), gioco a pagamento su Play (senza visibilità vende quasi zero).
 | 3. Clip | ultimi 8 secondi dell'imprevisto in video con il logo, menu Condividi del telefono | serve un ponte Java nella WebView |
 | 4. Store | progetto Android vero (Gradle, **AAB**, target SDK aggiornato), Google Play Billing per il pacchetto tifoso, privacy policy, classificazione IARC | |
 
-## Torneo: "COPPA DEL NONNO" (fase 1)
+## Torneo: "COPPA DELLE SCHIAPPE" (fase 1)
 
 - 8 squadre, eliminazione diretta: quarti, semifinale, finale (10-15 minuti in tutto).
 - Partite da 3 minuti (si cambia nelle opzioni); pareggio direttamente ai rigori.

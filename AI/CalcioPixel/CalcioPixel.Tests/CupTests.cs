@@ -2,7 +2,7 @@ using CalcioPixel.Core;
 
 namespace CalcioPixel.Tests;
 
-/// <summary>COPPA DEL NONNO: the draw, the rounds, the appeal, the save, the sides' character and the flow through the game.</summary>
+/// <summary>COPPA DELLE SCHIAPPE: the draw, the rounds, the appeal, the save, the sides' character and the flow through the game.</summary>
 public class CupTests
 {
     private static Cup NewCup(int player = 2, int seed = 1) => Cup.New(player, new Random(seed));

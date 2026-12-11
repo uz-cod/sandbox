@@ -93,7 +93,7 @@ public static class RenderLayout
     public const int OptVibrate = 101;   // 1 if the phone vibrates on the big moments (options)
     public const int OptDifficulty = 102;   // CPU level: 0 easy, 1 normal, 2 hard
     public const int Drill = 103;   // training tab + 3 * attempts taken in it (penalties, free kicks)
-    // The cup (COPPA DEL NONNO). Team indices as in Cup.Styles.
+    // The cup (COPPA DELLE SCHIAPPE). Team indices as in Cup.Styles.
     public const int CupPage = 104;      // CupPage enum: 0 none, 1 pick a side, 2 chalkboard, 3 knocked out, 4 champions
     public const int CupCursor = 105;    // team card / button under the cursor
     public const int CupPlayer = 106;    // the player's side
