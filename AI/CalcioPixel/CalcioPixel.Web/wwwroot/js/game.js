@@ -62,37 +62,42 @@ const KEEPER_KITS = [
   { shirt: '#f4d03f', shade: '#b8951f', trim: '#111111', shorts: '#111111', shortsShade: '#000000', socks: '#f4d03f', dot: '#f4d03f' },
 ];
 // ---------------------------------------------------------------- the cup's sides (COPPA DEL NONNO)
-// Same order as Cup.Styles in C#. Names are proper names (the same in every language); the jokes
-// about them are in i18n.js. Scoreboard: the three-letter code; full-time panel: the short name.
+// Same order as Cup.Styles in C#. Kits here; names (translated: the joke is in the name) and jokes in
+// i18n.js. Scoreboard: the three-letter code; full-time panel: the short name.
 function kitOf(shirt, shade, trim, shorts, shortsShade, socks = shirt, dot = trim) {
   return { shirt, shade, trim, shorts, shortsShade, socks, dot };
 }
 const CUP_TEAMS = [
-  { name: 'ATLETICO BAR SPORT', short: 'BAR SPORT', code: 'BAR',
+  {
     kit: kitOf('#f4d03f', '#b8951f', '#111111', '#111111', '#000000', '#f4d03f', '#fff07a'),
     away: kitOf('#1c1c1c', '#000000', '#f4d03f', '#f4d03f', '#b8951f', '#1c1c1c', '#f4d03f') },
-  { name: 'DINAMO CONDOMINIO', short: 'CONDOMINIO', code: 'CON',
+  {
     kit: kitOf('#8c929c', '#5c6270', '#2b2f36', '#2b2f36', '#15181d', '#8c929c', '#c3c8d0'),
     away: kitOf('#e9e4d8', '#b3ad9f', '#5c6270', '#5c6270', '#3b4048', '#e9e4d8', '#ffffff') },
-  { name: 'VIRTUS PENSIONATI', short: 'PENSIONATI', code: 'PEN',
+  {
     kit: kitOf('#f0f0f0', '#b8b8c0', '#1d3557', '#1d3557', '#0f1e33', '#f0f0f0', '#ffffff'),
     away: kitOf('#1d3557', '#0f1e33', '#f0f0f0', '#f0f0f0', '#b8b8c0', '#1d3557', '#4f6f9f') },
-  { name: 'SPORTING POLENTA', short: 'POLENTA', code: 'POL',
+  {
     kit: kitOf('#ff8c1e', '#b85f0e', '#ffffff', '#ffffff', '#c4c4c4', '#ff8c1e', '#ffb366'),
     away: kitOf('#fff3dc', '#d8c8a8', '#ff8c1e', '#ff8c1e', '#b85f0e', '#fff3dc', '#ffffff') },
-  { name: 'OLIMPIA TOSAERBA', short: 'TOSAERBA', code: 'TOS',
+  {
     kit: kitOf('#2a9d3f', '#1a6327', '#f4d03f', '#ffffff', '#c4c4c4', '#2a9d3f', '#5ed37a'),
     away: kitOf('#f4f4f4', '#c4c4c4', '#2a9d3f', '#2a9d3f', '#1a6327', '#f4f4f4', '#ffffff') },
-  { name: 'UNIONE PICCIONI', short: 'PICCIONI', code: 'PIC',
+  {
     kit: kitOf('#96b4cd', '#5f7f99', '#ffffff', '#3d4f61', '#232f3b', '#96b4cd', '#c6dcee'),
     away: kitOf('#3d4f61', '#232f3b', '#96b4cd', '#96b4cd', '#5f7f99', '#3d4f61', '#6f8aa3') },
-  { name: 'FC SBROCCO', short: 'SBROCCO', code: 'SBR',
+  {
     kit: kitOf('#d62828', '#8f1a1a', '#111111', '#111111', '#000000', '#d62828', '#ff4d4d'),
     away: kitOf('#ffffff', '#c4c4c4', '#d62828', '#d62828', '#8f1a1a', '#ffffff', '#ffffff') },
-  { name: 'POLISPORTIVA CUGINI', short: 'CUGINI', code: 'CUG',
+  {
     kit: kitOf('#8a3cb0', '#5a2475', '#f4d03f', '#f4d03f', '#b8951f', '#8a3cb0', '#b77ad6'),
     away: kitOf('#f4d03f', '#b8951f', '#8a3cb0', '#8a3cb0', '#5a2475', '#f4d03f', '#fff07a') },
 ];
+/** A cup side in the current language: { name, short, code, kit, away }. */
+function cupTeam(i) {
+  const [name, short, code] = T().cup.teams[i];
+  return { ...CUP_TEAMS[i], name, short, code };
+}
 /** The usual kits, fans and banners, kept to put back after a cup match. */
 const DEFAULT_KITS = [];
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -129,7 +134,7 @@ function applyCupKits(f) {
 function teamNames(f, short = false) {
   const a = f[L.CupKitA], b = f[L.CupKitB];
   if (!a || !b) return T().teams;
-  return [CUP_TEAMS[a - 1], CUP_TEAMS[b - 1]].map(t => short ? t.short : t.code);
+  return [cupTeam(a - 1), cupTeam(b - 1)].map(t => short ? t.short : t.code);
 }
 
 const SKINS = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#f6d3b3'];
@@ -2533,7 +2538,7 @@ function drawCupTeams(f, time) {
   textCentered(c.pick, 30, '#cfe8ff', 1, null);
   const gap = 6, cw = Math.min(108, Math.floor((VW - 16 - 3 * gap) / 4)), ch = 62;
   const x0 = Math.round((VW - (4 * cw + 3 * gap)) / 2), y0 = 42;
-  CUP_TEAMS.forEach((t, i) => {
+  CUP_TEAMS.map((_, i) => cupTeam(i)).forEach((t, i) => {
     const x = x0 + (i % 4) * (cw + gap), y = y0 + Math.floor(i / 4) * (ch + gap), on = i === sel;
     rectPx(x, y, cw, ch, on ? YEL : '#46546a');
     rectPx(x + (on ? 2 : 1), y + (on ? 2 : 1), cw - (on ? 4 : 2), ch - (on ? 4 : 2), on ? '#141d2e' : 'rgba(10,16,28,0.92)');
@@ -2568,7 +2573,7 @@ function drawCupBracket(f, time) {
 
   const line = (x1, y1, x2, y2) => rectPx(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1) + 1, Math.abs(y2 - y1) + 1, CHALK_DIM);
   const wide = VW >= 480, mid = Math.round(VW / 2);
-  const name = (t, lvl) => (lvl === 0 || wide ? (lvl === 0 ? CUP_TEAMS[t].name : CUP_TEAMS[t].short) : CUP_TEAMS[t].code);
+  const name = (t, lvl) => (lvl === 0 || wide ? (lvl === 0 ? cupTeam(t).name : cupTeam(t).short) : cupTeam(t).code);
   // One slot: a side's name (yellow if it is you, dim and crossed out once beaten) and its score.
   const slot = (t, x, y, right, lvl, k, idx) => {
     if (t < 0) { text('?', right ? x - 3 : x, y, CHALK_DIM, 1, null); return; }
@@ -2586,7 +2591,7 @@ function drawCupBracket(f, time) {
     }
   };
   const L0 = 12, R0 = VW - 12;
-  const qfW = Math.max(...CUP_TEAMS.map(t => textWidth(t.name))) + 26;   // name + score
+  const qfW = Math.max(...CUP_TEAMS.map((_, i) => textWidth(cupTeam(i).name))) + 26;   // name + score
   const sfX = L0 + qfW + 10, sfW = wide ? 58 : 34;
   for (let k = 0; k < 4; k++) {
     const right = k >= 2, x = right ? R0 : L0, y = 46 + (k % 2) * 46, s = cupSides(f, k);
@@ -2612,8 +2617,8 @@ function drawCupBracket(f, time) {
   textCentered(c.finalWord, 84, CHALK, 1, null);
   textCentered(c.finalAside, 92, CHALK_DIM, 1, null);
   if (fs) {
-    const label = `${CUP_TEAMS[fs[0]].code} - ${CUP_TEAMS[fs[1]].code}`;
-    textCentered(fr ? `${CUP_TEAMS[fs[0]].code} ${scoreText(fr)} ${CUP_TEAMS[fs[1]].code}` : label, 102, fs.includes(me) ? YEL : CHALK, 1, null);
+    const label = `${cupTeam(fs[0]).code} - ${cupTeam(fs[1]).code}`;
+    textCentered(fr ? `${cupTeam(fs[0]).code} ${scoreText(fr)} ${cupTeam(fs[1]).code}` : label, 102, fs.includes(me) ? YEL : CHALK, 1, null);
   }
 
   // Your next match and the note from the chairman.
@@ -2623,7 +2628,7 @@ function drawCupBracket(f, time) {
     const s = cupSides(f, k), opp = s[0] === me ? s[1] : s[0];
     const level = tx.cpuLevels[Math.max(0, Math.min(2, f[L.OptDifficulty] + round - 1))];
     textCentered(`${c.next} - CPU: ${level}`, 126, CHALK_DIM, 1, null);
-    const vs = `${CUP_TEAMS[me].name}  -  ${CUP_TEAMS[opp].name}`;
+    const vs = `${cupTeam(me).name}  -  ${cupTeam(opp).name}`;
     textCentered(vs, 138, YEL, textWidth(vs, 2) <= VW - 48 ? 2 : 1, null);
     const note = `${c.chairman} ${pickLine(c.notes[round], f[L.CupId], round, f[L.CupAppeal])}`;
     const nw = Math.min(VW - 48, textWidth(note) + 24), nx = Math.round((VW - nw) / 2), ny = 160;
@@ -2648,7 +2653,7 @@ function drawCupOut(f, time) {
     const s = cupSides(f, k), r = cupResult(f, k);
     if (s && r) {
       const roundName = c.roundNames[k < 4 ? 0 : k < 6 ? 1 : 2];
-      textCentered(`${roundName}: ${CUP_TEAMS[s[0]].short} ${scoreText(r)} ${CUP_TEAMS[s[1]].short}`, 86, '#c8cdd7', 1, null);
+      textCentered(`${roundName}: ${cupTeam(s[0]).short} ${scoreText(r)} ${cupTeam(s[1]).short}`, 86, '#c8cdd7', 1, null);
       const opp = s[0] === me ? s[1] : s[0];
       textCentered(pickLine(c.outAside, ...seed, opp), 96, '#8b98a9', 1, null);
     }
@@ -2684,13 +2689,13 @@ function drawCupChampions(f, time) {
   rectPx(cx - 6, ty + 30, 12, 12, dark); rectPx(cx - 20, ty + 42, 40, 8, '#6e4628'); rectPx(cx - 14, ty + 44, 28, 4, '#c8c8c8');
   rectPx(cx - 15, ty + 6, 3, 10, '#fff0aa');
   drawShirtIcon(cx - 9, ty + 7, CUP_TEAMS[me].kit);
-  textCentered(CUP_TEAMS[me].name, 96, '#ffffff', 2);
+  textCentered(cupTeam(me).name, 96, '#ffffff', 2);
   textCentered(pickLine(c.champLines, f[L.CupId]), 114, '#cfe8ff', 1, null);
   const albo = readAlbo().slice(0, 4);
   rectPx(Math.round(VW / 2) - 150, 128, 300, 18 + Math.max(1, albo.length) * 11, 'rgba(0,0,0,0.55)');
   textCentered(c.albo, 133, YEL, 1, null);
   albo.forEach((e, i) => {
-    const s = `${e.date}  ${CUP_TEAMS[e.team].name} ${pickLine(c.alboAsides, e.id, e.team)}`;
+    const s = `${e.date}  ${cupTeam(e.team).name} ${pickLine(c.alboAsides, e.id, e.team)}`;
     textCentered(s, 146 + i * 11, i === 0 ? '#dce6f0' : '#8b98a9', 1, null);
   });
   cupButton(c.newCup, VW / 2, 206, 140, 20, 1, true, 'green', 1);

@@ -391,6 +391,11 @@ imprevisto preferito (metà delle volte è il loro) e un campo di casa.
 | FC SBROCCO | rosso fuoco | due macellai, l'allenatore che sbrocca è quasi sempre il loro |
 | POLISPORTIVA CUGINI | viola | portiere saponetta, sempre |
 
+I nomi sono tradotti per lingua (la battuta sta nel nome): in inglese SPORTS BAR ATHLETIC, DYNAMO TOWER
+BLOCK, PENSIONERS UNITED, SPORTING MUDBATH, LAWNMOWER ROVERS, PIGEON UNITED, MELTDOWN FC, COUSINS
+ATHLETIC; in spagnolo ATLETICO BAR PEPE, DINAMO ESCALERA B, REAL JUBILADOS, SPORTING BARRIZAL,
+OLIMPICO CORTACESPED, UNION PALOMAS, CF ARREBATO, DEPORTIVO PRIMOS (`cup.teams` in `i18n.js`).
+
 In partita le due squadre hanno le loro maglie (la seconda passa alla maglia da trasferta se i colori
 si somigliano), i portieri un colore che nessuno dei due ha, curve e striscioni nei loro colori, e
 sul tabellone il codice di tre lettere (BAR, CON, PEN...). Il lato C# scrive pagina, tabellone,
