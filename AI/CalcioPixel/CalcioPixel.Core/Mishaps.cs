@@ -824,6 +824,9 @@ public sealed partial class Match
 
         var choices = AllMishaps.Where(k => k != _lastMishap).ToArray();
         var kind = choices[_rng.Next(choices.Length)];
+        // A cup side's own mishap (the chairman's mower, the pigeons, the coach) turns up half the time.
+        var favourites = Teams.Select(t => StyleOf(t)?.Favourite ?? MishapKind.None).Where(k => k != MishapKind.None && k != _lastMishap).ToArray();
+        if (favourites.Length > 0 && _rng.NextSingle() < 0.5f) kind = favourites[_rng.Next(favourites.Length)];
         _lastMishap = kind;
         _mishapTimer = NextMishapIn();
         StartMishap(kind);
@@ -865,6 +868,8 @@ public sealed partial class Match
     {
         if (Coaches.Length == 0 || Coaches.Any(c => c.Held)) return;
         var coach = Coaches[_rng.Next(Coaches.Length)];
+        // FC SBROCCO: it is nearly always their coach who loses it.
+        if (Coaches.FirstOrDefault(c => StyleOf(c.Team)?.Favourite == MishapKind.CoachRant) is { } ranter && _rng.NextSingle() < 0.8f) coach = ranter;
         Vector2 home = new(-HalfWidth - 3f, MathF.Sign(coach.Team.OwnGoal.Y) * 9f);
         var target = coach.Team.Players
             .Where(p => !p.IsKeeper && p.State == PlayerState.Normal && p != Ball.Owner && p != coach.Team.Human?.Controlled)

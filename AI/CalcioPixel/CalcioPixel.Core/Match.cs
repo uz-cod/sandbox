@@ -129,12 +129,19 @@ public sealed partial class Match
     {
         foreach (var t in Teams)
         {
-            t.Roster[_rng.Next(2) == 0 ? 9 : 10].Trait = Trait.Bomber;
+            var style = StyleOf(t);
+            if (style?.Bombers >= 2) t.Roster[9].Trait = t.Roster[10].Trait = Trait.Bomber;
+            else t.Roster[_rng.Next(2) == 0 ? 9 : 10].Trait = Trait.Bomber;
             t.Roster[_rng.Next(2) == 0 ? 5 : 8].Trait = Trait.Winger;
-            t.Roster[new[] { 2, 3, 6, 7 }[_rng.Next(4)]].Trait = Trait.HardMan;
-            if (_rng.NextSingle() < 0.35f) t.Keeper.Trait = Trait.Butterfingers;
+            int[] backs = [2, 3, 6, 7];
+            _rng.Shuffle(backs);
+            for (int i = 0; i < Math.Clamp(style?.HardMen ?? 1, 1, backs.Length); i++) t.Roster[backs[i]].Trait = Trait.HardMan;
+            if (style?.Butterfingers ?? _rng.NextSingle() < 0.35f) t.Keeper.Trait = Trait.Butterfingers;
         }
     }
+
+    /// <summary>The cup side's character for <paramref name="t"/>, or null in a plain match.</summary>
+    internal TeamStyle? StyleOf(Team t) => t.Id == 0 ? Options.StyleA : Options.StyleB;
 
     /// <summary>The player whose speciality is on screen (just got the ball), or null.</summary>
     public Player? TraitPlayer { get; private set; }
@@ -947,6 +954,7 @@ public sealed partial class Match
             Phase = MatchPhase.HalfTime;
             ShowMessage(MatchMessage.HalfTime, Half == 1 ? 4f : 3f);
         }
+        else if (Half == 2 && NeedsDecider && Options.StraightToPenalties) StartShootout();   // cup: no extra time
         else if (Half == 2 && NeedsDecider)
         {
             Phase = MatchPhase.HalfTime;   // a short break, then extra time

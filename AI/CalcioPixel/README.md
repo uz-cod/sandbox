@@ -56,9 +56,10 @@ On the first visit the game opens a language page (ITALIANO / ENGLISH / ESPAÑOL
 on the browser's language; the texts change as you move the cursor, and fire (or a second tap)
 chooses. The language can be changed later under OPTIONS.
 
-The language and the options (weather, endless pitch, mishaps, match length) are saved in
+The language and the options (weather, endless pitch, mishaps, match length, CPU level, vibration) are saved in
 the browser's `localStorage` (`uzsoccer.settings`) and restored on the next visit
-(`GameHost.SetLanguage` / `GameHost.SetOptions`). Nothing else is stored and nothing leaves the device.
+(`GameHost.SetLanguage` / `GameHost.SetOptions`). The tournament has two more keys: `uzsoccer.cup`
+(the cup in progress, `Cup.Serialize`) and `uzsoccer.albo` (the roll of honour). Nothing leaves the device.
 
 C# only knows the language index (`RenderLayout.Language`); all texts live in
 `wwwroot/js/i18n.js`, one table per language. The 3x5 pixel font has no accents, so texts are
@@ -199,7 +200,7 @@ Controls designed for a phone held sideways (`wwwroot/js/touch.js`), active from
   * **without the ball** a swipe is a "fire" in its direction: slide tackle, volley or header, or a
     **showpiece finish** on a team-mate's ball near goal (see above);
   * set pieces work the same (penalty: the swipe picks the spot, even off target).
-* **Menu**: tap the rows (on the length row, left half = shorter, right half = longer). In a match
+* **Menu**: tap the rows (on a setting row, left half = back, right half = forward). In a match
   there is a pause button at the top; in pause RESUME and MENU.
 * The first touch asks for full screen and locks landscape where the browser allows (Android);
   held upright it shows "TURN YOUR PHONE". A short vibration on shots (Android).
@@ -219,8 +220,10 @@ the player is on the ground). With `?debug` in the URL the page exposes the last
 
 ## Modes and options
 
-The main menu has seven rows: **TRAINING**, **1 PLAYER VS CPU**, **HOW TO PLAY**, **MATCH LENGTH**,
-**CPU LEVEL**, **OPTIONS** and **TELL US WHAT YOU THINK**. **2 PLAYERS** is hidden for now: the code is all there, and
+The main menu has six rows: **TOURNAMENT**, **QUICK MATCH**, **TRAINING**, **HOW TO PLAY**,
+**OPTIONS** and **TELL US WHAT YOU THINK** (`Game.MainItems`). The options page has weather, endless
+pitch, mishaps, **MATCH LENGTH** (2, 3, 4, 6, 10 minutes; 3 by default), **CPU LEVEL**, vibration and
+language. **2 PLAYERS** is hidden for now: the code is all there, and
 `Game.TwoPlayersEnabled = true` brings the row back (with its line in the keyboard help) (arrows + fire, or touch; in the options left/right changes
 the value, Esc goes back). Options apply to matches and to training.
 
@@ -360,7 +363,40 @@ Always on in matches (not in training):
   aeroplanes, or a row bowing to the fans (in a Mexican-wave ripple). The camera goes to watch and the
   FULL TIME panel moves out of the way. The advertising boards carry made-up logos (`?noads` for plain strips).
 
-**Livello CPU.** Riga del menu principale, sotto la durata: FACILE / NORMALE (default) / DIFFICILE.
+**Torneo: COPPA DEL NONNO.** Prima riga del menu. Otto squadre di fantasia, eliminazione diretta
+(quarti, semifinali, finale), partite della durata scelta nelle opzioni (3 minuti di default) e un
+pareggio va subito ai rigori (`MatchOptions.StraightToPenalties`, niente supplementari). Due tocchi
+dal menu al calcio d'inizio: scegli la squadra (griglia 4×2 con maglia, carattere e riga ironica),
+poi la lavagna col tabellone e GIOCA. Le altre partite del turno sono inventate al momento
+(`Cup.Simulate`: gol più o meno alla Poisson, pareggio ai rigori). La CPU migliora a ogni turno
+rispetto al LIVELLO CPU: quarti un gradino sotto, semifinale al livello, finale un gradino sopra
+(`Cup.DifficultyFor`). Persa una partita: ELIMINATI, con il **RICORSO AL TAR** che la fa rigiocare
+subito, una volta sola per torneo; TORNA AL MENU chiude il torneo. Finale vinta: festa in curva,
+poi CAMPIONI DEL QUARTIERE! con la coppa e l'albo d'oro (data e squadra, salvato dal browser).
+Uscire a metà partita non conta: la partita si rigioca. Salvataggio dopo ogni partita
+(`Cup.Serialize` / `Cup.Parse`, una riga in `localStorage`; un salvataggio rovinato si ignora).
+
+Le squadre (`Cup.Styles` in C#, nomi, maglie e battute in `game.js` / `i18n.js`) hanno carattere
+fatto con quello che il motore ha già: tratti, le leve del livello CPU come moltiplicatori, un
+imprevisto preferito (metà delle volte è il loro) e un campo di casa.
+
+| Squadra | Maglia | Carattere |
+|---|---|---|
+| ATLETICO BAR SPORT | giallo-nera | due bomber, difesa allegra (presa -4 punti) |
+| DINAMO CONDOMINIO | grigia | tre macellai, scivolate ×1.8 |
+| VIRTUS PENSIONATI | bianca | lenti (corsa 0.88, accelerazione 0.85) ma precisi (errore ×0.6) e lucidi |
+| SPORTING POLENTA | arancione | si gioca sempre nel fango |
+| OLIMPIA TOSAERBA | verde | il tosaerba |
+| UNIONE PICCIONI | grigio-azzurra | i piccioni |
+| FC SBROCCO | rosso fuoco | due macellai, l'allenatore che sbrocca è quasi sempre il loro |
+| POLISPORTIVA CUGINI | viola | portiere saponetta, sempre |
+
+In partita le due squadre hanno le loro maglie (la seconda passa alla maglia da trasferta se i colori
+si somigliano), i portieri un colore che nessuno dei due ha, curve e striscioni nei loro colori, e
+sul tabellone il codice di tre lettere (BAR, CON, PEN...). Il lato C# scrive pagina, tabellone,
+risultati e maglie nel buffer (`RenderLayout.Cup*`); i tocchi arrivano con `GameHost.CupTouch`.
+
+**Livello CPU.** Riga delle OPZIONI, sotto la durata: FACILE / NORMALE (default) / DIFFICILE.
 Tocca solo la squadra CPU che affronta un umano (`Difficulty.cs`, `Match.SkillOf`): i compagni
 dell'umano, la demo e CPU contro CPU restano normali. Le leve: velocità di corsa e dribbling
 (0.88 / 1 / 1.1), accelerazione e cambi di direzione (0.75 / 1 / 1.35), tempo per decidere con la
@@ -398,8 +434,9 @@ CalcioPixel.Tests   xUnit on the Core
 **The C# ↔ JS boundary.** JavaScript keeps the `requestAnimationFrame` loop and calls
 `GameHost.Frame(dt, p1, p2)` (`[JSExport]`) every frame, passing the keys as a bitmask. C# advances
 the simulation and fills a single `double[]` (layout in `RenderLayout.cs`: camera, score, ball,
-weather, holes, fire, language, stoppage time, shoot-out and tutorial state, substitutions used (94/95), terraces (96/97), then from slot
-`PlayersStart` = 100 up to 32 sprites × 8 values for players, cones and scene actors),
+weather, holes, fire, language, stoppage time, shoot-out and tutorial state, substitutions used (94/95), terraces (96/97),
+haptics and options (100-103), the cup (104-165: page, cursor, draw, results, kits), then from slot
+`PlayersStart` = 168 up to 56 sprites × 8 values for players, cones and scene actors),
 handed over with **one** `[JSImport] Render(Span<double>)` call marshalled as `JSType.MemoryView`:
 a view on WASM memory, no per-sprite copies or serialisation. JS takes a `slice()` and draws. So
 there are two interop calls per frame, whatever the number of objects on the pitch.

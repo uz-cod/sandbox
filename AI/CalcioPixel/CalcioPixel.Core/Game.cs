@@ -3,7 +3,10 @@ using static CalcioPixel.Core.Pitch;
 
 namespace CalcioPixel.Core;
 
-public enum GameScreen { Menu, Match }
+public enum GameScreen { Menu, Match, Cup }
+
+/// <summary>The cup's own pages (COPPA DEL NONNO): pick a side, the chalkboard, knocked out, champions.</summary>
+public enum CupPage { None, Teams, Bracket, Out, Champions }
 
 /// <summary>
 /// Top level: menu, the fixed-timestep loop around <see cref="Match"/>, and the camera.
@@ -12,7 +15,7 @@ public enum GameScreen { Menu, Match }
 /// </summary>
 public sealed class Game
 {
-    public static readonly int[] Durations = [2, 4, 6, 10];   // real minutes per match
+    public static readonly int[] Durations = [2, 3, 4, 6, 10];   // real minutes per match (3: the cup's)
     /// <summary>Metres visible either side of the camera; the renderer sets them (4:3 on a PC, wider on a phone).</summary>
     public float ViewHalfWidth { get; private set; } = 32f;
     public float ViewHalfHeight { get; private set; } = 24f;
@@ -26,16 +29,19 @@ public sealed class Game
 
     public GameScreen Screen { get; private set; } = GameScreen.Menu;
     public int MenuIndex { get; private set; }
-    public int DurationIndex { get; private set; } = 1;
+    public int DurationIndex { get; private set; } = 1;   // 3 minutes
     public int Humans { get; private set; } = 1;
     /// <summary>0 = main menu, 1 = options, 2 = language choice (first run).</summary>
     public int MenuPage { get; private set; }
     /// <summary>Rows on each menu page.</summary>
-    public static readonly int[] PageRows = [6, 6, 3];
+    public static readonly int[] PageRows = [6, 8, 3];
     /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
     public static readonly bool TwoPlayersEnabled = false;
-    /// <summary>Main-page items in row order (item ids as in Activate: 2 = 2 PLAYERS).</summary>
-    public static readonly int[] MainItems = TwoPlayersEnabled ? [0, 1, 2, 6, 3, 7, 4, 5] : [0, 1, 6, 3, 7, 4, 5];
+    /// <summary>
+    /// Main-page items in row order (item ids as in Activate): TOURNAMENT, QUICK MATCH, (2 PLAYERS),
+    /// TRAINING, HOW TO PLAY, OPTIONS, FEEDBACK. Ids 3 and 7 (match length, CPU level) are options now.
+    /// </summary>
+    public static readonly int[] MainItems = TwoPlayersEnabled ? [8, 1, 2, 0, 6, 4, 5] : [8, 1, 0, 6, 4, 5];
     /// <summary>The main-page row that shows <paramref name="item"/>.</summary>
     public static int MainRow(int item) => Array.IndexOf(MainItems, item);
     public int MenuRows => MenuPage == 0 ? MainItems.Length : PageRows[MenuPage];
@@ -58,6 +64,16 @@ public sealed class Game
     /// <summary>How long the quit prompt waits for the second back press.</summary>
     public const float ExitAskTime = 3f;
     public Match? Match { get; private set; }
+    /// <summary>The cup in progress (or the last one), restored from the browser's save.</summary>
+    public Cup? Cup { get; private set; }
+    public CupPage CupPage { get; private set; }
+    /// <summary>Team card under the cursor (team page) or button (knocked-out page: 0 appeal, 1 menu).</summary>
+    public int CupCursor { get; private set; }
+    /// <summary>Bumps on every change worth saving: the renderer then stores <see cref="Cup.Serialize"/>.</summary>
+    public int CupSaves { get; private set; }
+    /// <summary>The match on screen is the player's cup match.</summary>
+    public bool CupMatch { get; private set; }
+    private readonly Random _cupRng = new();
     /// <summary>HOW TO PLAY running (its scenes are shown as the match).</summary>
     public Tutorial? Tutorial { get; private set; }
     /// <summary>CPU vs CPU match that plays behind the menu.</summary>
@@ -103,6 +119,16 @@ public sealed class Game
             return;
         }
 
+        if (Screen == GameScreen.Cup)
+        {
+            TickCup();
+            Demo.Step(Buttons.None, Buttons.None);
+            Demo.Events = Sfx.None;
+            if (Demo.Phase == MatchPhase.FullTime && Demo.PhaseTimer > 3f) Demo = NewDemo();
+            FollowBall(Demo);
+            return;
+        }
+
         if (Tutorial is { } tut)
         {
             if (_menuPad.Pressed(Buttons.Menu)) { LeaveTutorial(); return; }
@@ -119,8 +145,7 @@ public sealed class Game
         var m = Match!;
         if (_menuPad.Pressed(Buttons.Menu))
         {
-            Screen = GameScreen.Menu;
-            Paused = false;
+            LeaveMatch(m);
             return;
         }
         if (_menuPad.Pressed(Buttons.Pause)) Paused = !Paused;
@@ -132,7 +157,27 @@ public sealed class Game
         FollowBall(m);
 
         if (m.Phase == MatchPhase.FullTime && m.PhaseTimer > 2f && _menuPad.Pressed(Buttons.Fire))
-            Screen = GameScreen.Menu;
+            LeaveMatch(m);
+    }
+
+    /// <summary>
+    /// Out of a match: to the menu, or, after the final whistle of a cup match, to the cup with the
+    /// result recorded. A cup match left before the end does not count (it is played again).
+    /// </summary>
+    private void LeaveMatch(Match m)
+    {
+        Paused = false;
+        ExitAsk = 0f;
+        if (CupMatch && m.Phase == MatchPhase.FullTime && Cup is { } cup)
+        {
+            CupMatch = false;
+            cup.Record(m.Teams[0].Score, m.Teams[1].Score, m.ShootGoals[0], m.ShootGoals[1], _cupRng);
+            CupSaves++;
+            OpenCup(afterMatch: true);
+            return;
+        }
+        CupMatch = false;
+        Screen = GameScreen.Menu;
     }
 
     /// <summary>
@@ -150,13 +195,13 @@ public sealed class Game
         }
         if (Screen == GameScreen.Match)
         {
-            if (Paused || Match is { Phase: MatchPhase.FullTime })
-            {
-                Screen = GameScreen.Menu;
-                Paused = false;
-                ExitAsk = 0f;
-            }
+            if (Paused || Match is { Phase: MatchPhase.FullTime }) LeaveMatch(Match!);
             else Paused = true;
+            return false;
+        }
+        if (Screen == GameScreen.Cup)
+        {
+            LeaveCup();
             return false;
         }
         switch (MenuPage)
@@ -169,8 +214,8 @@ public sealed class Game
         return false;
     }
 
-    // Main page:  0 TRAINING, 1 1 PLAYER, 2 2 PLAYERS, 3 MATCH LENGTH, 4 OPTIONS, 5 FEEDBACK, 6 HOW TO PLAY, 7 CPU LEVEL
-    // Options:    0 WEATHER, 1 ENDLESS PITCH, 2 HOLES, 3 FIREBALL, 4 MISHAPS, 5 LANGUAGE, 6 BACK
+    // Main page:  0 TRAINING, 1 QUICK MATCH, 2 2 PLAYERS, 4 OPTIONS, 5 FEEDBACK, 6 HOW TO PLAY, 8 TOURNAMENT
+    // Options:    0 WEATHER, 1 ENDLESS PITCH, 2 MISHAPS, 3 MATCH LENGTH, 4 CPU LEVEL, 5 VIBRATION, 6 LANGUAGE, 7 BACK
     // Language:   0 ITALIANO, 1 ENGLISH, 2 ESPANOL
     private void TickMenu()
     {
@@ -188,7 +233,7 @@ public sealed class Game
         else if (fire) Activate(MenuIndex, 1);
     }
 
-    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] is 3 or 7, 1 => row < 5, _ => false };
+    private bool IsSetting(int row) => MenuPage switch { 0 => MainItems[row] is 3 or 7, 1 => row < 7, _ => false };
 
     private void OpenPage(int page, int index)
     {
@@ -241,6 +286,7 @@ public sealed class Game
                     case 5: FeedbackRequests++; break;   // the renderer opens the feedback form
                     case 6: StartTutorial(); break;
                     case 7: OptDifficulty = (Difficulty)Step((int)OptDifficulty, Enum.GetValues<Difficulty>().Length, side); break;
+                    case 8: OpenCup(); break;
                 }
                 break;
             case 1:
@@ -250,9 +296,11 @@ public sealed class Game
                     case 0: OptWeather = (Weather)Step((int)OptWeather, Enum.GetValues<Weather>().Length, side); break;
                     case 1: OptLongPitch = !OptLongPitch; break;
                     case 2: OptMishaps = (Mishaps)Step((int)OptMishaps, Enum.GetValues<Mishaps>().Length, side); break;
-                    case 3: OptVibrate = !OptVibrate; break;
-                    case 4: Language = Step(Language, LanguageCount, side); break;
-                    case 5: OpenPage(0, MainRow(4)); break;
+                    case 3: DurationIndex = Step(DurationIndex, Durations.Length, side); break;
+                    case 4: OptDifficulty = (Difficulty)Step((int)OptDifficulty, Enum.GetValues<Difficulty>().Length, side); break;
+                    case 5: OptVibrate = !OptVibrate; break;
+                    case 6: Language = Step(Language, LanguageCount, side); break;
+                    case 7: OpenPage(0, MainRow(4)); break;
                 }
                 break;
             default:
@@ -263,6 +311,133 @@ public sealed class Game
     }
 
     private static int Step(int v, int n, int side) => (v + (side < 0 ? n - 1 : 1)) % n;
+
+    // ------------------------------------------------------------------ the cup (COPPA DEL NONNO)
+
+    /// <summary>TOURNAMENT: back to the cup where it was left, or a new one (pick a side).</summary>
+    private void OpenCup(bool afterMatch = false)
+    {
+        Screen = GameScreen.Cup;
+        ExitAsk = 0f;
+        switch (Cup?.Status)
+        {
+            case CupStatus.Playing: CupPage = CupPage.Bracket; break;
+            case CupStatus.Out: CupPage = CupPage.Out; CupCursor = Cup.CanAppeal ? 0 : 1; break;
+            case CupStatus.Won when afterMatch: CupPage = CupPage.Champions; break;   // straight from the final
+            default: OpenTeams(); break;
+        }
+    }
+
+    private void OpenTeams()
+    {
+        CupPage = CupPage.Teams;
+        CupCursor = Cup?.Player ?? 0;
+    }
+
+    /// <summary>Back to the main menu (the cup stays where it is: TOURNAMENT picks it up again).</summary>
+    private void LeaveCup()
+    {
+        Screen = GameScreen.Menu;
+        CupPage = CupPage.None;
+        OpenPage(0, MainRow(8));
+    }
+
+    private void TickCup()
+    {
+        if (_menuPad.Pressed(Buttons.Menu)) { LeaveCup(); return; }
+        bool fire = _menuPad.Pressed(Buttons.Fire);
+        int dx = _menuPad.Pressed(Buttons.Left) ? -1 : _menuPad.Pressed(Buttons.Right) ? 1 : 0;
+        int dy = _menuPad.Pressed(Buttons.Up) ? -1 : _menuPad.Pressed(Buttons.Down) ? 1 : 0;
+        switch (CupPage)
+        {
+            case CupPage.Teams:
+                // Two rows of four cards.
+                if (dx != 0) CupCursor = CupCursor / 4 * 4 + (CupCursor % 4 + dx + 4) % 4;
+                if (dy != 0) CupCursor = (CupCursor + 4) % Cup.Size;
+                if (fire) CupAction(1);
+                break;
+            case CupPage.Out:
+                if (dy != 0 && Cup is { CanAppeal: true }) CupCursor = 1 - CupCursor;
+                if (fire) CupAction(CupCursor == 0 ? 1 : 2);
+                break;
+            default:
+                if (fire) CupAction(1);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// A tap on the cup page. kind 0 = team card <paramref name="index"/> (team page), 1 = the big
+    /// button (PLAY / APPEAL / NEW CUP), 2 = the second button (BACK TO MENU), 3 = the corner MENU.
+    /// </summary>
+    public void CupTouch(int kind, int index)
+    {
+        if (Screen != GameScreen.Cup) return;
+        if (kind == 0 && CupPage == CupPage.Teams) { if (index >= 0 && index < Cup.Size) CupCursor = index; return; }
+        if (kind == 3) { LeaveCup(); return; }
+        CupAction(kind);
+    }
+
+    private void CupAction(int button)
+    {
+        switch (CupPage)
+        {
+            case CupPage.Teams when button == 1:
+                Cup = Cup.New(CupCursor, _cupRng);
+                CupSaves++;
+                CupPage = CupPage.Bracket;
+                break;
+            case CupPage.Bracket when button == 1:
+                PlayCupMatch();
+                break;
+            case CupPage.Out when button == 1 && Cup is { CanAppeal: true } cup:
+                cup.Appeal();   // RICORSO AL TAR: straight back on the pitch
+                CupSaves++;
+                PlayCupMatch();
+                break;
+            case CupPage.Out when button == 2:
+                Cup?.Close();
+                CupSaves++;
+                LeaveCup();
+                break;
+            case CupPage.Champions when button == 1:
+                OpenTeams();
+                break;
+            case CupPage.Champions when button == 2:
+                LeaveCup();
+                break;
+        }
+    }
+
+    /// <summary>The player's next cup match: their side in red against the opponent, each with its character.</summary>
+    public void PlayCupMatch(int seed = 0)
+    {
+        if (Cup is not { Status: CupStatus.Playing } cup || cup.Opponent < 0) return;
+        var rng = seed == 0 ? Random.Shared : new Random(seed);
+        var us = Cup.Styles[cup.Player];
+        var them = Cup.Styles[cup.Opponent];
+        var weather = us.Home ?? them.Home
+            ?? (OptWeather == Weather.Random ? (Weather)(1 + rng.Next(Enum.GetValues<Weather>().Length - 1)) : OptWeather);
+        Begin(1, seed, training: false, new MatchOptions
+        {
+            Weather = weather,
+            LongPitch = OptLongPitch,
+            Mishaps = OptMishaps,
+            Traits = true,
+            Difficulty = cup.DifficultyFor(OptDifficulty),
+            StyleA = us,
+            StyleB = them,
+            StraightToPenalties = true,
+        });
+        CupMatch = true;
+        CupPage = CupPage.None;
+    }
+
+    /// <summary>The cup the browser saved (see <see cref="Cup.Serialize"/>); a bad save is ignored.</summary>
+    public void SetCup(string save) => Cup = Cup.Parse(save);
+
+    /// <summary>The line to save, or "" for no cup.</summary>
+    public string CupState() => Cup?.Serialize() ?? "";
 
     /// <summary>A training tab (0 match against cones, 1 penalties, 2 free kicks); only in training.</summary>
     public void SetDrill(int drill)
@@ -332,14 +507,15 @@ public sealed class Game
     /// <summary>Practice against cones (one player, no clock). The options apply here too.</summary>
     public void StartTraining(int seed = 0) => Begin(1, seed, training: true);
 
-    private void Begin(int humans, int seed, bool training)
+    private void Begin(int humans, int seed, bool training, MatchOptions? cup = null)
     {
         Tutorial = null;
         Humans = humans;
+        CupMatch = false;
         float half = Durations[DurationIndex] * 60f / 2f;
         var rng = seed == 0 ? Random.Shared : new Random(seed);
         var weather = OptWeather == Weather.Random ? (Weather)(1 + rng.Next(Enum.GetValues<Weather>().Length - 1)) : OptWeather;
-        var options = new MatchOptions
+        var options = cup ?? new MatchOptions
         {
             Training = training,
             Weather = weather,
@@ -409,7 +585,7 @@ public sealed class Game
     public int WriteRender(Span<double> buf)
     {
         buf[..RenderLayout.Capacity].Clear();
-        buf[RenderLayout.Screen] = Screen == GameScreen.Menu ? 0 : 1;
+        buf[RenderLayout.Screen] = (int)Screen;
         buf[RenderLayout.CamX] = Camera.X;
         buf[RenderLayout.CamY] = Camera.Y;
         buf[RenderLayout.MenuIndex] = MenuIndex;
@@ -430,7 +606,8 @@ public sealed class Game
         buf[RenderLayout.OptFire] = OptFireBall ? 1 : 0;
         buf[RenderLayout.OptMishaps] = (int)OptMishaps;
 
-        var m = Screen == GameScreen.Menu ? Demo : Match!;
+        WriteCup(buf);
+        var m = Screen == GameScreen.Match ? Match! : Demo;
         buf[RenderLayout.Drill] = m.Training ? (int)m.Drill + 3 * m.DrillShots : 0;
         HalfLength = m.PitchHalfLength;
         if (Screen == GameScreen.Match)
@@ -589,6 +766,40 @@ public sealed class Game
     }
 
     private readonly List<Sprite> _sprites = new();
+
+    private void WriteCup(Span<double> buf)
+    {
+        buf[RenderLayout.CupPage] = Screen == GameScreen.Cup ? (int)CupPage : 0;
+        buf[RenderLayout.CupCursor] = CupCursor;
+        buf[RenderLayout.CupSaves] = CupSaves;
+        buf[RenderLayout.CupLast] = -1;
+        for (int k = 0; k < Cup.Matches; k++)
+        {
+            int o = RenderLayout.CupResults + k * RenderLayout.CupResultStride;
+            buf[o] = buf[o + 1] = buf[o + 2] = buf[o + 3] = -1;
+            buf[RenderLayout.CupSides + 2 * k] = buf[RenderLayout.CupSides + 2 * k + 1] = -1;
+        }
+        if (Cup is not { } cup) return;
+        buf[RenderLayout.CupPlayer] = cup.Player;
+        buf[RenderLayout.CupRound] = cup.Round;
+        buf[RenderLayout.CupAppeal] = cup.CanAppeal || (cup.Status == CupStatus.Playing && !cup.Appealed) ? 1 : 0;
+        buf[RenderLayout.CupId] = cup.Id;
+        buf[RenderLayout.CupStatus] = 1 + (int)cup.Status;
+        buf[RenderLayout.CupLast] = cup.LastMatch;
+        if (Screen == GameScreen.Match && CupMatch)
+        {
+            buf[RenderLayout.CupKitA] = 1 + cup.Player;
+            buf[RenderLayout.CupKitB] = 1 + cup.Opponent;
+        }
+        for (int i = 0; i < Cup.Size; i++) buf[RenderLayout.CupDraw + i] = cup.Draw[i];
+        for (int k = 0; k < Cup.Matches; k++)
+        {
+            if (cup.Sides(k) is { } s) { buf[RenderLayout.CupSides + 2 * k] = s.A; buf[RenderLayout.CupSides + 2 * k + 1] = s.B; }
+            if (cup.Results[k] is not { } r) continue;
+            int o = RenderLayout.CupResults + k * RenderLayout.CupResultStride;
+            buf[o] = r.GoalsA; buf[o + 1] = r.GoalsB; buf[o + 2] = r.PensA; buf[o + 3] = r.PensB;
+        }
+    }
 
     private static void Put(Span<double> buf, ref int i, ref int n, in Sprite s)
     {

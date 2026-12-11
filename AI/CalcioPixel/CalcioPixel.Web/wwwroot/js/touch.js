@@ -103,6 +103,10 @@ function onDown(e) {
   e.preventDefault();
   overlay.setPointerCapture?.(e.pointerId);
 
+  if (deps.getFrame()?.[deps.L.Screen] === 2) {   // a cup page: its cards and buttons
+    deps.cupTap?.(e.clientX, e.clientY);
+    return;
+  }
   if (!inMatch()) {
     menuTap(e.clientX, e.clientY);
     return;
@@ -184,11 +188,11 @@ function finishGesture(pts) {
 
 // Menu rows, shared with drawMenu in game.js.
 /** First row's y: the main page sits further from the title (fewer stray taps on a phone). */
-export const menuY0 = page => (page === 0 ? 94 : 82);
+export const menuY0 = page => (page === 0 ? 94 : page === 1 ? 74 : 82);
 /** Row spacing: roomier on the main page of a phone (a finger is wider than a cursor; on a PC the
  *  keys box below needs the room). */
 export const menuDY = page => (page === 1 ? 16 : page === 0 ? (enabled ? 22 : 20) : 18);
-const MENU_ROWS = [8, 6, 3];   // per page: main (with 2 PLAYERS), options, language
+const MENU_ROWS = [7, 8, 3];   // per page: main (with 2 PLAYERS), options, language
 
 function menuTap(x, y) {
   const host = deps.getHost(), f = deps.getFrame();
@@ -199,7 +203,7 @@ function menuTap(x, y) {
   // Rows as drawn by drawMenu: y = menuY0(page) + i * menuDY(page), text 10 px high at scale 2;
   // each row's tap band is centred on its text and as tall as the spacing.
   const page = f[deps.L.MenuPage];
-  const rows = page === 0 ? (f[deps.L.TwoPlayers] ? 8 : 7) : MENU_ROWS[page];
+  const rows = page === 0 ? (f[deps.L.TwoPlayers] ? 7 : 6) : MENU_ROWS[page];
   for (let i = 0; i < rows; i++) {
     const dy = menuDY(page), top = menuY0(page) + i * dy + 5 - dy / 2;
     if (vy >= top && vy < top + dy) {

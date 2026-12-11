@@ -97,17 +97,16 @@ public class TouchTests
     private static float HalfLengthMinus(float d) => Pitch.HalfLength - d;
 
     [Fact]
-    public void Tapping_menu_rows_starts_a_match_or_changes_the_duration()
+    public void Tapping_menu_rows_starts_a_match_or_changes_the_options()
     {
         var g = new Game();
         int d = g.DurationIndex;
-        int length = Game.MainRow(3), options = Game.MainRow(4);
+        int options = Game.MainRow(4);
         Assert.Equal(-1, Game.MainRow(2));    // 2 PLAYERS hidden for now
-        g.MenuTouch(length, +1);
-        Assert.Equal((d + 1) % Game.Durations.Length, g.DurationIndex);
-        g.MenuTouch(length, -1);
-        Assert.Equal(d, g.DurationIndex);
-        Assert.Equal(GameScreen.Menu, g.Screen);
+        Assert.Equal(-1, Game.MainRow(3));    // match length and CPU level live in OPTIONS now
+        Assert.Equal(-1, Game.MainRow(7));
+        Assert.Equal(0, Game.MainRow(8));     // TOURNAMENT first
+        Assert.Equal(3, Game.Durations[d]);   // 3 minutes by default
 
         // OPTIONS page and back.
         g.MenuTouch(options, 1);
@@ -116,17 +115,21 @@ public class TouchTests
         Assert.True(g.OptLongPitch);
         g.MenuTouch(2, 1);
         Assert.Equal(Mishaps.Often, g.OptMishaps);   // now and then -> often
-        g.MenuTouch(3, 1);
-        Assert.False(g.OptVibrate);           // vibration on -> off
-        g.MenuTouch(3, 1);
-        Assert.True(g.OptVibrate);
-        g.MenuTouch(4, 1);
-        Assert.Equal(2, g.Language);          // English -> Spanish
+        g.MenuTouch(3, +1);
+        Assert.Equal(d + 1, g.DurationIndex);
+        g.MenuTouch(3, -1);
+        Assert.Equal(d, g.DurationIndex);
         g.MenuTouch(5, 1);
+        Assert.False(g.OptVibrate);           // vibration on -> off
+        g.MenuTouch(5, 1);
+        Assert.True(g.OptVibrate);
+        g.MenuTouch(6, 1);
+        Assert.Equal(2, g.Language);          // English -> Spanish
+        g.MenuTouch(7, 1);
         Assert.Equal(0, g.MenuPage);
         Assert.Equal(options, g.MenuIndex);
 
-        g.MenuTouch(1, 0);
+        g.MenuTouch(Game.MainRow(1), 0);
         Assert.Equal(GameScreen.Match, g.Screen);
         Assert.Equal(1, g.Humans);
         Assert.True(g.Match!.Options.LongPitch);

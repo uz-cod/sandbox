@@ -7,7 +7,7 @@ namespace CalcioPixel.Core;
 /// </summary>
 public static class RenderLayout
 {
-    public const int Screen = 0;        // 0 menu, 1 match
+    public const int Screen = 0;        // 0 menu, 1 match, 2 cup pages
     public const int CamX = 1;
     public const int CamY = 2;
     public const int ScoreA = 3;
@@ -93,7 +93,23 @@ public static class RenderLayout
     public const int OptVibrate = 101;   // 1 if the phone vibrates on the big moments (options)
     public const int OptDifficulty = 102;   // CPU level: 0 easy, 1 normal, 2 hard
     public const int Drill = 103;   // training tab + 3 * attempts taken in it (penalties, free kicks)
-    public const int PlayersStart = 104;
+    // The cup (COPPA DEL NONNO). Team indices as in Cup.Styles.
+    public const int CupPage = 104;      // CupPage enum: 0 none, 1 pick a side, 2 chalkboard, 3 knocked out, 4 champions
+    public const int CupCursor = 105;    // team card / button under the cursor
+    public const int CupPlayer = 106;    // the player's side
+    public const int CupRound = 107;     // 0 quarter-finals, 1 semi-finals, 2 final, 3 over
+    public const int CupAppeal = 108;    // 1 if the appeal (ricorso al TAR) is still there to use
+    public const int CupSaves = 109;     // bumps when the cup should be saved again (GameHost.CupState)
+    public const int CupId = 110;        // fixed for a cup (the roll of honour records each one once), 0 = none
+    public const int CupKitA = 111;      // in a cup match: 1 + the side in red's index, and the side in blue's (0 = the usual kits)
+    public const int CupKitB = 112;
+    public const int CupStatus = 113;    // 1 + CupStatus (Playing, Out, Won, Over), 0 = no cup
+    public const int CupLast = 114;      // the player's last match (index into the results), -1 none
+    public const int CupDraw = 115;      // 8 team indices: quarter-final k = draw[2k] v draw[2k+1]
+    public const int CupResults = 123;   // 7 matches x (goals A, goals B, pens A, pens B), -1 = not played; then the sides
+    public const int CupResultStride = 4;
+    public const int CupSides = 151;     // 7 matches x (side A, side B), -1 = not known yet (ends at 165)
+    public const int PlayersStart = 168;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
     public const int MaxSprites = 56;   // 22 players + cones, scene actors, referee, coaches, pigeons...

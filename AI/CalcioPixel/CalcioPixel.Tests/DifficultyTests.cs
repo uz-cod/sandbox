@@ -9,8 +9,9 @@ public class DifficultyTests
     public void The_CPU_level_row_steps_easy_normal_hard_and_reaches_the_match()
     {
         var g = new Game();
-        int row = Game.MainRow(7);
-        Assert.True(row > Game.MainRow(3));               // right under MATCH LENGTH
+        const int row = 4;                                  // OPTIONS, right under MATCH LENGTH
+        g.MenuTouch(Game.MainRow(4), 1);
+        Assert.Equal(1, g.MenuPage);
         Assert.Equal(Difficulty.Normal, g.OptDifficulty);  // default
         g.MenuTouch(row, +1);
         Assert.Equal(Difficulty.Hard, g.OptDifficulty);
@@ -19,6 +20,7 @@ public class DifficultyTests
         g.MenuTouch(row, -1);
         Assert.Equal(Difficulty.Hard, g.OptDifficulty);
         Assert.Equal(GameScreen.Menu, g.Screen);
+        g.MenuTouch(7, 1);   // BACK
         g.MenuTouch(Game.MainRow(1), 0);
         Assert.Equal(Difficulty.Hard, g.Match!.Options.Difficulty);
     }

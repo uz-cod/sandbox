@@ -22,7 +22,13 @@ internal sealed record Skill(
 
 public sealed partial class Match
 {
-    internal Skill SkillOf(Team t) =>
-        t.Human != null || t.Opponent.Human == null ? Skill.Normal
-        : Options.Difficulty switch { Difficulty.Easy => Skill.Easy, Difficulty.Hard => Skill.Hard, _ => Skill.Normal };
+    internal Skill SkillOf(Team t)
+    {
+        var level = t.Human != null || t.Opponent.Human == null ? Skill.Normal
+            : Options.Difficulty switch { Difficulty.Easy => Skill.Easy, Difficulty.Hard => Skill.Hard, _ => Skill.Normal };
+        // A cup side's character comes on top of the level (the human's side has it too: slow pensioners are slow).
+        return StyleOf(t) is { } s
+            ? new Skill(level.Pace * s.Pace, level.Accel * s.Accel, level.Think * s.Think, level.Aim * s.Aim, level.Save + s.Save, level.Tackle * s.Tackle)
+            : level;
+    }
 }
