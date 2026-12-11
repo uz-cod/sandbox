@@ -49,7 +49,7 @@ public sealed class Cup
 
     /// <summary>
     /// The sides, in the renderer's order: 0 ATLETICO BAR SPORT, 1 DINAMO CONDOMINIO, 2 VIRTUS PENSIONATI,
-    /// 3 SPORTING POLENTA, 4 OLIMPIA TOSAERBA, 5 UNIONE PICCIONI, 6 FC SBROCCO, 7 POLISPORTIVA CUGINI.
+    /// 3 SPORTING PALTA, 4 OLIMPIA TOSAERBA, 5 UNIONE PICCIONI, 6 FC SBROCCO, 7 POLISPORTIVA CUGINI.
     /// </summary>
     public static readonly TeamStyle[] Styles =
     [

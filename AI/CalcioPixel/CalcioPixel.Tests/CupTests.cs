@@ -280,6 +280,6 @@ public class CupTests
         g.WriteRender(buf);
         Assert.Equal(4, buf[RenderLayout.CupKitA]);
         Assert.Equal(1 + g.Cup.Opponent, buf[RenderLayout.CupKitB]);
-        Assert.Equal(Weather.Mud, g.Match!.Options.Weather);   // SPORTING POLENTA's pitch
+        Assert.Equal(Weather.Mud, g.Match!.Options.Weather);   // SPORTING PALTA's pitch
     }
 }

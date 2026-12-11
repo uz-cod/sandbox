@@ -52,7 +52,7 @@ l'esperienza), gioco a pagamento su Play (senza visibilità vende quasi zero).
 | ATLETICO BAR SPORT | giallo-nera | due bomber | SPONSOR: IL BAR. ALLENAMENTI: AL BAR. |
 | DINAMO CONDOMINIO | grigia | tutti duri, molte scivolate | IN CAMPO COME IN ASSEMBLEA: SI LITIGA. |
 | VIRTUS PENSIONATI | bianca | lenti ma precisissimi | MEDIA ETA' 71 ANNI. MEDIA GOL: PREOCCUPANTE. |
-| SPORTING POLENTA | arancione | in casa sempre nel fango | IL CAMPO NON LO RIPARANO DAL 1987. |
+| SPORTING PALTA | arancione | in casa sempre nel fango | IL CAMPO NON LO RIPARANO DAL 1987. |
 | OLIMPIA TOSAERBA | verde | il tosaerba entra più spesso | IL CUSTODE E' IL PRESIDENTE. |
 | UNIONE PICCIONI | grigio-azzurra | piccioni frequentissimi | MASCOTTE: 400 PICCIONI. NON INVITATI. |
 | FC SBROCCO | rosso fuoco | allenatore sbrocca sempre, molti cartellini | ALLENATORE SQUALIFICATO A VITA. ALLENA LO STESSO. |

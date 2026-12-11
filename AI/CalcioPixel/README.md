@@ -385,14 +385,14 @@ imprevisto preferito (metà delle volte è il loro) e un campo di casa.
 | ATLETICO BAR SPORT | giallo-nera | due bomber, difesa allegra (presa -4 punti) |
 | DINAMO CONDOMINIO | grigia | tre macellai, scivolate ×1.8 |
 | VIRTUS PENSIONATI | bianca | lenti (corsa 0.88, accelerazione 0.85) ma precisi (errore ×0.6) e lucidi |
-| SPORTING POLENTA | arancione | si gioca sempre nel fango |
+| SPORTING PALTA | arancione | si gioca sempre nel fango |
 | OLIMPIA TOSAERBA | verde | il tosaerba |
 | UNIONE PICCIONI | grigio-azzurra | i piccioni |
 | FC SBROCCO | rosso fuoco | due macellai, l'allenatore che sbrocca è quasi sempre il loro |
 | POLISPORTIVA CUGINI | viola | portiere saponetta, sempre |
 
 I nomi sono tradotti per lingua (la battuta sta nel nome): in inglese SPORTS BAR ATHLETIC, DYNAMO TOWER
-BLOCK, PENSIONERS UNITED, SPORTING MUDBATH, LAWNMOWER ROVERS, PIGEON UNITED, MELTDOWN FC, COUSINS
+BLOCK, PENSIONERS UNITED, SPORTING CLAGGY, LAWNMOWER ROVERS, PIGEON UNITED, MELTDOWN FC, COUSINS
 ATHLETIC; in spagnolo ATLETICO BAR PEPE, DINAMO ESCALERA B, REAL JUBILADOS, SPORTING BARRIZAL,
 OLIMPICO CORTACESPED, UNION PALOMAS, CF ARREBATO, DEPORTIVO PRIMOS (`cup.teams` in `i18n.js`).
 
