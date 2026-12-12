@@ -407,7 +407,7 @@ compagni dell'umano, la demo e CPU contro CPU usano NORMALE. Le leve (facile / n
 
 - corsa (0.88 / 1 / 1.14 / 1.2), accelerazione (0.75 / 1 / 1.5 / 1.8), tempo per decidere
   (×1.5 / 1 / 0.45 / 0.3), errore al tiro (×2 / 1 / 0.35 / 0.12), presa del portiere
-  (-12 / 0 / +12 / +18 punti), scivolate (×0.6 / 1 / 2 / 2.6), potenza di tiro (1 / 1 / 1 / ×1.22:
+  (-12 / 0 / +12 / +18 punti), scivolate (×0.6 / 1 / 2 / 2.6), potenza di tiro (1 / 1 / ×1.1 / ×1.32:
   un tiro più forte si para peggio);
 - con la palla: velocità in dribbling (×0.95 / 1.08 / 1.1 / 1.18, sopra la corsa: a DIFFICILE il
   portatore CPU va a 8.5 m/s, a MEGA a 9.6, più dei tuoi 8, e non lo riprendi da dietro), protezione
@@ -421,19 +421,30 @@ compagni dell'umano, la demo e CPU contro CPU usano NORMALE. Le leve (facile / n
   (`TryAiFlair`, 12% / 45% / 75% / 90% dei palloni giusti in area, molto meno se è un rasoterra:
   rovesciata, sforbiciata, volée, tuffo di testa, anche al primo controllo), cross dal fondo e palla
   filtrante per chi è libero più avanti (25% / 55% / 85% / 95%), inserimenti in area degli attaccanti
-  quando la CPU ha palla (`CpuAttackRun`, 30% / 85% / 100% / 100% dei ripensamenti).
+  quando la CPU ha palla (`CpuAttackRun`, 30% / 85% / 100% / 100% dei ripensamenti);
+- il gioco corale (`Skill.Build`, 0.03 / 0.05 / 0.14 / 0.2): fuori dagli ultimi 45 m, quando un
+  avversario gli viene incontro (entro 9 m, ma non ancora addosso), la CPU fa girare palla prima che
+  arrivi, solo verso un compagno smarcato (6 m liberi) su una linea pulita (4 m): niente regali. Chi ha
+  passato scatta 11 m avanti, dalla parte opposta al ricevente, per il dai e vai (`GiveAndGo`, 3 volte
+  `Build` per passaggio: quasi sempre a DIFFICILE e MEGA, mai a FACILE e NORMALE). Negli ultimi 45 m
+  torna il dribbling, il cross, la palla filtrante e il tiro.
 
 Nel torneo il livello sale di turno in turno attorno a quello scelto: da DIFFICILE la finale è MEGA.
 
 Simulazione con un umano automatico che pressa sempre il portatore e tira da 20 m (200 tempi di
 2 minuti per livello), a tempo:
 
-| livello | gol CPU | gol umano | tiri CPU | tiri a giro | cross | colpi d'autore |
-|---|---|---|---|---|---|---|
-| facile | 0.00 | 1.35 | 0.0 | 0.00 | 0.00 | 0.00 |
-| normale | 0.24 | 0.76 | 0.8 | 0.18 | 0.01 | 0.09 |
-| difficile | 0.69 | 0.53 | 2.3 | 0.64 | 0.11 | 0.61 |
-| mega difficile | 0.88 | 0.36 | 3.0 | 0.83 | 0.11 | 0.68 |
+| livello | gol CPU | gol umano | tiri CPU | tiri a giro | colpi d'autore | azioni da 4+ passaggi | gol da azione di 3+ passaggi |
+|---|---|---|---|---|---|---|---|
+| facile | 0.01 | 1.51 | 0.0 | 0.00 | 0.00 | 0.08 | 0.00 |
+| normale | 0.21 | 0.72 | 0.8 | 0.12 | 0.12 | 0.16 | 0.03 |
+| difficile | 0.59 | 0.56 | 2.2 | 0.58 | 0.45 | 0.68 | 0.17 |
+| mega difficile | 0.74 | 0.44 | 2.7 | 0.69 | 0.49 | 1.14 | 0.28 |
+
+Senza il gioco corale DIFFICILE e MEGA facevano 0.40 e 0.70 azioni da 4+ passaggi e segnavano un
+po' di più (0.65 e 0.85): contro un umano automatico che pressa sempre alla perfezione ogni
+passaggio in più è un rischio, contro una persona molto meno. Il dribbling resta l'arma negli ultimi
+metri, la costruzione serve a uscire dal pressing.
 
 Prima della prima taratura la CPU a DIFFICILE segnava 0.08 gol a tempo (0.6 tiri): l'umano la
 riprendeva sempre in dribbling e la CPU non portava mai uomini in area.

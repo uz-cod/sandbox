@@ -2243,12 +2243,22 @@ public sealed partial class Match
                 }
             }
 
-            if (pressured ? _rng.NextSingle() < 0.6f : _rng.NextSingle() < 0.04f)
+            // Under pressure: get rid of it. Free: now and then a pass that takes the play forward, more
+            // often the better the side (Skill.Build), and the passer goes on for the return.
+            // Building the play: with somebody coming to close him down (not on him yet), a good side
+            // moves the ball on before he arrives instead of running into him; with nobody near, it carries it.
+            bool closing = t.Opponent.Players.Any(o => !o.IsKeeper && Vector2.Distance(o.Pos, p.Pos) < 9f);
+            bool build = !pressured && closing && dGoal > 45f && _rng.NextSingle() < SkillOf(t).Build * 2.5f;
+            if (pressured ? _rng.NextSingle() < 0.6f : build || _rng.NextSingle() < 0.04f)
             {
                 var mate = FindPass(p, null, 40f, out float score);
-                if (mate != null && score > (pressured ? 0f : 10f))
+                // A building pass only goes to a man in space down a clear lane: no gifts.
+                if (build && mate != null && (MinOpponentDistanceToLane(t, p.Pos, mate.Pos) < 4f || MinOpponentDistance(t, mate.Pos) < 6f))
+                    mate = null;
+                if (mate != null && score > (pressured ? 0f : build ? 6f : 10f))
                 {
                     ExecutePass(p, mate, false);
+                    GiveAndGo(p, mate);
                     return;
                 }
             }

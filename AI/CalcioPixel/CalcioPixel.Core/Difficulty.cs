@@ -27,12 +27,14 @@ internal sealed record Skill(
     float Dribble,    // extra speed with the ball at their feet (on top of Pace)
     float Pass,       // how firmly they zip a ground pass (harder to cut out)
     float Runs,       // how often their forwards attack the box when they have the ball (0..1)
-    float Power)      // shot speed (a harder shot is harder to hold)
+    float Power,      // shot speed (a harder shot is harder to hold)
+    float Build)      // building the play: chance, at each decision, of a pass forward even with nobody
+                      // on them, and of the passer going on for the return (give-and-go)
 {
-    public static readonly Skill Easy = new(0.88f, 0.75f, 1.5f, 2.0f, -0.12f, 0.6f, 0.08f, 0.12f, 0.25f, 0.7f, 1.3f, 2.0f, 0.95f, 0.9f, 0.3f, 1f);
-    public static readonly Skill Normal = new(1f, 1f, 1f, 1f, 0f, 1f, 0.25f, 0.45f, 0.55f, 1f, 0.7f, 3f, 1.08f, 1.15f, 0.85f, 1f);
-    public static readonly Skill Hard = new(1.14f, 1.5f, 0.45f, 0.35f, 0.12f, 2.0f, 0.5f, 0.75f, 0.85f, 1.35f, 0.35f, 3.5f, 1.1f, 1.3f, 1f, 1f);
-    public static readonly Skill MegaHard = new(1.2f, 1.8f, 0.3f, 0.12f, 0.18f, 2.6f, 0.55f, 0.9f, 0.95f, 1.15f, 0.2f, 3.5f, 1.18f, 1.4f, 1f, 1.22f);
+    public static readonly Skill Easy = new(0.88f, 0.75f, 1.5f, 2.0f, -0.12f, 0.6f, 0.08f, 0.12f, 0.25f, 0.7f, 1.3f, 2.0f, 0.95f, 0.9f, 0.3f, 1f, 0.03f);
+    public static readonly Skill Normal = new(1f, 1f, 1f, 1f, 0f, 1f, 0.25f, 0.45f, 0.55f, 1f, 0.7f, 3f, 1.08f, 1.15f, 0.85f, 1f, 0.05f);
+    public static readonly Skill Hard = new(1.14f, 1.5f, 0.45f, 0.35f, 0.12f, 2.0f, 0.5f, 0.75f, 0.85f, 1.35f, 0.35f, 3.5f, 1.1f, 1.3f, 1f, 1.1f, 0.14f);
+    public static readonly Skill MegaHard = new(1.2f, 1.8f, 0.3f, 0.12f, 0.18f, 2.6f, 0.55f, 0.9f, 0.95f, 1.15f, 0.2f, 3.5f, 1.18f, 1.4f, 1f, 1.32f, 0.2f);
 }
 
 public sealed partial class Match

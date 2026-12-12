@@ -69,11 +69,11 @@ public class CpuFlairTests
     {
         var (e, n, h) = (Skill.Easy, Skill.Normal, Skill.Hard);
         var mega = Skill.MegaHard;
-        foreach (var k in new Func<Skill, float>[] { s => s.Curl, s => s.Flair, s => s.Cross, s => s.Shoot, s => s.Runs, s => s.Dribble, s => s.Pass, s => s.Sense })
+        foreach (var k in new Func<Skill, float>[] { s => s.Curl, s => s.Flair, s => s.Cross, s => s.Shoot, s => s.Runs, s => s.Dribble, s => s.Pass, s => s.Sense, s => s.Build })
             Assert.True(k(e) < k(n) && k(n) < k(h), $"{k(e)} {k(n)} {k(h)}");
         // Mega hard: quicker, sharper and harder to rob than hard, and it shoots harder; it does not
         // shoot more often (it carries the ball closer instead).
-        foreach (var k in new Func<Skill, float>[] { s => s.Pace, s => s.Accel, s => s.Save, s => s.Tackle, s => s.Curl, s => s.Flair, s => s.Cross, s => s.Dribble, s => s.Pass, s => s.Power })
+        foreach (var k in new Func<Skill, float>[] { s => s.Pace, s => s.Accel, s => s.Save, s => s.Tackle, s => s.Curl, s => s.Flair, s => s.Cross, s => s.Dribble, s => s.Pass, s => s.Power, s => s.Build })
             Assert.True(k(mega) > k(h), $"{k(h)} {k(mega)}");
         Assert.True(mega.Think < h.Think && mega.Aim < h.Aim && mega.Shield < h.Shield);
         Assert.True(e.Shield > n.Shield && n.Shield > h.Shield);   // harder to rob
@@ -150,5 +150,30 @@ public class CpuFlairTests
         int easy = Showpieces(Difficulty.Easy, 40), normal = Showpieces(Difficulty.Normal, 40), hard = Showpieces(Difficulty.Hard, 40);
         Assert.True(easy < normal && normal < hard, $"easy {easy} normal {normal} hard {hard}");
         Assert.True(hard >= 15, $"hard {hard}");
+    }
+
+    [Theory]
+    [InlineData(Difficulty.Easy, 0)]
+    [InlineData(Difficulty.Hard, 8)]
+    [InlineData(Difficulty.MegaHard, 10)]
+    public void Having_passed_a_good_CPU_side_goes_on_for_the_one_two(Difficulty d, int atLeast)
+    {
+        int runs = 0;
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            var m = new Match(120f, humans: 1, seed: seed, new MatchOptions { Difficulty = d });
+            m.ForceOpenPlay();
+            var t = m.Teams[1];
+            var from = t.Players[6];
+            var to = t.Players[9];
+            float before = t.YToDepth(from.Pos.Y);
+            m.GiveAndGo(from, to);
+            if (from.SupportFor != to) continue;
+            runs++;
+            Assert.True(from.SupportBoost);
+            Assert.True(t.YToDepth(from.SupportSpot.Y) > before, "the run goes forward");
+        }
+        if (atLeast == 0) Assert.Equal(0, runs);   // an easy side just watches
+        else Assert.True(runs >= atLeast, $"{runs} runs out of 20");
     }
 }
