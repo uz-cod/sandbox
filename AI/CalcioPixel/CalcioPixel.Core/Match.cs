@@ -1244,6 +1244,7 @@ public sealed partial class Match
             TryAiHeaders();
             return;
         }
+        if (TryAiFlair(best)) return;   // a CPU striker may hit it first time instead of controlling it
         Gain(best);
     }
 
@@ -1283,6 +1284,7 @@ public sealed partial class Match
                 if (p.Trait == Trait.Butterfingers && !ownPass) prob -= 0.12f;
                 if (Ball.KickId == _flairKick) prob -= FlairSaveMalus;   // a showpiece is harder to read
                 if (Ball.KickId == _freeKick && MathF.Abs(Ball.Pos.X) > FreeKickCornerX) prob -= FreeKickCornerMalus;
+                if (Ball.KickId == _curlKick) prob -= CurlSaveMalus;
                 if (!ownPass) prob = Math.Clamp(prob + SkillOf(p.Team).Save, 0.15f, 0.97f);
                 p.SaveRollOk = _rng.NextSingle() < prob;
             }
@@ -1405,9 +1407,10 @@ public sealed partial class Match
             if (opp.State != PlayerState.Normal || opp.NoTouch > 0f || opp.Stun > 0f) continue;
             if (Vector2.Distance(opp.Pos, Ball.Pos) > 0.6f) continue;
 
-            float chance = IsHumanControlled(opp) ? 0.06f : 0.02f;
+            float chance = IsHumanControlled(opp) ? 0.06f : 0.02f * SkillOf(opp.Team).Tackle;
             if (opp.Trait == Trait.HardMan) chance *= 1.6f;
             if (IsHumanControlled(o)) chance *= 0.7f;
+            else chance *= SkillOf(o.Team).Shield;
             if (_rng.NextSingle() >= chance) continue;
 
             Ball.Owner = null;
@@ -2106,6 +2109,7 @@ public sealed partial class Match
             return;
         }
 
+        if (TryAiFlair(p)) return;
         if (p.Chasing && Phase == MatchPhase.Play) AiChase(p);
         else AiPosition(p);
     }
@@ -2179,7 +2183,7 @@ public sealed partial class Match
         float d = Vector2.Distance(p.Pos, target);
         float speed = d > 4f ? Player.AiRunSpeed * 0.95f : MathF.Min(Player.AiRunSpeed, d * 1.6f);
         // You have the ball: the attackers sprint into their runs.
-        if (d > 2f && !p.IsKeeper && p.Home.Y >= 0.35f && HumanOnBall(p.Team))
+        if (d > 2f && !p.IsKeeper && p.Home.Y >= 0.35f && OnAttackingRun(p))
             speed = Player.AiRunSpeed * (AttacksBox(p, Ball.Owner!) ? BoxRunSprint : HumanSupportSprint);
         RunTo(p, target, speed);
         FaceBall(p);
@@ -2196,17 +2200,40 @@ public sealed partial class Match
         {
             p.DecisionTimer = (0.3f + 0.25f * _rng.NextSingle()) * SkillOf(t).Think;
             Vector2 fwd = Vec.NormOr(toGoal, Vector2.UnitY);
+            float sense = SkillOf(t).Sense;
             bool pressured = t.Opponent.Players.Any(o =>
             {
                 Vector2 rel = o.Pos - p.Pos;
                 float d = rel.Length();
-                return d < 2.5f && Vector2.Dot(rel, fwd) > 0f;
+                return d < sense && Vector2.Dot(rel, fwd) > 0f;
             });
+
+            // Out wide in the last stretch with a team-mate in the box: a cross for him to meet.
+            if (MathF.Abs(p.Pos.X) > BoxHalfWidth - 3f && dGoal < 36f && _rng.NextSingle() < SkillOf(t).Cross * 0.6f
+                && t.Players.Where(m => m != p && !m.IsKeeper && IsCross(p, m)).MinBy(m => Vector2.Distance(m.Pos, t.OppGoal)) is { } target)
+            {
+                Cross(p, target);
+                return;
+            }
+
+            // The final ball: a team-mate free closer in (the better the side, the more they look for him).
+            // Over the top when the lane is crowded: that is what a striker can hit first time.
+            if (dGoal is > 12f and < 34f && _rng.NextSingle() < SkillOf(t).Cross * 0.35f
+                && t.Players.Where(m => m != p && !m.IsKeeper && m.State == PlayerState.Normal
+                        && Vector2.Distance(m.Pos, t.OppGoal) is var dm && dm < 20f && dm < dGoal - 3f
+                        && MinOpponentDistance(t, m.Pos) > 2f)
+                    .MinBy(m => Vector2.Distance(m.Pos, t.OppGoal)) is { } runner)
+            {
+                if (IsCross(p, runner)) Cross(p, runner);
+                else ExecutePass(p, runner, MinOpponentDistanceToLane(t, p.Pos, runner.Pos) < 2f || _rng.NextSingle() < 0.4f);
+                return;
+            }
 
             if (dGoal < 28f)
             {
                 float chance = dGoal < 13f ? 0.7f : dGoal < 20f ? 0.4f : 0.15f;
                 if (pressured) chance += 0.15f;
+                chance = MathF.Min(0.95f, chance * SkillOf(t).Shoot);
                 if (_rng.NextSingle() < chance)
                 {
                     AiShoot(p);
@@ -2238,7 +2265,7 @@ public sealed partial class Match
         }
         if (MathF.Abs(p.Pos.X) > HalfWidth - 3f) steer.X -= MathF.Sign(p.Pos.X) * 0.8f;
         steer = Vec.NormOr(steer, dir);
-        Steer(p, steer * Player.AiDribbleSpeed, 45f);
+        Steer(p, steer * Player.AiDribbleSpeed * SkillOf(t).Dribble, 45f);
     }
 
     private void AiShoot(Player p)
@@ -2250,12 +2277,49 @@ public sealed partial class Match
         float err = (_rng.NextSingle() - 0.5f) * (0.06f + dist * 0.004f) * SkillOf(p.Team).Aim;
         Vector2 dir = Vec.Rotate(Vec.NormOr(target - p.Pos, Vector2.UnitY), err);
 
+        if (dist > 9f && _rng.NextSingle() < SkillOf(p.Team).Curl)
+        {
+            AiCurlShot(p, err);
+            return;
+        }
+
         float speed = 25f + 7f * _rng.NextSingle();
         float tFlight = dist / speed;
         float zAtGoal = 0.3f + 1.7f * _rng.NextSingle();
         float vz = Math.Clamp((zAtGoal + 0.5f * Ball.Gravity * tFlight * tFlight) / tFlight, 0f, 8f);
         float spin = (_rng.NextSingle() - 0.5f) * 0.3f;
         KickBall(p, dir * speed, vz, spin, null);
+    }
+
+    /// <summary>A curled CPU shot is harder to hold than a straight one (the keeper reads it late).</summary>
+    public const float CurlSaveMalus = 0.15f;
+    /// <summary>How far a CPU banana bends on its way (radians turned over the flight).</summary>
+    public const float CurlBend = 0.45f;
+    private int _curlKick = -1;   // KickId of the last curled CPU shot
+
+    /// <summary>
+    /// The banana: aimed at the corner away from the keeper, started outside it so the spin bends it
+    /// back in, a little softer and lower than a blast (the error still applies, so it can go wide).
+    /// </summary>
+    internal void AiCurlShot(Player p, float err)
+    {
+        var goal = p.Team.OppGoal;
+        var keeper = p.Team.Opponent.Keeper;
+        float side = keeper.Pos.X > 0.3f ? -1f : keeper.Pos.X < -0.3f ? 1f : (_rng.NextSingle() < 0.5f ? -1f : 1f);
+        var target = new Vector2(side * (GoalHalfWidth - 0.5f - 0.6f * _rng.NextSingle()), goal.Y);
+        float dist = Vector2.Distance(p.Pos, target);
+        float speed = 22f + 4f * _rng.NextSingle();
+        float tFlight = dist / speed;
+        // Spin turns the velocity by +spin rad/s (and fades by 0.8/s). The path bulges on the side the
+        // ball starts towards: outside the far post, so it bends back in. Start half the total turn off.
+        Vector2 chord = Vec.NormOr(target - p.Pos, Vector2.UnitY);
+        float spin = MathF.Min(Ball.MaxSpin, CurlBend / MathF.Max(tFlight, 0.4f)) * side * MathF.Sign(chord.Y);
+        float turned = spin * (1f - MathF.Exp(-0.8f * tFlight)) / 0.8f;
+        Vector2 dir = Vec.Rotate(chord, -turned * 0.5f + err);
+        float zAtGoal = 0.6f + 1.1f * _rng.NextSingle();
+        float vz = Math.Clamp((zAtGoal + 0.5f * Ball.Gravity * tFlight * tFlight) / tFlight, 0f, 8f);
+        KickBall(p, dir * speed, vz, spin, null);
+        _curlKick = Ball.KickId;
     }
 
     private void AiTakeRestart(Player p)
@@ -2480,6 +2544,7 @@ public sealed partial class Match
         if (!loft)
         {
             float speed = Math.Clamp(MathF.Sqrt(100f + 2f * Ball.Friction * dist), 12f, 30f);
+            if (!IsHumanControlled(from)) speed = MathF.Min(32f, speed * SkillOf(from.Team).Pass);
             KickBall(from, dir * speed, 0f, 0f, m);
         }
         else

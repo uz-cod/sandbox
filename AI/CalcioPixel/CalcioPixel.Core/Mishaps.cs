@@ -680,7 +680,11 @@ public sealed class CoachRantGag : Gag
                 break;
             }
             case Stage.Shout:
-                w.Moving = false;
+            {
+                // If the player trots off after the ball, he goes after him, still shouting.
+                Vector2 to = Target.Pos + Vec.NormOr(w.Pos - Target.Pos, new Vector2(-1f, 0f)) * 1.3f;
+                if (Vector2.Distance(w.Pos, to) > 0.6f) w.MoveTo(to, InSpeed, dt);
+                else w.Moving = false;
                 if (_stageTime < 0.25f) break;   // whipping the jacket off and flinging it
                 if (!Coach.Shirtsleeves)
                 {
@@ -695,6 +699,7 @@ public sealed class CoachRantGag : Gag
                 Coach.MoodTime = 0f;
                 if (_stageTime > ShoutTime + 0.25f) { Coach.Mood = CoachMood.Calm; Next(Stage.Back); }
                 break;
+            }
             case Stage.Back:
                 if (w.MoveTo(Home, BackSpeed, dt) || _stageTime > 12f)
                 {

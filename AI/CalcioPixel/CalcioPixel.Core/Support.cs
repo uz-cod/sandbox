@@ -36,6 +36,21 @@ public sealed partial class Match
     internal bool HumanOnBall(Team t) =>
         Restart == RestartKind.None && Ball.Owner is { } c && c.Team == t && t.Human?.Controlled == c && !Ball.InHands;
 
+    /// <summary>
+    /// A CPU side on the ball makes the same runs, as often as its level says (<see cref="Skill.Runs"/>):
+    /// never on easy, now and then on normal, every time on hard. Rolled at each rethink.
+    /// </summary>
+    private bool CpuAttackRun(Team t)
+    {
+        float runs = SkillOf(t).Runs;
+        if (t.Human != null || runs <= 0f) return false;
+        return runs >= 1f || _rng.NextSingle() < runs;
+    }
+
+    /// <summary>A team-mate of the carrier on one of those runs: he sprints (see AiPosition).</summary>
+    internal bool OnAttackingRun(Player p) =>
+        HumanOnBall(p.Team) || (p.SupportBoost && Restart == RestartKind.None && Ball.Owner is { } c && c.Team == p.Team && p.SupportFor == c);
+
     private static bool IsForward(Player p) => p.Home.Y >= 0.55f;
     private static bool IsWinger(Player p) => p.Home.Y is >= 0.35f and < 0.55f && MathF.Abs(p.Home.X) > 0.6f;
 
@@ -110,7 +125,8 @@ public sealed partial class Match
             return p.SupportSpot;
         }
         var t = p.Team;
-        bool boost = HumanOnBall(t);
+        bool boost = HumanOnBall(t) || CpuAttackRun(t);
+        p.SupportBoost = boost;
         p.SupportFor = carrier;
         p.SupportTimer = boost ? HumanSupportRethink : SupportRethink;
 

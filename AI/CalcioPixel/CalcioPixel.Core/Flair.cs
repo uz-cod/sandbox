@@ -85,10 +85,7 @@ public sealed partial class Match
         {
             if (d > 1.35f) return FlairKind.None;   // coming straight at him: wait for it
             meet = Ball.Pos;
-            if (z < 0.5f) return FlairKind.FirstTime;
-            if (z < 1.3f) return MathF.Abs(goalward) < 0.6f && z > 0.6f ? FlairKind.Scissor : FlairKind.FirstTime;
-            if (z < 2.8f) return goalward > 0.25f && z < 2.45f ? FlairKind.Bicycle : FlairKind.JumpHeader;
-            return FlairKind.None;
+            return StrikeWhereItIs(z, goalward);
         }
         if (cpa < 3.6f && tc < 0.32f)
         {
@@ -117,6 +114,51 @@ public sealed partial class Match
         float arrive = Vector2.Distance(p.Pos, Ball.Pos) / MathF.Max(Ball.Speed, 1f);
         c.FlairArm = Math.Clamp(arrive + 0.25f, FlairArmTime, 1.6f);
         c.FlairDir = aim;
+        return true;
+    }
+
+    /// <summary>A CPU striker only tries a showpiece this close to goal (a human may from <see cref="FlairRange"/>).</summary>
+    public const float AiFlairRange = 24f;
+    private int _aiFlairKick = -1;
+    private Player? _aiFlairPlayer;
+
+    /// <summary>
+    /// A CPU side (one without a human) goes for a showpiece too: when a team-mate's ball comes to one
+    /// of its forwards just right (a cross, a ball over the top), he decides once per ball whether to
+    /// try it, more often the higher the CPU level (<see cref="Skill.Flair"/>), and aims for the corner
+    /// away from the keeper. Returns true if he started one.
+    /// </summary>
+    private static FlairKind StrikeWhereItIs(float z, float goalward) =>
+        z < 0.5f ? FlairKind.FirstTime
+        : z < 1.3f ? (MathF.Abs(goalward) < 0.6f && z > 0.6f ? FlairKind.Scissor : FlairKind.FirstTime)
+        : z < 2.8f ? (goalward > 0.25f && z < 2.45f ? FlairKind.Bicycle : FlairKind.JumpHeader)
+        : FlairKind.None;
+
+    private bool TryAiFlair(Player p)
+    {
+        if (p.Team.Human != null || !CanFlair(p) || Ball.Speed < 3f) return false;
+        if (Vector2.Distance(p.Pos, p.Team.OppGoal) > AiFlairRange) return false;
+        var kind = PickFlair(p, out var meet);
+        // The CPU controls a team-mate's ball a touch further out than a showpiece starts (see
+        // ControlReach): at that first touch it may still strike it where it is instead.
+        if (kind == FlairKind.None && Vector2.Distance(p.Pos, Ball.Pos) < 1.5f)
+        {
+            meet = Ball.Pos;
+            Vector2 toGoal = Vec.NormOr(p.Team.OppGoal - p.Pos, Vector2.UnitY);
+            kind = StrikeWhereItIs(Ball.Z, Vector2.Dot(Vec.NormOr(Ball.Vel, Ball.Pos - p.Pos), toGoal));
+        }
+        if (kind == FlairKind.None) return false;
+        // One roll per ball and player: decided "no", he just plays it as usual.
+        if (_aiFlairKick == Ball.KickId && _aiFlairPlayer == p) return false;
+        _aiFlairKick = Ball.KickId;
+        _aiFlairPlayer = p;
+        // A plain first-time shot of a rolling ball is not much of a show: those go for it less often.
+        float chance = SkillOf(p.Team).Flair * (kind == FlairKind.FirstTime && !Ball.Airborne ? 0.4f : 1f);
+        if (_rng.NextSingle() >= chance) return false;
+        var keeper = p.Team.Opponent.Keeper;
+        float side = keeper.Pos.X >= 0f ? -1f : 1f;
+        Vector2 aim = Vec.NormOr(new Vector2(side * (Pitch.GoalHalfWidth - 0.8f), p.Team.OppGoal.Y) - Ball.Pos, Vector2.UnitY);
+        StartFlair(p, kind, aim, meet);
         return true;
     }
 
@@ -183,7 +225,7 @@ public sealed partial class Match
         return wide && inBox;
     }
 
-    private void Cross(Player from, Player to)
+    internal void Cross(Player from, Player to)
     {
         Vector2 toGoal = Vec.NormOr(to.Team.OppGoal - to.Pos, Vector2.UnitY);
         float dist0 = Vector2.Distance(from.Pos, to.Pos);

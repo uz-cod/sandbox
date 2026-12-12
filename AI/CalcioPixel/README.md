@@ -403,11 +403,32 @@ risultati e maglie nel buffer (`RenderLayout.Cup*`); i tocchi arrivano con `Game
 
 **Livello CPU.** Riga delle OPZIONI, sotto la durata: FACILE / NORMALE (default) / DIFFICILE.
 Tocca solo la squadra CPU che affronta un umano (`Difficulty.cs`, `Match.SkillOf`): i compagni
-dell'umano, la demo e CPU contro CPU restano normali. Le leve: velocità di corsa e dribbling
-(0.88 / 1 / 1.1), accelerazione e cambi di direzione (0.75 / 1 / 1.35), tempo per decidere con la
-palla (×1.5 / 1 / 0.6), errore al tiro (×2 / 1 / 0.5), presa del portiere (-12 / 0 / +8 punti),
-voglia di entrare in scivolata (×0.6 / 1 / 1.5). Simulazione con un umano automatico che va sulla
-palla e tira da 20 m (200 tempi di 2 minuti): gol dell'umano 1.48 / 0.80 / 0.65 a tempo.
+dell'umano, la demo e CPU contro CPU usano NORMALE. Le leve (facile / normale / difficile):
+
+- corsa (0.88 / 1 / 1.14), accelerazione (0.75 / 1 / 1.5), tempo per decidere (×1.5 / 1 / 0.45),
+  errore al tiro (×2 / 1 / 0.35), presa del portiere (-12 / 0 / +12 punti), scivolate (×0.6 / 1 / 2);
+- con la palla: velocità in dribbling (×0.95 / 1.08 / 1.1, sopra la corsa: a DIFFICILE il portatore
+  CPU va a 8.5 m/s, più dei tuoi 8, e non lo riprendi da dietro), protezione palla (la tua probabilità
+  di rubarla ×1.3 / 0.7 / 0.35), passaggi rasoterra più tesi (×0.9 / 1.15 / 1.3), distanza a cui
+  sente il pressing e cerca il passaggio (2 / 3 / 3.5 m), voglia di tirare (×0.7 / 1 / 1.35);
+- lo spettacolo: tiro a giro (`AiCurlShot`, 8% / 25% / 50% dei tiri da oltre 9 m: parte fuori dal
+  palo lontano dal portiere e rientra, il portiere lo legge peggio, -15 punti di presa), colpo d'autore
+  (`TryAiFlair`, 12% / 45% / 75% dei palloni giusti in area, la metà meno se è un rasoterra: rovesciata,
+  sforbiciata, volée, tuffo di testa, anche al primo controllo), cross dal fondo e palla filtrante per
+  chi è libero più avanti (25% / 55% / 85%), inserimenti in area degli attaccanti quando la CPU ha palla
+  (`CpuAttackRun`, 30% / 85% / 100% dei ripensamenti: gli stessi movimenti che fanno i tuoi compagni).
+
+Simulazione con un umano automatico che pressa sempre il portatore e tira da 20 m (200 tempi di
+2 minuti per livello), a tempo:
+
+| livello | gol CPU | gol umano | tiri CPU | tiri a giro | cross | colpi d'autore |
+|---|---|---|---|---|---|---|
+| facile | 0.00 | 1.35 | 0.0 | 0.00 | 0.00 | 0.00 |
+| normale | 0.24 | 0.76 | 0.8 | 0.18 | 0.01 | 0.09 |
+| difficile | 0.68 | 0.50 | 2.4 | 0.71 | 0.13 | 0.57 |
+
+Prima di questa taratura la CPU a DIFFICILE segnava 0.08 gol a tempo (0.6 tiri): l'umano la
+riprendeva sempre in dribbling e la CPU non portava mai uomini in area.
 
 **Vibrazione (haptics).** Il match alza flag `Haptic` (`Haptics.cs`) dal punto di vista del lato umano:
 gol fatto, gol subito, palo/traversa, parata del proprio portiere, contrasto vinto, colpo d'autore,
