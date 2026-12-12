@@ -58,8 +58,7 @@ chooses. The language can be changed later under OPTIONS.
 
 The language and the options (weather, endless pitch, mishaps, match length, CPU level, vibration) are saved in
 the browser's `localStorage` (`uzsoccer.settings`) and restored on the next visit
-(`GameHost.SetLanguage` / `GameHost.SetOptions`). The tournament has two more keys: `uzsoccer.cup`
-(the cup in progress, `Cup.Serialize`) and `uzsoccer.albo` (the roll of honour). Nothing leaves the device.
+(`GameHost.SetLanguage` / `GameHost.SetOptions`). The tournament keeps only `uzsoccer.albo` (the roll of honour): a cup in progress is never saved. Nothing leaves the device.
 
 C# only knows the language index (`RenderLayout.Language`); all texts live in
 `wwwroot/js/i18n.js`, one table per language. The 3x5 pixel font has no accents, so texts are
@@ -373,8 +372,9 @@ rispetto al LIVELLO CPU: quarti un gradino sotto, semifinale al livello, finale 
 (`Cup.DifficultyFor`). Persa una partita: ELIMINATI, con il **RICORSO AL TAR** che la fa rigiocare
 subito, una volta sola per torneo; TORNA AL MENU chiude il torneo. Finale vinta: festa in curva,
 poi CAMPIONI DEL QUARTIERE! con la coppa e l'albo d'oro (data e squadra, salvato dal browser).
-Uscire a metà partita non conta: la partita si rigioca. Salvataggio dopo ogni partita
-(`Cup.Serialize` / `Cup.Parse`, una riga in `localStorage`; un salvataggio rovinato si ignora).
+Niente salvataggio: chi abbandona riparte da capo. MENU dalla lavagna, o uscire a metà di una
+partita di coppa (in pausa lo dice: USCENDO ABBANDONI LA COPPA), chiude il torneo e TORNEO ne
+inizia uno nuovo, con il cursore sulla squadra dell'ultima volta. Resta solo l'albo d'oro.
 
 Le squadre (`Cup.Styles` in C#, nomi, maglie e battute in `game.js` / `i18n.js`) hanno carattere
 fatto con quello che il motore ha già: tratti, le leve del livello CPU come moltiplicatori, un

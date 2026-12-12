@@ -154,7 +154,7 @@ const it = {
   languageHelpTouch: 'TOCCA UNA LINGUA, POI TOCCALA ANCORA', languageHelpKeys: 'SU / GIU, POI FUOCO',
   // touch.js
   rotate: 'RUOTA IL TELEFONO', move: 'MUOVI', tapPass: 'TOCCA = PASSA', swipeShoot: 'SWIPE = TIRA',
-  resume: 'RIPRENDI', backToMenu: 'INDIETRO DI NUOVO: MENU INIZIALE', backToQuit: 'PREMI DI NUOVO INDIETRO PER USCIRE', menu: 'MENU', pause: 'Pausa',
+  resume: 'RIPRENDI', backToMenu: 'INDIETRO DI NUOVO: MENU INIZIALE', cupQuit: 'USCENDO ABBANDONI LA COPPA', backToQuit: 'PREMI DI NUOVO INDIETRO PER USCIRE', menu: 'MENU', pause: 'Pausa',
 };
 
 const en = {
@@ -299,7 +299,7 @@ const en = {
   ],
   languageHelpTouch: 'TAP A LANGUAGE, THEN TAP IT AGAIN', languageHelpKeys: 'UP / DOWN, THEN FIRE',
   rotate: 'TURN YOUR PHONE', move: 'MOVE', tapPass: 'TAP = PASS', swipeShoot: 'SWIPE = SHOOT',
-  resume: 'RESUME', backToMenu: 'BACK AGAIN: MAIN MENU', backToQuit: 'PRESS BACK AGAIN TO QUIT', menu: 'MENU', pause: 'Pause',
+  resume: 'RESUME', backToMenu: 'BACK AGAIN: MAIN MENU', cupQuit: 'LEAVE NOW AND THE CUP IS OVER', backToQuit: 'PRESS BACK AGAIN TO QUIT', menu: 'MENU', pause: 'Pause',
 };
 
 const es = {
@@ -444,7 +444,7 @@ const es = {
   ],
   languageHelpTouch: 'TOCA UN IDIOMA Y LUEGO TOCALO OTRA VEZ', languageHelpKeys: 'ARRIBA / ABAJO Y LUEGO FUEGO',
   rotate: 'GIRA EL MOVIL', move: 'MOVER', tapPass: 'TOCA = PASE', swipeShoot: 'DESLIZA = TIRO',
-  resume: 'SEGUIR', backToMenu: 'ATRAS OTRA VEZ: MENU PRINCIPAL', backToQuit: 'PULSA ATRAS OTRA VEZ PARA SALIR', menu: 'MENU', pause: 'Pausa',
+  resume: 'SEGUIR', backToMenu: 'ATRAS OTRA VEZ: MENU PRINCIPAL', cupQuit: 'SI SALES, ADIOS COPA', backToQuit: 'PULSA ATRAS OTRA VEZ PARA SALIR', menu: 'MENU', pause: 'Pausa',
 };
 
 const TABLES = [it, en, es];

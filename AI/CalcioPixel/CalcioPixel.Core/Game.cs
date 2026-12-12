@@ -38,10 +38,10 @@ public sealed class Game
     /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
     public static readonly bool TwoPlayersEnabled = false;
     /// <summary>
-    /// Main-page items in row order (item ids as in Activate): TOURNAMENT, QUICK MATCH, (2 PLAYERS),
+    /// Main-page items in row order (item ids as in Activate): QUICK MATCH, TOURNAMENT, (2 PLAYERS),
     /// TRAINING, HOW TO PLAY, OPTIONS, FEEDBACK. Ids 3 and 7 (match length, CPU level) are options now.
     /// </summary>
-    public static readonly int[] MainItems = TwoPlayersEnabled ? [8, 1, 2, 0, 6, 4, 5] : [8, 1, 0, 6, 4, 5];
+    public static readonly int[] MainItems = TwoPlayersEnabled ? [1, 8, 2, 0, 6, 4, 5] : [1, 8, 0, 6, 4, 5];
     /// <summary>The main-page row that shows <paramref name="item"/>.</summary>
     public static int MainRow(int item) => Array.IndexOf(MainItems, item);
     public int MenuRows => MenuPage == 0 ? MainItems.Length : PageRows[MenuPage];
@@ -69,8 +69,9 @@ public sealed class Game
     public CupPage CupPage { get; private set; }
     /// <summary>Team card under the cursor (team page) or button (knocked-out page: 0 appeal, 1 menu).</summary>
     public int CupCursor { get; private set; }
-    /// <summary>Bumps on every change worth saving: the renderer then stores <see cref="Cup.Serialize"/>.</summary>
+    /// <summary>Bumps on every cup change: the renderer then looks for a won cup to put in the roll of honour.</summary>
     public int CupSaves { get; private set; }
+    private int _lastCupSide;   // the cursor starts on it next time (this session only)
     /// <summary>The match on screen is the player's cup match.</summary>
     public bool CupMatch { get; private set; }
     private readonly Random _cupRng = new();
@@ -145,7 +146,9 @@ public sealed class Game
         var m = Match!;
         if (_menuPad.Pressed(Buttons.Menu))
         {
-            LeaveMatch(m);
+            // Walking off a cup match throws the cup away: the first ESC only pauses (and says so).
+            if (CupMatch && !Paused && m.Phase != MatchPhase.FullTime) Paused = true;
+            else LeaveMatch(m);
             return;
         }
         if (_menuPad.Pressed(Buttons.Pause)) Paused = !Paused;
@@ -162,7 +165,7 @@ public sealed class Game
 
     /// <summary>
     /// Out of a match: to the menu, or, after the final whistle of a cup match, to the cup with the
-    /// result recorded. A cup match left before the end does not count (it is played again).
+    /// result recorded. A cup match left before the end throws the cup away (see <see cref="LeaveCup"/>).
     /// </summary>
     private void LeaveMatch(Match m)
     {
@@ -176,6 +179,7 @@ public sealed class Game
             OpenCup(afterMatch: true);
             return;
         }
+        if (CupMatch) Cup = null;   // walked off the pitch: the cup is gone
         CupMatch = false;
         Screen = GameScreen.Menu;
     }
@@ -314,7 +318,7 @@ public sealed class Game
 
     // ------------------------------------------------------------------ the cup (COPPA DELLE SCHIAPPE)
 
-    /// <summary>TOURNAMENT: back to the cup where it was left, or a new one (pick a side).</summary>
+    /// <summary>TOURNAMENT: a new cup (pick a side); from a match just finished, the cup it belongs to.</summary>
     private void OpenCup(bool afterMatch = false)
     {
         Screen = GameScreen.Cup;
@@ -331,12 +335,16 @@ public sealed class Game
     private void OpenTeams()
     {
         CupPage = CupPage.Teams;
-        CupCursor = Cup?.Player ?? 0;
+        CupCursor = Cup?.Player ?? _lastCupSide;
     }
 
-    /// <summary>Back to the main menu (the cup stays where it is: TOURNAMENT picks it up again).</summary>
+    /// <summary>
+    /// Back to the main menu, and the cup is over: nothing is kept, TOURNAMENT starts a new one (a cup
+    /// is three matches, there is no save to resume). Only a won cup leaves a trace, in the roll of honour.
+    /// </summary>
     private void LeaveCup()
     {
+        Cup = null;
         Screen = GameScreen.Menu;
         CupPage = CupPage.None;
         OpenPage(0, MainRow(8));
@@ -384,6 +392,7 @@ public sealed class Game
         {
             case CupPage.Teams when button == 1:
                 Cup = Cup.New(CupCursor, _cupRng);
+                _lastCupSide = CupCursor;
                 CupSaves++;
                 CupPage = CupPage.Bracket;
                 break;
@@ -433,11 +442,6 @@ public sealed class Game
         CupPage = CupPage.None;
     }
 
-    /// <summary>The cup the browser saved (see <see cref="Cup.Serialize"/>); a bad save is ignored.</summary>
-    public void SetCup(string save) => Cup = Cup.Parse(save);
-
-    /// <summary>The line to save, or "" for no cup.</summary>
-    public string CupState() => Cup?.Serialize() ?? "";
 
     /// <summary>A training tab (0 match against cones, 1 penalties, 2 free kicks); only in training.</summary>
     public void SetDrill(int drill)
@@ -773,6 +777,7 @@ public sealed class Game
         buf[RenderLayout.CupCursor] = CupCursor;
         buf[RenderLayout.CupSaves] = CupSaves;
         buf[RenderLayout.CupLast] = -1;
+        buf[RenderLayout.CupStatus] = 0;   // no cup (left: it is gone)
         for (int k = 0; k < Cup.Matches; k++)
         {
             int o = RenderLayout.CupResults + k * RenderLayout.CupResultStride;

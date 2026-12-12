@@ -2286,6 +2286,7 @@ function drawHudCommon(f, time) {
     if (!touchEnabled()) textCentered(tx.pauseKeys, 150, '#cccccc', 1);
     if (!touchEnabled()) drawKeyTest(180);
     if (IN_APP) textCentered(tx.backToMenu, VH - 30, '#ffe14d', 1);
+    if (f[L.CupStatus] === 1) textCentered(tx.cupQuit, IN_APP ? VH - 42 : VH - 30, '#ff8a6b', 1);   // a cup match
 
   }
 
@@ -2356,7 +2357,7 @@ function drawMenu(f, time) {
 
   const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
   // Main page in Game.MainItems order (item ids index tx.main; 8 = TOURNAMENT, 6 = HOW TO PLAY).
-  const items = page === 0 ? (f[L.TwoPlayers] ? [8, 1, 2, 0, 6, 4, 5] : [8, 1, 0, 6, 4, 5]).map(i => tx.main[i]) : page === 1 ? [
+  const items = page === 0 ? (f[L.TwoPlayers] ? [1, 8, 2, 0, 6, 4, 5] : [1, 8, 0, 6, 4, 5]).map(i => tx.main[i]) : page === 1 ? [
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
     `${rows[1]}: ${yesNo(f[L.OptLong])}`,
     `${rows[2]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
@@ -2408,27 +2409,28 @@ function drawMenu(f, time) {
 
 // ---------------------------------------------------------------- the cup (COPPA DELLE SCHIAPPE)
 // Four pages over the attract match: pick a side, the chalkboard with the draw, knocked out,
-// champions. C# owns the state (Cup.cs); here only the drawing, the taps, the save and the roll of
-// honour (which is the browser's: dates and sides of the cups you won).
+// champions. C# owns the state (Cup.cs); here only the drawing, the taps and the roll of honour
+// (which is the browser's: dates and sides of the cups you won). The cup itself is never saved:
+// leave it and it is gone.
 
 const CUP_PAGE = { Teams: 1, Bracket: 2, Out: 3, Champions: 4 };
 const CUP_SAVE_KEY = 'uzsoccer.cup', ALBO_KEY = 'uzsoccer.albo';
 const CHALK = '#e8ece4', CHALK_DIM = '#8fa596', YEL = '#ffe14d';
 let cupSaved = -1, cupHits = [];
 
+/** Forget the cup older versions saved (a cup is no longer resumed). */
 function restoreCup() {
-  try { host.SetCup(localStorage.getItem(CUP_SAVE_KEY) || ''); } catch { /* no storage: a new cup each time */ }
+  try { localStorage.removeItem(CUP_SAVE_KEY); } catch { /* no storage */ }
   cupSaved = -1;
 }
 
-/** After every match (and every choice) C# bumps CupSaves: store the cup, and a won one in the roll of honour. */
+/** After every match (and every choice) C# bumps CupSaves: a won cup goes in the roll of honour. */
 function saveCup(f) {
   if (f[L.CupSaves] === cupSaved) return;
   const first = cupSaved < 0;
   cupSaved = f[L.CupSaves];
-  if (first) return;   // nothing changed since the load
+  if (first) return;
   try {
-    localStorage.setItem(CUP_SAVE_KEY, host.CupState());
     if (f[L.CupStatus] === 3) {   // won
       const albo = readAlbo(), id = f[L.CupId];
       if (!albo.some(e => e.id === id)) {

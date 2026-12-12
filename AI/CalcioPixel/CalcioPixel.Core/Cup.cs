@@ -39,7 +39,7 @@ public enum CupStatus { Playing, Out, Won, Over }
 /// <summary>
 /// COPPA DELLE SCHIAPPE: eight made-up sides, straight knockout (quarter-finals, semi-finals, final).
 /// The player picks a side; the other matches of each round are made up on the spot. A draw goes
-/// straight to penalties. Saved after every match (see <see cref="Serialize"/>); one appeal (the
+/// straight to penalties. Nothing is saved: leave the cup and it is gone. One appeal (the
 /// "ricorso al TAR") per cup replays a lost match.
 /// </summary>
 public sealed class Cup
@@ -171,51 +171,5 @@ public sealed class Cup
         int k = 0;
         do { k++; p *= rng.NextDouble(); } while (p > l && k < 7);
         return k - 1;
-    }
-
-    // ------------------------------------------------------------------ save
-
-    private const string Version = "1";
-
-    /// <summary>One line for localStorage: version|id|player|draw|round|appealed|status|last|results.</summary>
-    public string Serialize()
-    {
-        var sb = new StringBuilder();
-        sb.Append(Version).Append('|').Append(Id).Append('|').Append(Player).Append('|')
-          .Append(string.Join(',', Draw)).Append('|').Append(Round).Append('|').Append(Appealed ? 1 : 0).Append('|')
-          .Append((int)Status).Append('|').Append(LastMatch).Append('|');
-        sb.Append(string.Join(';', Results.Select(r => r is { } x ? $"{x.A},{x.B},{x.GoalsA},{x.GoalsB},{x.PensA},{x.PensB}" : "-")));
-        return sb.ToString();
-    }
-
-    /// <summary>The cup a save describes, or null if the save is missing, stale or does not add up.</summary>
-    public static Cup? Parse(string? s)
-    {
-        if (string.IsNullOrEmpty(s)) return null;
-        try
-        {
-            var f = s.Split('|');
-            if (f.Length != 9 || f[0] != Version) return null;
-            int I(string x) => int.Parse(x, CultureInfo.InvariantCulture);
-            var cup = new Cup { Id = I(f[1]), Player = I(f[2]), Round = I(f[4]), Appealed = f[5] == "1", Status = (CupStatus)I(f[6]), LastMatch = I(f[7]) };
-            var draw = f[3].Split(',').Select(I).ToArray();
-            if (draw.Length != Size || draw.Distinct().Count() != Size || draw.Any(t => t < 0 || t >= Size)) return null;
-            draw.CopyTo(cup.Draw, 0);
-            if (cup.Player < 0 || cup.Player >= Size || cup.Round < 0 || cup.Round > 3 || !Enum.IsDefined(cup.Status)) return null;
-            if (cup.LastMatch < -1 || cup.LastMatch >= Matches) return null;
-            var rs = f[8].Split(';');
-            if (rs.Length != Matches) return null;
-            for (int k = 0; k < Matches; k++)
-            {
-                if (rs[k] == "-") continue;
-                var v = rs[k].Split(',').Select(I).ToArray();
-                if (v.Length != 6 || cup.Sides(k) is not { } sides || sides != (v[0], v[1])) return null;
-                if (v.Skip(2).Any(x => x < 0 || x > 99) || (v[2] == v[3] && v[4] == v[5])) return null;
-                cup.Results[k] = new CupResult(v[0], v[1], v[2], v[3], v[4], v[5]);
-            }
-            return cup;
-        }
-        catch (FormatException) { return null; }
-        catch (OverflowException) { return null; }
     }
 }

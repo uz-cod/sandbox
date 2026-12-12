@@ -105,7 +105,8 @@ public class TouchTests
         Assert.Equal(-1, Game.MainRow(2));    // 2 PLAYERS hidden for now
         Assert.Equal(-1, Game.MainRow(3));    // match length and CPU level live in OPTIONS now
         Assert.Equal(-1, Game.MainRow(7));
-        Assert.Equal(0, Game.MainRow(8));     // TOURNAMENT first
+        Assert.Equal(0, Game.MainRow(1));     // QUICK MATCH first
+        Assert.Equal(1, Game.MainRow(8));     // then TOURNAMENT
         Assert.Equal(3, Game.Durations[d]);   // 3 minutes by default
 
         // OPTIONS page and back.

@@ -99,7 +99,7 @@ public static class RenderLayout
     public const int CupPlayer = 106;    // the player's side
     public const int CupRound = 107;     // 0 quarter-finals, 1 semi-finals, 2 final, 3 over
     public const int CupAppeal = 108;    // 1 if the appeal (ricorso al TAR) is still there to use
-    public const int CupSaves = 109;     // bumps when the cup should be saved again (GameHost.CupState)
+    public const int CupSaves = 109;     // bumps on every cup change (a won cup goes in the roll of honour)
     public const int CupId = 110;        // fixed for a cup (the roll of honour records each one once), 0 = none
     public const int CupKitA = 111;      // in a cup match: 1 + the side in red's index, and the side in blue's (0 = the usual kits)
     public const int CupKitB = 112;

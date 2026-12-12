@@ -90,26 +90,6 @@ public class CupTests
     }
 
     [Fact]
-    public void The_save_round_trips_and_a_bad_one_is_ignored()
-    {
-        var cup = NewCup(6, 4);
-        var rng = new Random(1);
-        cup.Record(0, 0, 3, 2, rng);
-        var s = cup.Serialize();
-        var back = Cup.Parse(s)!;
-        Assert.Equal(s, back.Serialize());
-        Assert.Equal(cup.Opponent, back.Opponent);
-        Assert.Equal(1, back.Round);
-
-        Assert.Null(Cup.Parse(""));
-        Assert.Null(Cup.Parse("rubbish"));
-        Assert.Null(Cup.Parse(s.Replace("1|", "9|")));                      // another version
-        Assert.Null(Cup.Parse(s[..s.LastIndexOf('|')] + "|-;-;-;-;-;-"));   // results missing
-        var draw = string.Join(',', cup.Draw);
-        Assert.Null(Cup.Parse(s.Replace(draw, "0,0,1,2,3,4,5,6")));         // a side twice
-    }
-
-    [Fact]
     public void The_sides_play_in_character()
     {
         // ATLETICO BAR SPORT: both strikers are bombers; POLISPORTIVA CUGINI: the keeper is always butterfingers.
@@ -201,17 +181,6 @@ public class CupTests
         Assert.Equal(CupPage.Bracket, g.CupPage);
         Assert.Equal(1, g.Cup.Round);
 
-        // Leaving a match half-way does not count: back to the menu, the cup where it was.
-        g.CupTouch(1, 0);
-        Assert.True(g.CupMatch);
-        Assert.False(g.Back());   // pause
-        Assert.False(g.Back());   // menu
-        Assert.Equal(GameScreen.Menu, g.Screen);
-        Assert.False(g.CupMatch);
-        Assert.Equal(1, g.Cup.Round);
-        g.MenuTouch(Game.MainRow(8), 1);
-        Assert.Equal(CupPage.Bracket, g.CupPage);
-
         // A defeat in the semi-final, then the appeal: the same match again, at once.
         g.CupTouch(1, 0);
         FinishMatch(g, 0, 1);
@@ -230,14 +199,54 @@ public class CupTests
         Assert.Equal(CupPage.Champions, g.CupPage);
         Assert.Equal(CupStatus.Won, g.Cup.Status);
 
-        // The save survives a reload.
-        var save = g.CupState();
-        var h = new Game();
-        h.SetCup(save);
-        Assert.Equal(CupStatus.Won, h.Cup!.Status);
-        h.MenuTouch(Game.MainRow(8), 1);
-        Assert.Equal(CupPage.Teams, h.CupPage);   // a won cup: TOURNAMENT starts a new one
-        Assert.Equal(5, h.CupCursor);             // on the side you had
+        // NEW CUP from the champions page: pick a side again, the cursor on the one you had.
+        g.CupTouch(1, 0);
+        Assert.Equal(CupPage.Teams, g.CupPage);
+        Assert.Equal(5, g.CupCursor);
+    }
+
+    [Fact]
+    public void Leaving_the_cup_or_a_cup_match_half_way_throws_the_cup_away()
+    {
+        var g = new Game();
+        g.MenuTouch(Game.MainRow(8), 1);
+        g.CupTouch(0, 2);
+        g.CupTouch(1, 0);                  // PLAY: the draw
+        g.CupTouch(1, 0);                  // the quarter-final
+        FinishMatch(g, 1, 0);
+        Assert.Equal(1, g.Cup!.Round);
+
+        // MENU from the draw: the cup is over, TOURNAMENT starts from the sides.
+        g.CupTouch(3, 0);
+        Assert.Equal(GameScreen.Menu, g.Screen);
+        Assert.Null(g.Cup);
+        g.MenuTouch(Game.MainRow(8), 1);
+        Assert.Equal(CupPage.Teams, g.CupPage);
+        Assert.Equal(2, g.CupCursor);      // the side you had last time
+
+        // Walking off half-way through a cup match: the same.
+        g.CupTouch(1, 0);
+        g.CupTouch(1, 0);
+        Assert.True(g.CupMatch);
+        Assert.False(g.Back());   // pause
+        Assert.False(g.Back());   // menu
+        Assert.Equal(GameScreen.Menu, g.Screen);
+        Assert.False(g.CupMatch);
+        Assert.Null(g.Cup);
+
+        // On the keyboard too: the first ESC of a cup match pauses, the second walks off.
+        g.MenuTouch(Game.MainRow(8), 1);
+        g.CupTouch(1, 0);
+        g.CupTouch(1, 0);
+        Run(g, 0.05f, Buttons.Menu);
+        Assert.True(g.Paused);
+        Assert.Equal(GameScreen.Match, g.Screen);
+        Run(g, 0.1f);
+        Run(g, 0.05f, Buttons.Menu);
+        Assert.Equal(GameScreen.Menu, g.Screen);
+        Assert.Null(g.Cup);
+        g.MenuTouch(Game.MainRow(8), 1);
+        Assert.Equal(CupPage.Teams, g.CupPage);
     }
 
     [Fact]
@@ -254,7 +263,7 @@ public class CupTests
         Run(g, 0.1f);
         Run(g, 0.05f, Buttons.Fire);
         Assert.Equal(GameScreen.Menu, g.Screen);
-        Assert.Equal(CupStatus.Over, g.Cup!.Status);
+        Assert.Null(g.Cup);
         g.MenuTouch(Game.MainRow(8), 1);
         Assert.Equal(CupPage.Teams, g.CupPage);
         Assert.False(g.Back());   // back from the cup: the menu, never the app

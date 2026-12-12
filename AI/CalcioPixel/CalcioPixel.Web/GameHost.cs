@@ -58,14 +58,6 @@ public static partial class GameHost
     [JSExport]
     internal static void CupTouch(int kind, int index) => TheGame.CupTouch(kind, index);
 
-    /// <summary>The cup saved by the browser ("" for none).</summary>
-    [JSExport]
-    internal static void SetCup(string save) => TheGame.SetCup(save);
-
-    /// <summary>The cup to save, whenever RenderLayout.CupSaves changes.</summary>
-    [JSExport]
-    internal static string CupState() => TheGame.CupState();
-
     /// <summary>Developer shortcuts for the ?debug page: "hole", "fire", "foul", "red".</summary>
     [JSExport]
     internal static void Debug(string command) => TheGame.Debug(command);
