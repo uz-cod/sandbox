@@ -304,7 +304,7 @@ public sealed class Game
                     case 4: OptDifficulty = (Difficulty)Step((int)OptDifficulty, Enum.GetValues<Difficulty>().Length, side); break;
                     case 5: OptVibrate = !OptVibrate; break;
                     case 6: Language = Step(Language, LanguageCount, side); break;
-                    case 7: OpenPage(0, MainRow(4)); break;
+                    case OptionsBackRow: OpenPage(0, MainRow(4)); break;
                 }
                 break;
             default:
@@ -313,6 +313,8 @@ public sealed class Game
                 break;
         }
     }
+
+    private const int OptionsBackRow = 7;
 
     private static int Step(int v, int n, int side) => (v + (side < 0 ? n - 1 : 1)) % n;
 
@@ -469,6 +471,10 @@ public sealed class Game
         ExitAsk = 0f;
         // On the language page a row is chosen by moving onto it first, so the texts change as you go.
         if (MenuPage == 2 && item != MenuIndex) { MenuIndex = item; Language = item; return; }
+        // On the options page too a tap first only selects the row, and a tap on the selected row changes
+        // it: the rows are close together on a phone, and a finger that lands on the next one (LANGUAGE,
+        // just above BACK) used to change it without anybody noticing. BACK goes at once.
+        if (MenuPage == 1 && item != MenuIndex && item != OptionsBackRow) { MenuIndex = item; return; }
         Activate(item, side < 0 ? -1 : 1);
     }
 

@@ -13,10 +13,16 @@ public class DifficultyTests
         g.MenuTouch(Game.MainRow(4), 1);
         Assert.Equal(1, g.MenuPage);
         Assert.Equal(Difficulty.Normal, g.OptDifficulty);  // default
+        g.MenuTouch(row, +1);                              // selects the row
+        Assert.Equal(Difficulty.Normal, g.OptDifficulty);
         g.MenuTouch(row, +1);
         Assert.Equal(Difficulty.Hard, g.OptDifficulty);
         g.MenuTouch(row, +1);
+        Assert.Equal(Difficulty.MegaHard, g.OptDifficulty);
+        g.MenuTouch(row, +1);
         Assert.Equal(Difficulty.Easy, g.OptDifficulty);
+        g.MenuTouch(row, -1);
+        Assert.Equal(Difficulty.MegaHard, g.OptDifficulty);
         g.MenuTouch(row, -1);
         Assert.Equal(Difficulty.Hard, g.OptDifficulty);
         Assert.Equal(GameScreen.Menu, g.Screen);
@@ -62,8 +68,14 @@ public class CpuFlairTests
     public void Every_attacking_knob_grows_from_easy_to_hard()
     {
         var (e, n, h) = (Skill.Easy, Skill.Normal, Skill.Hard);
+        var mega = Skill.MegaHard;
         foreach (var k in new Func<Skill, float>[] { s => s.Curl, s => s.Flair, s => s.Cross, s => s.Shoot, s => s.Runs, s => s.Dribble, s => s.Pass, s => s.Sense })
             Assert.True(k(e) < k(n) && k(n) < k(h), $"{k(e)} {k(n)} {k(h)}");
+        // Mega hard: quicker, sharper and harder to rob than hard, and it shoots harder; it does not
+        // shoot more often (it carries the ball closer instead).
+        foreach (var k in new Func<Skill, float>[] { s => s.Pace, s => s.Accel, s => s.Save, s => s.Tackle, s => s.Curl, s => s.Flair, s => s.Cross, s => s.Dribble, s => s.Pass, s => s.Power })
+            Assert.True(k(mega) > k(h), $"{k(h)} {k(mega)}");
+        Assert.True(mega.Think < h.Think && mega.Aim < h.Aim && mega.Shield < h.Shield);
         Assert.True(e.Shield > n.Shield && n.Shield > h.Shield);   // harder to rob
         // On hard the CPU on the ball is quicker than you: you cannot just catch him from behind.
         Assert.True(Player.AiDribbleSpeed * h.Pace * h.Dribble > Player.HumanRunSpeed);

@@ -2233,6 +2233,8 @@ public sealed partial class Match
             {
                 float chance = dGoal < 13f ? 0.7f : dGoal < 20f ? 0.4f : 0.15f;
                 if (pressured) chance += 0.15f;
+                // From range, a quicker thinker does not get more goes at it per second: it carries on instead.
+                if (dGoal >= 20f) chance *= MathF.Min(1f, SkillOf(t).Think);
                 chance = MathF.Min(0.95f, chance * SkillOf(t).Shoot);
                 if (_rng.NextSingle() < chance)
                 {
@@ -2283,7 +2285,7 @@ public sealed partial class Match
             return;
         }
 
-        float speed = 25f + 7f * _rng.NextSingle();
+        float speed = (25f + 7f * _rng.NextSingle()) * SkillOf(p.Team).Power;
         float tFlight = dist / speed;
         float zAtGoal = 0.3f + 1.7f * _rng.NextSingle();
         float vz = Math.Clamp((zAtGoal + 0.5f * Ball.Gravity * tFlight * tFlight) / tFlight, 0f, 8f);
@@ -2308,7 +2310,7 @@ public sealed partial class Match
         float side = keeper.Pos.X > 0.3f ? -1f : keeper.Pos.X < -0.3f ? 1f : (_rng.NextSingle() < 0.5f ? -1f : 1f);
         var target = new Vector2(side * (GoalHalfWidth - 0.5f - 0.6f * _rng.NextSingle()), goal.Y);
         float dist = Vector2.Distance(p.Pos, target);
-        float speed = 22f + 4f * _rng.NextSingle();
+        float speed = (22f + 4f * _rng.NextSingle()) * SkillOf(p.Team).Power;
         float tFlight = dist / speed;
         // Spin turns the velocity by +spin rad/s (and fades by 0.8/s). The path bulges on the side the
         // ball starts towards: outside the far post, so it bends back in. Start half the total turn off.

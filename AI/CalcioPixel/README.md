@@ -401,22 +401,29 @@ si somigliano), i portieri un colore che nessuno dei due ha, curve e striscioni 
 sul tabellone il codice di tre lettere (BAR, CON, PEN...). Il lato C# scrive pagina, tabellone,
 risultati e maglie nel buffer (`RenderLayout.Cup*`); i tocchi arrivano con `GameHost.CupTouch`.
 
-**Livello CPU.** Riga delle OPZIONI, sotto la durata: FACILE / NORMALE (default) / DIFFICILE.
-Tocca solo la squadra CPU che affronta un umano (`Difficulty.cs`, `Match.SkillOf`): i compagni
-dell'umano, la demo e CPU contro CPU usano NORMALE. Le leve (facile / normale / difficile):
+**Livello CPU.** Riga delle OPZIONI, sotto la durata: FACILE / NORMALE (default) / DIFFICILE /
+MEGA DIFFICILE. Tocca solo la squadra CPU che affronta un umano (`Difficulty.cs`, `Match.SkillOf`): i
+compagni dell'umano, la demo e CPU contro CPU usano NORMALE. Le leve (facile / normale / difficile / mega):
 
-- corsa (0.88 / 1 / 1.14), accelerazione (0.75 / 1 / 1.5), tempo per decidere (×1.5 / 1 / 0.45),
-  errore al tiro (×2 / 1 / 0.35), presa del portiere (-12 / 0 / +12 punti), scivolate (×0.6 / 1 / 2);
-- con la palla: velocità in dribbling (×0.95 / 1.08 / 1.1, sopra la corsa: a DIFFICILE il portatore
-  CPU va a 8.5 m/s, più dei tuoi 8, e non lo riprendi da dietro), protezione palla (la tua probabilità
-  di rubarla ×1.3 / 0.7 / 0.35), passaggi rasoterra più tesi (×0.9 / 1.15 / 1.3), distanza a cui
-  sente il pressing e cerca il passaggio (2 / 3 / 3.5 m), voglia di tirare (×0.7 / 1 / 1.35);
-- lo spettacolo: tiro a giro (`AiCurlShot`, 8% / 25% / 50% dei tiri da oltre 9 m: parte fuori dal
+- corsa (0.88 / 1 / 1.14 / 1.2), accelerazione (0.75 / 1 / 1.5 / 1.8), tempo per decidere
+  (×1.5 / 1 / 0.45 / 0.3), errore al tiro (×2 / 1 / 0.35 / 0.12), presa del portiere
+  (-12 / 0 / +12 / +18 punti), scivolate (×0.6 / 1 / 2 / 2.6), potenza di tiro (1 / 1 / 1 / ×1.22:
+  un tiro più forte si para peggio);
+- con la palla: velocità in dribbling (×0.95 / 1.08 / 1.1 / 1.18, sopra la corsa: a DIFFICILE il
+  portatore CPU va a 8.5 m/s, a MEGA a 9.6, più dei tuoi 8, e non lo riprendi da dietro), protezione
+  palla (la tua probabilità di rubarla ×1.3 / 0.7 / 0.35 / 0.2), passaggi rasoterra più tesi
+  (×0.9 / 1.15 / 1.3 / 1.4), distanza a cui sente il pressing e cerca il passaggio (2 / 3 / 3.5 / 3.5 m),
+  voglia di tirare (×0.7 / 1 / 1.35 / 1.15: MEGA tira meno da lontano e porta palla più vicino). Il
+  tiro da oltre 20 m non dipende da quanto spesso la CPU decide (altrimenti chi pensa più in fretta
+  tirerebbe da lontano di continuo);
+- lo spettacolo: tiro a giro (`AiCurlShot`, 8% / 25% / 50% / 55% dei tiri da oltre 9 m: parte fuori dal
   palo lontano dal portiere e rientra, il portiere lo legge peggio, -15 punti di presa), colpo d'autore
-  (`TryAiFlair`, 12% / 45% / 75% dei palloni giusti in area, la metà meno se è un rasoterra: rovesciata,
-  sforbiciata, volée, tuffo di testa, anche al primo controllo), cross dal fondo e palla filtrante per
-  chi è libero più avanti (25% / 55% / 85%), inserimenti in area degli attaccanti quando la CPU ha palla
-  (`CpuAttackRun`, 30% / 85% / 100% dei ripensamenti: gli stessi movimenti che fanno i tuoi compagni).
+  (`TryAiFlair`, 12% / 45% / 75% / 90% dei palloni giusti in area, molto meno se è un rasoterra:
+  rovesciata, sforbiciata, volée, tuffo di testa, anche al primo controllo), cross dal fondo e palla
+  filtrante per chi è libero più avanti (25% / 55% / 85% / 95%), inserimenti in area degli attaccanti
+  quando la CPU ha palla (`CpuAttackRun`, 30% / 85% / 100% / 100% dei ripensamenti).
+
+Nel torneo il livello sale di turno in turno attorno a quello scelto: da DIFFICILE la finale è MEGA.
 
 Simulazione con un umano automatico che pressa sempre il portatore e tira da 20 m (200 tempi di
 2 minuti per livello), a tempo:
@@ -425,10 +432,16 @@ Simulazione con un umano automatico che pressa sempre il portatore e tira da 20 
 |---|---|---|---|---|---|---|
 | facile | 0.00 | 1.35 | 0.0 | 0.00 | 0.00 | 0.00 |
 | normale | 0.24 | 0.76 | 0.8 | 0.18 | 0.01 | 0.09 |
-| difficile | 0.68 | 0.50 | 2.4 | 0.71 | 0.13 | 0.57 |
+| difficile | 0.69 | 0.53 | 2.3 | 0.64 | 0.11 | 0.61 |
+| mega difficile | 0.88 | 0.36 | 3.0 | 0.83 | 0.11 | 0.68 |
 
-Prima di questa taratura la CPU a DIFFICILE segnava 0.08 gol a tempo (0.6 tiri): l'umano la
+Prima della prima taratura la CPU a DIFFICILE segnava 0.08 gol a tempo (0.6 tiri): l'umano la
 riprendeva sempre in dribbling e la CPU non portava mai uomini in area.
+
+**OPZIONI al tocco.** Un tocco su una riga la seleziona soltanto; un tocco sulla riga selezionata la
+cambia (metà sinistra indietro, destra avanti). INDIETRO va subito. Prima ogni tocco cambiava la riga
+sotto il dito: le righe sono vicine e un dito che finiva su LINGUA (subito sopra INDIETRO) portava
+l'italiano allo spagnolo senza che nessuno se ne accorgesse.
 
 **Vibrazione (haptics).** Il match alza flag `Haptic` (`Haptics.cs`) dal punto di vista del lato umano:
 gol fatto, gol subito, palo/traversa, parata del proprio portiere, contrasto vinto, colpo d'autore,

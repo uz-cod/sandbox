@@ -2628,7 +2628,7 @@ function drawCupBracket(f, time) {
   rectPx(20, 120, VW - 40, 72, 'rgba(0,0,0,0.28)');
   if (k >= 0) {
     const s = cupSides(f, k), opp = s[0] === me ? s[1] : s[0];
-    const level = tx.cpuLevels[Math.max(0, Math.min(2, f[L.OptDifficulty] + round - 1))];
+    const level = tx.cpuLevels[Math.max(0, Math.min(tx.cpuLevels.length - 1, f[L.OptDifficulty] + round - 1))];
     textCentered(`${c.next} - CPU: ${level}`, 126, CHALK_DIM, 1, null);
     const vs = `${cupTeam(me).name}  -  ${cupTeam(opp).name}`;
     textCentered(vs, 138, YEL, textWidth(vs, 2) <= VW - 48 ? 2 : 1, null);

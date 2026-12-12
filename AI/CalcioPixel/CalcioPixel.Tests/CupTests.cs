@@ -77,7 +77,8 @@ public class CupTests
     [Theory]
     [InlineData(Difficulty.Normal, Difficulty.Easy, Difficulty.Normal, Difficulty.Hard)]
     [InlineData(Difficulty.Easy, Difficulty.Easy, Difficulty.Easy, Difficulty.Normal)]
-    [InlineData(Difficulty.Hard, Difficulty.Normal, Difficulty.Hard, Difficulty.Hard)]
+    [InlineData(Difficulty.Hard, Difficulty.Normal, Difficulty.Hard, Difficulty.MegaHard)]
+    [InlineData(Difficulty.MegaHard, Difficulty.Hard, Difficulty.MegaHard, Difficulty.MegaHard)]
     public void The_CPU_gets_better_round_by_round_around_the_chosen_level(Difficulty level, Difficulty quarters, Difficulty semis, Difficulty final)
     {
         var cup = NewCup();

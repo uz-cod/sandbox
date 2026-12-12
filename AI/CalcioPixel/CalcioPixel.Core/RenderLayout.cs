@@ -91,7 +91,7 @@ public static class RenderLayout
     public const int TeaserTime = 99;
     public const int Haptics = 100;      // Haptic flags of this tick (the phone vibrates), cleared once sent
     public const int OptVibrate = 101;   // 1 if the phone vibrates on the big moments (options)
-    public const int OptDifficulty = 102;   // CPU level: 0 easy, 1 normal, 2 hard
+    public const int OptDifficulty = 102;   // CPU level: 0 easy, 1 normal, 2 hard, 3 mega hard
     public const int Drill = 103;   // training tab + 3 * attempts taken in it (penalties, free kicks)
     // The cup (COPPA DELLE SCHIAPPE). Team indices as in Cup.Styles.
     public const int CupPage = 104;      // CupPage enum: 0 none, 1 pick a side, 2 chalkboard, 3 knocked out, 4 champions

@@ -113,7 +113,7 @@ public sealed class Cup
     public int Opponent => PlayerMatch is var k && k >= 0 && Sides(k) is { } s ? (s.A == Player ? s.B : s.A) : -1;
 
     /// <summary>Quarter-finals one step easier than the CPU LEVEL, the semi-final at it, the final one step harder.</summary>
-    public Difficulty DifficultyFor(Difficulty level) => (Difficulty)Math.Clamp((int)level + Round - 1, 0, 2);
+    public Difficulty DifficultyFor(Difficulty level) => (Difficulty)Math.Clamp((int)level + Round - 1, 0, (int)Difficulty.MegaHard);
 
     /// <summary>
     /// The player's match is over: record it (goals and penalties from the player's side), make up the
