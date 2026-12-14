@@ -146,7 +146,7 @@ const PHASE = { Play: 0, GoalScored: 1, HalfTime: 2, FullTime: 3, Shootout: 4 };
 
 // ---------------------------------------------------------------- testers' feedback form
 const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSds7uhNjF4mFjo6vbIlgyvww_qHhmTueQX5mP2a19ygvWIgYg/viewform';
-const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight', 'Numpad0']);
+const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight', 'Numpad0', 'KeyX', 'KeyC', 'KeyM']);
 let feedbackOpenedAt = -1e9, feedbackSeen = 0;
 const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === mainRows(frame) - 1;
 /** Main menu rows: 2 PLAYERS (item 2) is hidden unless C# says otherwise. */
@@ -332,13 +332,30 @@ function resize() { layoutKey = ''; if (canvas) layout(); }
 const keys = new Set();
 const latched = new Set();   // presses shorter than a frame still count once
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'NumpadEnter',
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyP', 'Escape', 'ShiftRight', 'ShiftLeft', 'Numpad0']);
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyP', 'Escape', 'ShiftRight', 'ShiftLeft', 'Numpad0', 'KeyX', 'KeyC', 'KeyM']);
+
+// Your own fire key: some keyboards drop a third key (e.g. Up + Left + Space), and which chords they
+// drop depends on the model. In the pause, K and then any key makes that key fire too (saved).
+const FIRE_KEY_SAVE = 'uzsoccer.firekey';
+const NOT_FIRE = new Set(['Escape', 'KeyP', 'KeyK', 'KeyT', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD']);
+let myFireKey = '', pickingFireKey = false;
+try { myFireKey = localStorage.getItem(FIRE_KEY_SAVE) || ''; } catch { /* no storage */ }
 
 function setupInput() {
   addEventListener('keydown', e => {
-    if (GAME_KEYS.has(e.code)) e.preventDefault();
+    if (pickingFireKey) {
+      e.preventDefault();
+      if (e.repeat) return;
+      pickingFireKey = false;
+      if (e.code === 'Escape' || NOT_FIRE.has(e.code)) return;   // cancelled, or a key the game needs
+      myFireKey = e.code;
+      try { localStorage.setItem(FIRE_KEY_SAVE, myFireKey); } catch { /* not saved */ }
+      return;
+    }
+    if (!e.repeat && e.code === 'KeyK' && frame?.[L.Paused] && !touchEnabled()) { pickingFireKey = true; e.preventDefault(); return; }
+    if (GAME_KEYS.has(e.code) || e.code === myFireKey) e.preventDefault();
     // FEEDBACK row: open the form inside the key event, or the browser blocks the new tab.
-    if (!e.repeat && FIRE_CODES.has(e.code) && feedbackSelected()) openFeedback();
+    if (!e.repeat && (FIRE_CODES.has(e.code) || e.code === myFireKey) && feedbackSelected()) openFeedback();
     if (!e.repeat) latched.add(e.code);
     // T: next training tab (match, penalties, free kicks).
     if (!e.repeat && e.code === 'KeyT' && frame?.[L.Training] && host) host.SetDrill((frame[L.Drill] % 3 + 1) % 3);
@@ -360,12 +377,13 @@ function readInput() {
   if (down('KeyD')) p1 |= BTN.Right;
   // Spare fire keys elsewhere on the keyboard: many keyboards cannot report some three-key chords
   // (e.g. Down + Left + Space), and a second fire key on another part of the matrix gets round it.
-  if (down('Space') || down('ShiftLeft')) p1 |= BTN.Fire;
+  if (down('Space') || down('ShiftLeft') || down('KeyX') || down('KeyC')) p1 |= BTN.Fire;
+  if (myFireKey && down(myFireKey)) { p1 |= BTN.Fire; p2 |= BTN.Fire; }
   if (down('ArrowUp')) p2 |= BTN.Up;
   if (down('ArrowDown')) p2 |= BTN.Down;
   if (down('ArrowLeft')) p2 |= BTN.Left;
   if (down('ArrowRight')) p2 |= BTN.Right;
-  if (down('Enter') || down('NumpadEnter') || down('ShiftRight') || down('Numpad0')) p2 |= BTN.Fire;
+  if (down('Enter') || down('NumpadEnter') || down('ShiftRight') || down('Numpad0') || down('KeyM')) p2 |= BTN.Fire;
   if (down('Escape')) p1 |= BTN.Menu;
   if (down('KeyP')) p1 |= BTN.Pause;
 
@@ -2307,6 +2325,9 @@ function drawKeyTest(y) {
     kx += textWidth(label + ' ');
   }
   tx.keyTestHelp.forEach((s, i) => textCentered(s, y + 12 + i * 10, '#999999', 1, null));
+  const mine = pickingFireKey ? tx.fireKeyPress
+    : `${tx.fireKeyPick}${myFireKey ? '   ' + tx.fireKeyNow + ' ' + myFireKey.replace(/^(Key|Digit)/, '').toUpperCase() : ''}`;
+  textCentered(mine, y + 12 + tx.keyTestHelp.length * 10 + 4, pickingFireKey ? '#ffe14d' : '#cfe8ff', 1, null);
 }
 
 function drawRadar(f, time) {
