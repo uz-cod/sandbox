@@ -985,6 +985,10 @@ public sealed partial class Match
         {
             if (Ball.InHands)
             {
+                // A keeper who holds it on (or a dive past) his line has saved it: he steps back onto the
+                // pitch with it. Held where he stood, the ball counted as over the line: a corner.
+                float lim = HalfLength - KeeperLineMargin;
+                if (MathF.Abs(o.Pos.Y) > lim) o.Pos = new Vector2(o.Pos.X, MathF.Sign(o.Pos.Y) * lim);
                 Ball.Pos = o.Pos + new Vector2(0f, 0.05f);
                 Ball.Z = 1.0f;
             }
@@ -1155,6 +1159,9 @@ public sealed partial class Match
             }
         }
     }
+
+    /// <summary>How far inside his goal line a keeper holding the ball stands, at least, m.</summary>
+    public const float KeeperLineMargin = 0.3f;
 
     private void CheckBoundaries()
     {

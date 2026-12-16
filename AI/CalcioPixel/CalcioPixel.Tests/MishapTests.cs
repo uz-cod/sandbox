@@ -259,3 +259,39 @@ public class ShowcaseTests
         Assert.True(fewest >= 2, $"a demo half of 90 s had only {fewest} surprises");
     }
 }
+
+public class KeeperLineTests
+{
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.4f)]   // a dive that took him just over the line
+    public void A_keeper_who_catches_it_on_his_line_keeps_it_no_corner(float past)
+    {
+        var m = new Match(120f, humans: 1, seed: 3);
+        m.ForceOpenPlay();
+        m.PrimeInput(Buttons.None, Buttons.None);
+        var k = m.Teams[0].Keeper;
+        float end = MathF.Sign(m.Teams[0].OwnGoal.Y);
+        k.Pos = new System.Numerics.Vector2(1f, end * (m.PitchHalfLength + past));
+        k.Vel = System.Numerics.Vector2.Zero;
+        // A shot from the other side reaches him right on the line.
+        var shooter = m.Teams[1].Players[9];
+        m.Ball.Place(new System.Numerics.Vector2(1f, end * (m.PitchHalfLength - 3f)));
+        m.Ball.LastTouch = shooter;
+        m.Ball.Vel = new System.Numerics.Vector2(0f, end * 14f);
+        bool held = false;
+        for (int i = 0; i < 30; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            if (m.Ball.Owner == k && m.Ball.InHands) held = true;
+            if (held) break;
+        }
+        for (int i = 0; i < 10; i++) m.Step(Buttons.None, Buttons.None);
+        Assert.True(held || m.Teams[1].Score == 1, "caught or in");
+        if (held)
+        {
+            Assert.Equal(RestartKind.None, m.Restart);   // no corner, no goal kick
+            Assert.True(MathF.Abs(k.Pos.Y) <= m.PitchHalfLength - Match.KeeperLineMargin + 0.01f);
+        }
+    }
+}
