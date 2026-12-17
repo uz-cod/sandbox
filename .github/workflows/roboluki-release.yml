@@ -1,13 +1,19 @@
 # RoboLuki: compila, testa e pubblica l'installer Windows come GitHub Release.
-# Si avvia solo con un tag "roboluki-vX.Y.Z" (es. git tag roboluki-v0.2.0 && git push origin roboluki-v0.2.0),
-# così le modifiche in corso e gli altri progetti del repo non generano release.
+# Si avvia a ogni push che modifica AI/RoboLuki (esclusi i .md) o questo file, sui rami elencati sotto.
+# La versione è <major>.<minor> del csproj + numero progressivo del workflow (es. 0.1.7): cresce sempre,
+# come richiede Velopack. Il tag roboluki-vX.Y.Z lo crea la release stessa sul commit compilato.
 # L'app installata controlla le release del canale Velopack "roboluki" (file releases.roboluki.json)
 # e si aggiorna da sola alla chiusura successiva.
 name: RoboLuki release
 
 on:
   push:
-    tags: ['roboluki-v*']
+    branches: [main, claude/roboluki-fase1]
+    paths:
+      - 'AI/RoboLuki/**'
+      - '!AI/RoboLuki/**/*.md'
+      - '.github/workflows/roboluki-release.yml'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -32,12 +38,15 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Versione dal tag
+      - name: Versione
         id: ver
         run: |
-          $v = "${{ github.ref_name }}" -replace '^roboluki-v', ''
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Tag non valido: ${{ github.ref_name }} (atteso roboluki-vX.Y.Z)" }
+          $xml = [xml](Get-Content AI/RoboLuki/RoboLuki.csproj)
+          $base = ($xml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
+          if ($base -notmatch '^(\d+)\.(\d+)') { throw "Version mancante o non valida nel csproj: $base" }
+          $v = "$($Matches[1]).$($Matches[2]).${{ github.run_number }}"
           "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Versione: $v"
 
       - name: Test
         run: dotnet test AI/RoboLuki/tests/RoboLuki.Tests -c Release
@@ -62,4 +71,5 @@ jobs:
         run: >
           vpk upload github --outputDir Releases --repoUrl https://github.com/${{ github.repository }}
           --channel roboluki --publish --releaseName "RoboLuki ${{ steps.ver.outputs.version }}"
-          --tag ${{ github.ref_name }} --token ${{ secrets.GITHUB_TOKEN }}
+          --tag roboluki-v${{ steps.ver.outputs.version }}
+          --targetCommitish ${{ github.sha }} --token ${{ secrets.GITHUB_TOKEN }}

@@ -30,7 +30,7 @@ dati personali nei file.
   - `lib/blockly/` Blockly 11.2.2 (compressed + msg/it).
 - `tools/FakeRobot` — finto ESP32 su `127.0.0.1:1100` (usato da `appsettings.Development.json`).
 - `tests/RoboLuki.Tests` — xUnit sul protocollo e sulla validazione degli id.
-- Release: `.github/workflows/roboluki-release.yml` alla radice del repo, su tag `roboluki-vX.Y.Z`.
+- Release: `.github/workflows/roboluki-release.yml` alla radice del repo, a ogni push che tocca `AI/RoboLuki`.
 
 ## Sviluppo
 
@@ -44,10 +44,10 @@ usare Playwright (Chromium preinstallato); `window.__roboluki` espone stato e fu
 
 ## Rilascio
 
-`Version` nel csproj è solo per lo sviluppo: la versione vera viene dal tag.
-```bash
-git tag roboluki-v0.2.0 && git push origin roboluki-v0.2.0
-```
+Per ora (fase iniziale) **ogni push** su `main` o `claude/roboluki-fase1` che modifica `AI/RoboLuki`
+(esclusi i `.md`) crea una release: niente tag a mano. Versione = major.minor di `<Version>` nel csproj +
+numero progressivo del workflow (0.1.1, 0.1.2, …); per passare a 0.2.x basta cambiare il csproj.
+Si può rilanciare a mano da Actions (`workflow_dispatch`). Più avanti si potrà tornare ai tag.
 L'Action (windows-latest) testa, pubblica win-x64 self-contained, crea il pacchetto con `vpk`
 (delta dalla release precedente) e la GitHub Release con `RoboLuki-roboluki-Setup.exe`.
 Le app installate la trovano al controllo successivo (all'avvio e ogni 30 min, solo con Internet).
