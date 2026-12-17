@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Catalogo dei blocchi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4FA8}a:hover{color:#153a7d}
+</style>
+</helmet>
+<div style="width: 1200px; height: 1120px; box-sizing: border-box; padding: 36px 40px; background: #F7F9FC; font-family: Inter, system-ui, sans-serif; color: #1B2230; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 34px">Tutti i blocchi</h1>
+<p style="margin: 6px 0 0; font-size: 15px; color: #4A5568; max-width: 720px">Ogni blocco corrisponde a un comando che il firmware della macchinina capisce. Quelli segnati NUOVO non ci sono nell'app EleRobot.</p>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4A5568"><span style="background: #FFB547; color: #1B2230; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px">NUOVO</span> non presente nell'app</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start">
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="6">
+<section style="background: #FFFFFF; border: 1px solid #DCE2EB; border-radius: 14px; padding: 14px 14px 16px">
+<h2 style="margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px"><span style="{{c.dot}}"></span>{{c.name}}</h2>
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<sc-for list="{{c.blocks}}" as="b" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 6px">
+<span style="{{b.style}}">{{b.text}}</span>
+<sc-if value="{{b.isNew}}" hint-placeholder-val="{{ false }}"><span style="background: #FFB547; color: #1B2230; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px">NUOVO</span></sc-if>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</div>
+
+<section style="background: #FFFFFF; border: 1px solid #DCE2EB; border-radius: 14px; padding: 14px 16px">
+<h2 style="margin: 0 0 6px; font-size: 15px">Logica, Numeri, Variabili, Funzioni, Messaggi</h2>
+<p style="margin: 0; font-size: 14px; color: #3A4456; line-height: 1.6">I blocchi classici di Scratch: e / o / non, confronti, numero a caso, operazioni e arrotondamenti, variabili (imposta, cambia di), funzioni create da Luca con parametri, e i blocchi «scrivi» e «mostra valore» per vedere cosa succede nel pannello Messaggi.</p>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const mk = (color, dark) => 'display: inline-block; padding: 7px 11px; border-radius: 6px; font-size: 13px; font-weight: 600; color: ' + (dark ? '#1B2230' : '#FFFFFF') + '; background: ' + color;
+    const cat = (name, color, items) => ({
+      name,
+      dot: 'width: 14px; height: 14px; border-radius: 50%; background: ' + color,
+      blocks: items.map(([text, isNew]) => ({ text, isNew: !!isNew, style: mk(color) }))
+    });
+    const cats = [
+      cat('Movimento', '#2457B5', [
+        ['avanti per 1 s a velocità 150'],
+        ['indietro per 1 s a velocità 150'],
+        ['gira a destra di 90 gradi', 1],
+        ['gira a sinistra per 0,5 s'],
+        ['curva a sinistra per 1 s', 1],
+        ['inizia ad andare avanti a 150', 1],
+        ['ruote: sinistra 150 · destra 80', 1],
+        ['motore sinistro avanti a 150', 1],
+        ['fermati']
+      ]),
+      cat('Sensori', '#12708A', [
+        ['distanza ostacolo (cm)'],
+        ['ostacolo più vicino di 20 cm?', 1],
+        ['sensore linea centrale (valore)', 1],
+        ['il sensore centrale vede la linea?', 1],
+        ['macchinina sollevata?', 1],
+        ['secondi dall’avvio', 1],
+        ['azzera il cronometro', 1]
+      ]),
+      cat('Controllo', '#8A5A00', [
+        ['aspetta 1 s'],
+        ['aspetta finché …', 1],
+        ['ripeti 10 volte'],
+        ['ripeti per sempre'],
+        ['ripeti finché …', 1],
+        ['se … allora … altrimenti'],
+        ['ferma il programma', 1]
+      ]),
+      cat('Testa', '#6A42C2', [
+        ['gira la testa a 90°', 1],
+        ['guarda a sinistra / avanti / destra'],
+        ['direzione più libera', 1]
+      ]),
+      cat('Luci', '#C25B00', [
+        ['accendi la luce (colore)', 1],
+        ['accendi la luce per 2 s', 1],
+        ['spegni la luce']
+      ]),
+      cat('Modalità automatiche', '#9C3D8C', [
+        ['attiva: segui linea'],
+        ['attiva: evita ostacoli'],
+        ['attiva: inseguimento'],
+        ['ferma la modalità']
+      ])
+    ];
+    return { cats };
+  }
+}
+</script>
+</body>
+</html>
