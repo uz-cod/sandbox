@@ -44,7 +44,8 @@ _ = Task.Run(async () =>
                 for (var i = 0; ; i++)
                 {
                     var f = frames[i % 2];
-                    await ns.WriteAsync(Encoding.ASCII.GetBytes($"\r\n--{boundary}\r\nContent-Type: image/jpeg\r\nContent-Length: {f.Length}\r\n\r\n"));
+                    // Formato della camera ELEGOO (non standard): «Len: N» e subito il JPEG, senza righe di boundary.
+                    await ns.WriteAsync(Encoding.ASCII.GetBytes($"Len: {f.Length}\r\n"));
                     await ns.WriteAsync(f);
                     await Task.Delay(500);
                 }

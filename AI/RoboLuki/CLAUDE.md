@@ -15,8 +15,10 @@ dati personali nei file.
   - `Web/CameraHub.cs` — unico spettatore della camera: l'ESP32 serve **un video alla volta** (una seconda richiesta
     si collega ma non riceve mai risposta, e Edge non sempre chiude uno stream MJPEG tolto dalla pagina). Il server tiene
     una sola connessione (aperta col primo spettatore, chiusa 4 s dopo l'ultimo), estrae i JPEG (FFD8…FFD9) e li rimanda
-    a ogni schermata su `/camera/stream` con un suo boundary. Prova `Robot:CameraUrls` (default `:81/stream`, `/stream`,
-    `:81/`), poi le foto singole di `Robot:CameraCaptureUrl` (default `/capture`). `/api/camera/status` (stato, fps,
+    a ogni schermata su `/camera/stream` con un suo boundary. Prova `Robot:CameraUrls` (default `:81/stream`, `/stream`),
+    poi le foto singole di `Robot:CameraCaptureUrl` (default `/capture`). Ogni richiesta ha **`Connection: close`**: l'ESP32
+    ha ~10 socket lwIP in tutto e le connessioni keep-alive parcheggiate da .NET li esaurivano (la camera chiudeva subito
+    ogni richiesta: «An error occurred while sending the request»). `/api/camera/status` (stato, fps,
     errore, primi byte) → scritta sopra il video; `/api/camera/test` → «Prova la camera» nella modalità Papà.
   - `Web/BrowserHub.cs` — WebSocket `/ws`: comandi dalla pagina, stato collegamento; quando l'ultima
     finestra si chiude manda N:100 e (se `ExitWhenBrowserClosed`) chiude l'app dopo 8 s.
@@ -41,7 +43,7 @@ dati personali nei file.
   - `js/arduino.js` vista «Codice Arduino» (solo da leggere); `js/plot.js` grafico sensori; `js/app.js` UI.
   - `lib/blockly/` Blockly 11.2.2 (compressed + msg/it).
 - `tools/FakeRobot` — finto ESP32 su `127.0.0.1:1100` (usato da `appsettings.Development.json`) e finta camera MJPEG
-  su `127.0.0.1:81/stream` (due fotogrammi alternati, un cliente alla volta come l'ESP32).
+  su `127.0.0.1:81/stream` (due fotogrammi alternati, formato ELEGOO `Len: N`, un cliente alla volta come l'ESP32).
 - `tests/RoboLuki.Tests` — xUnit sul protocollo e sulla validazione degli id.
 - Release: `.github/workflows/roboluki-release.yml` alla radice del repo, a ogni push che tocca `AI/RoboLuki`.
 
@@ -70,7 +72,8 @@ Le app installate la trovano al controllo successivo (all'avvio e ogni 30 min, s
 - TCP 192.168.4.1:100. L'ESP32 inoltra i byte alla seriale dell'UNO (9600 baud).
 - Heartbeat: l'ESP32 invia `{Heartbeat}` ~ogni secondo; va rispedito, altrimenti chiude e ferma i motori.
 - Comandi JSON; **`H` deve essere una stringa**. Risposte `{H_ok}`, `{H_true}`, `{H_false}`, `{H_<numero>}`, `{ok}`.
-- Camera MJPEG: `http://192.168.4.1:81/stream` (da verificare: usare «Prova la camera»). Interruttore S1 su **Cam** per il Wi-Fi.
+- Camera: `http://192.168.4.1:81/stream` (verificato), `/capture` foto singola; `/stream` e `:81/` danno 404. Lo stream
+  **non è MJPEG standard**: ogni parte è `Len: N\r\n` + JPEG, senza boundary → il browser non lo mostra direttamente. Interruttore S1 su **Cam** per il Wi-Fi.
   Accetta un solo spettatore: l'app ELEGOO sul telefono va chiusa. Nella pagina `attachCamera`/`detachCamera` (app.js):
   uscendo da una schermata si svuota `src` prima di togliere l'immagine.
 

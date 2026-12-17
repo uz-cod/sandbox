@@ -28,9 +28,21 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
     {
         UseProxy = false,
         ConnectTimeout = TimeSpan.FromSeconds(3),
-        PooledConnectionLifetime = TimeSpan.FromMinutes(1),
+        PooledConnectionIdleTimeout = TimeSpan.FromSeconds(1),
     })
     { Timeout = Timeout.InfiniteTimeSpan };
+
+    /// <summary>
+    /// GET con «Connection: close». L'ESP32 ha pochissimi socket (lwIP ~10 in tutto, metà già usati dai suoi
+    /// server): le connessioni che .NET tiene aperte per riusarle li esauriscono e la camera chiude subito ogni
+    /// nuova richiesta («An error occurred while sending the request»). Così ogni socket si libera a fine risposta.
+    /// </summary>
+    private static Task<HttpResponseMessage> GetAsync(string url, HttpCompletionOption option, CancellationToken ct)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.ConnectionClose = true;
+        return Http.SendAsync(req, option, ct);
+    }
 
     private readonly Lock _gate = new();
     private TaskCompletionSource _next = NewSignal();
@@ -51,7 +63,7 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
         var custom = config.GetSection("Robot:CameraUrls").Get<string[]>();
         var list = custom is { Length: > 0 }
             ? custom.Select(u => u.Replace("{host}", Host)).ToList()
-            : [$"http://{Host}:81/stream", $"http://{Host}/stream", $"http://{Host}:81/"];
+            : [$"http://{Host}:81/stream", $"http://{Host}/stream"];
         var last = _lastGood;
         if (last is not null && list.Remove(last)) list.Insert(0, last);
         return list;
@@ -146,7 +158,7 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
 
     private async Task LoopAsync(CancellationToken ct)
     {
-        var wait = 1000;
+        var wait = 2000;
         while (!ct.IsCancellationRequested)
         {
             var ok = false;
@@ -157,7 +169,7 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
             }
             if (!ok && !ct.IsCancellationRequested) ok = await PollCaptureAsync(ct);
             try { await Task.Delay(ok ? 300 : wait, ct); } catch (OperationCanceledException) { return; }
-            wait = ok ? 1000 : Math.Min(wait * 2, 5000);
+            wait = ok ? 2000 : Math.Min(wait * 2, 8000);
         }
     }
 
@@ -171,7 +183,7 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
             using (var headers = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 headers.CancelAfter(HeadersTimeout);
-                resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headers.Token);
+                resp = await GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headers.Token);
             }
             using (resp)
             {
@@ -247,7 +259,7 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
             {
                 using var one = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 one.CancelAfter(TimeSpan.FromSeconds(3));
-                using var resp = await Http.GetAsync(url, one.Token);
+                using var resp = await GetAsync(url, HttpCompletionOption.ResponseContentRead, one.Token);
                 var bytes = await resp.Content.ReadAsByteArrayAsync(one.Token);
                 if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"HTTP {(int)resp.StatusCode}", null, resp.StatusCode);
                 if (!bytes.AsSpan().StartsWith(Soi)) throw new InvalidDataException("la risposta non è una foto JPEG");
@@ -330,7 +342,7 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(4));
-                using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                using var resp = await GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
                 var sample = new MemoryStream();
                 try
                 {
@@ -376,8 +388,11 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
     {
         OperationCanceledException => "nessuna risposta (tempo scaduto)",
         HttpRequestException { InnerException: System.Net.Sockets.SocketException se } => $"connessione rifiutata o assente ({se.SocketErrorCode})",
+        HttpRequestException { InnerException: IOException io } when io.InnerException is System.Net.Sockets.SocketException
+            { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionReset or System.Net.Sockets.SocketError.ConnectionAborted } or null
+            => $"la camera ha chiuso subito la connessione: ha troppi collegamenti aperti (app ELEGOO sul telefono?) [{io.Message}]",
         HttpRequestException h when h.StatusCode is HttpStatusCode code => $"HTTP {(int)code}",
-        _ => ex.Message,
+        _ => ex.InnerException is { } inner ? $"{ex.Message} ({inner.Message})" : ex.Message,
     };
 
     public void Dispose()
