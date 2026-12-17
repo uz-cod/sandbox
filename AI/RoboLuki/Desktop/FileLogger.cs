@@ -2,7 +2,7 @@ namespace RoboLuki.Desktop;
 
 /// <summary>
 /// Log minimale su file (<c>%LocalAppData%\RoboLuki\log\roboluki-AAAAMMGG.log</c>): senza console
-/// è l'unico modo per capire cosa è successo sul PC di Luca. Tiene gli ultimi 7 giorni.
+/// è l'unico modo per capire cosa è successo sul PC dove gira. Tiene gli ultimi 7 giorni.
 /// </summary>
 public sealed class FileLoggerProvider : ILoggerProvider
 {

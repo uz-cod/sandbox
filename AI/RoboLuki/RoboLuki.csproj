@@ -18,6 +18,13 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
+  <!-- Strumenti e test hanno i loro progetti: non vanno compilati qui. -->
+  <ItemGroup>
+    <Compile Remove="tools/**;tests/**;publish/**" />
+    <Content Remove="tools/**;tests/**;publish/**" />
+    <None Remove="tools/**;tests/**;publish/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="RoboLuki.Tests" />
   </ItemGroup>

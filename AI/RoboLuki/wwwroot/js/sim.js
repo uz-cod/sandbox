@@ -95,6 +95,7 @@ export class SimWorld {
     this.servoLog = [{ t: 0, angle: 90 }];
     this.samples = [];                 // { t, front, v } per le verifiche
     this.offLineMs = 0;
+    this.zonesVisited = new Set();
     this.track = scene.lines.find(l => l.closed) ?? null;
     if (this.track) { this.trackLen = this.#polyLength(this.track); this.trackPos = this.#trackPosition(); this.trackProgress = 0; }
   }
@@ -189,6 +190,7 @@ export class SimWorld {
       if (Math.hypot(last[0] - nx, last[1] - ny) > 1.5) this.trail.push([nx, ny]);
     }
     this.t += dtMs;
+    this.scene.zones.forEach((z, i) => { if (this.inZone(z)) this.zonesVisited.add(i); });
     if (this.t % 50 === 0) this.samples.push({ t: this.t, front: this.frontGap(), v: Math.max(this.cmdL, this.cmdR) });
     if (this.track) {
       const np = this.#trackPosition();
@@ -270,7 +272,8 @@ export class SimRobot {
     const v = clamp255(this.calib.turnSpeed ?? 150);
     await this.move(dir, v, signal);
     const omega = (2 * v * SPEED_CM_PER_UNIT) / TRACK; // rad/s
-    await this.sleep((Math.abs(Number(degrees) || 0) * Math.PI / 180) / omega * 1000, signal);
+    // Lo stop arriva dopo CMD_COST_MS: si anticipa, così «gira di 90» fa 90 gradi.
+    await this.sleep(Math.max(0, (Math.abs(Number(degrees) || 0) * Math.PI / 180) / omega * 1000 - CMD_COST_MS), signal);
     await this.stop(signal);
   }
   async head(angle, signal) { await this.#cmd(signal); this.world.setServo(Math.round((Number(angle) || 0) / 10) * 10); }

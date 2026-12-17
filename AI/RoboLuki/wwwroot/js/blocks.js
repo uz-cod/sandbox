@@ -229,7 +229,7 @@ function defineGenerators() {
 
 /**
  * Traduce in JavaScript solo i blocchi agganciati a «quando premo Avvia» (più le funzioni).
- * Restituisce { code } oppure { error } con un messaggio per Luca.
+ * Restituisce { code } oppure { error } con un messaggio comprensibile per chi programma.
  */
 export function compile(workspace) {
   const G = javascript.javascriptGenerator;

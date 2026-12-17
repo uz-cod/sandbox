@@ -43,7 +43,7 @@ export class Bridge {
   }
 }
 
-/** Errore mostrato a Luca quando la macchinina non c'è o non risponde. */
+/** Errore mostrato all'utente quando la macchinina non c'è o non risponde. */
 export class RobotError extends Error {}
 
 export class RealRobot {
