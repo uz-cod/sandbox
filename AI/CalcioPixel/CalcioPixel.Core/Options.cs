@@ -32,4 +32,13 @@ public sealed record MatchOptions
     public Mishaps Mishaps { get; init; }
     /// <summary>Some players have a speciality (striker, flying winger, hard man, butterfingers keeper).</summary>
     public bool Traits { get; init; }
+    /// <summary>How good the CPU is against a human (see <see cref="Skill"/>).</summary>
+    public Difficulty Difficulty { get; init; } = Difficulty.Normal;
+    /// <summary>The attract mode behind the menu: mishaps come often (a shop window for the surprises).</summary>
+    public bool Showcase { get; init; }
+    /// <summary>Cup sides (see <see cref="Cup.Styles"/>): the red team's and the blue team's character, null = plain.</summary>
+    public TeamStyle? StyleA { get; init; }
+    public TeamStyle? StyleB { get; init; }
+    /// <summary>Cup: a draw after the second half goes straight to penalties (no extra time).</summary>
+    public bool StraightToPenalties { get; init; }
 }

@@ -61,7 +61,7 @@ public class BackButtonTests
         Assert.Equal(0f, g.ExitAsk);
         Assert.False(g.Back());
 
-        g.MenuTouch(0, 1);   // a tap on a row (TRAINING): starts practice and drops the prompt
+        g.MenuTouch(Game.MainRow(0), 1);   // a tap on a row (TRAINING): starts practice and drops the prompt
         Assert.Equal(GameScreen.Match, g.Screen);
         Assert.Equal(0f, g.ExitAsk);
     }

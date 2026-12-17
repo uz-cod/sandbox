@@ -237,3 +237,25 @@ public class MishapTests
         Assert.Equal(Mishaps.Often, game.Match!.Options.Mishaps);
     }
 }
+
+public class ShowcaseTests
+{
+    [Fact]
+    public void The_match_behind_the_menu_shows_a_surprise_soon_and_often()
+    {
+        int first = 0, fewest = int.MaxValue;
+        for (int seed = 1; seed <= 5; seed++)
+        {
+            var m = new Match(90f, 0, seed, new MatchOptions { Mishaps = Mishaps.Often, Showcase = true });
+            for (int i = 0; i < 60 * 90 && m.Phase != MatchPhase.FullTime; i++)
+            {
+                m.Step(Buttons.None, Buttons.None);
+                if (i == 60 * 14) first += m.MishapsStarted > 0 ? 1 : 0;
+            }
+            fewest = Math.Min(fewest, m.MishapsStarted);
+        }
+        Assert.True(first >= 4, $"only {first} of 5 demos had a surprise within 14 s");
+        // Over 40 seeds every demo half of 90 s had 2 to 4 (2.6 on average): never fewer than 2.
+        Assert.True(fewest >= 2, $"a demo half of 90 s had only {fewest} surprises");
+    }
+}

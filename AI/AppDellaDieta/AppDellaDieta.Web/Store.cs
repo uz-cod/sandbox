@@ -54,6 +54,13 @@ public sealed class Store(IJSRuntime js, TimeProvider clock)
 
     public ValueTask NotifyAsync(string title, string body) => js.InvokeVoidAsync("dieta.notify", title, body);
 
+    /// <summary>
+    /// The 101 dish probabilities for a photo, from the on-device model. <paramref name="progress"/> receives
+    /// OnModelProgress(0..1) while the model downloads (first use only).
+    /// </summary>
+    public async Task<double[]> RecognizeFoodAsync<T>(string dataUrl, DotNetObjectReference<T> progress) where T : class =>
+        await js.InvokeAsync<double[]>("dieta.recognizeFood", TimeSpan.FromMinutes(5), dataUrl, progress);
+
     /// <summary>Colour shares of a photo, measured in the browser on a small canvas (a plain array: trimming-safe).</summary>
     public async Task<ColorStats> AnalyzePhotoAsync(string dataUrl)
     {

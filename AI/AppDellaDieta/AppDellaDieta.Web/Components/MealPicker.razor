@@ -1,0 +1,11 @@
+<div class="segmented small">
+    @foreach (var m in Enum.GetValues<MealType>())
+    {
+        <button class="@(Value == m ? "on" : "")" @onclick="() => ValueChanged.InvokeAsync(m)">@Labels.Of(m)</button>
+    }
+</div>
+
+@code {
+    [Parameter] public MealType Value { get; set; }
+    [Parameter] public EventCallback<MealType> ValueChanged { get; set; }
+}

@@ -2,8 +2,9 @@
 // C# (WebAssembly) owns the game; this module only reads input, keeps the requestAnimationFrame
 // loop, and draws the frame buffer that C# hands over once per frame (see RenderLayout.cs).
 
-import { initTouch, touchButtons, drawTouch, touchEnabled, MENU_Y0, menuDY } from './touch.js';
+import { initTouch, touchButtons, drawTouch, touchEnabled, menuY0, menuDY } from './touch.js';
 import { T, setLang, langNames, guessLang } from './i18n.js';
+import { buzz, showHapticsLab } from './haptics.js';
 
 // ---------------------------------------------------------------- layout (keep in sync with RenderLayout.cs)
 const L = {
@@ -18,8 +19,10 @@ const L = {
   KeeperGuess: 78, AddedMinutes: 79, HalfProgress: 92, AddedProgress: 93, SubsUsedA: 94, SubsUsedB: 95, ShootKicksA: 80, ShootGoalsA: 81, ShootResultsA: 82,
   ShootKicksB: 83, ShootGoalsB: 84, ShootResultsB: 85, ShootTurn: 86, ShootWinner: 87,
   TutorialStep: 88, TutorialTime: 89, TutorialSteps: 90, PenaltyKick: 91,
-  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99,
-  PlayersStart: 100, Stride: 8,
+  CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99, Haptics: 100, OptVibrate: 101, OptDifficulty: 102, Drill: 103,
+  CupPage: 104, CupCursor: 105, CupPlayer: 106, CupRound: 107, CupAppeal: 108, CupSaves: 109, CupId: 110,
+  CupKitA: 111, CupKitB: 112, CupStatus: 113, CupLast: 114, CupDraw: 115, CupResults: 123, CupSides: 151,
+  PlayersStart: 168, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
 /** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
@@ -58,6 +61,82 @@ const KEEPER_KITS = [
   { shirt: '#2a9d3f', shade: '#1a6327', trim: '#111111', shorts: '#111111', shortsShade: '#000000', socks: '#2a9d3f', dot: '#2a9d3f' },
   { shirt: '#f4d03f', shade: '#b8951f', trim: '#111111', shorts: '#111111', shortsShade: '#000000', socks: '#f4d03f', dot: '#f4d03f' },
 ];
+// ---------------------------------------------------------------- the cup's sides (COPPA DELLE SCHIAPPE)
+// Same order as Cup.Styles in C#. Kits here; names (translated: the joke is in the name) and jokes in
+// i18n.js. Scoreboard: the three-letter code; full-time panel: the short name.
+function kitOf(shirt, shade, trim, shorts, shortsShade, socks = shirt, dot = trim) {
+  return { shirt, shade, trim, shorts, shortsShade, socks, dot };
+}
+const CUP_TEAMS = [
+  {
+    kit: kitOf('#f4d03f', '#b8951f', '#111111', '#111111', '#000000', '#f4d03f', '#fff07a'),
+    away: kitOf('#1c1c1c', '#000000', '#f4d03f', '#f4d03f', '#b8951f', '#1c1c1c', '#f4d03f') },
+  {
+    kit: kitOf('#8c929c', '#5c6270', '#2b2f36', '#2b2f36', '#15181d', '#8c929c', '#c3c8d0'),
+    away: kitOf('#e9e4d8', '#b3ad9f', '#5c6270', '#5c6270', '#3b4048', '#e9e4d8', '#ffffff') },
+  {
+    kit: kitOf('#f0f0f0', '#b8b8c0', '#1d3557', '#1d3557', '#0f1e33', '#f0f0f0', '#ffffff'),
+    away: kitOf('#1d3557', '#0f1e33', '#f0f0f0', '#f0f0f0', '#b8b8c0', '#1d3557', '#4f6f9f') },
+  {
+    kit: kitOf('#ff8c1e', '#b85f0e', '#ffffff', '#ffffff', '#c4c4c4', '#ff8c1e', '#ffb366'),
+    away: kitOf('#fff3dc', '#d8c8a8', '#ff8c1e', '#ff8c1e', '#b85f0e', '#fff3dc', '#ffffff') },
+  {
+    kit: kitOf('#2a9d3f', '#1a6327', '#f4d03f', '#ffffff', '#c4c4c4', '#2a9d3f', '#5ed37a'),
+    away: kitOf('#f4f4f4', '#c4c4c4', '#2a9d3f', '#2a9d3f', '#1a6327', '#f4f4f4', '#ffffff') },
+  {
+    kit: kitOf('#96b4cd', '#5f7f99', '#ffffff', '#3d4f61', '#232f3b', '#96b4cd', '#c6dcee'),
+    away: kitOf('#3d4f61', '#232f3b', '#96b4cd', '#96b4cd', '#5f7f99', '#3d4f61', '#6f8aa3') },
+  {
+    kit: kitOf('#d62828', '#8f1a1a', '#111111', '#111111', '#000000', '#d62828', '#ff4d4d'),
+    away: kitOf('#ffffff', '#c4c4c4', '#d62828', '#d62828', '#8f1a1a', '#ffffff', '#ffffff') },
+  {
+    kit: kitOf('#8a3cb0', '#5a2475', '#f4d03f', '#f4d03f', '#b8951f', '#8a3cb0', '#b77ad6'),
+    away: kitOf('#f4d03f', '#b8951f', '#8a3cb0', '#8a3cb0', '#5a2475', '#f4d03f', '#fff07a') },
+];
+/** A cup side in the current language: { name, short, code, kit, away }. */
+function cupTeam(i) {
+  const [name, short, code] = T().cup.teams[i];
+  return { ...CUP_TEAMS[i], name, short, code };
+}
+/** The usual kits, fans and banners, kept to put back after a cup match. */
+const DEFAULT_KITS = [];
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const colourGap = (a, b) => { const [p, q] = [rgb(a), rgb(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+const KEEPER_SHIRTS = [['#2a9d3f', '#1a6327'], ['#f4d03f', '#b8951f'], ['#ff7ab8', '#c4487f'], ['#30d5c8', '#1f8f87'], ['#111111', '#000000']];
+let kitKey = '';
+/**
+ * A cup match: the two sides' kits (the second side changes to its away kit if the two clash), keepers
+ * in colours neither side wears, and the fans and banners in the sides' colours. 0 = the usual reds and blues.
+ */
+function applyCupKits(f) {
+  const a = f[L.CupKitA], b = f[L.CupKitB], key = `${a}|${b}`;
+  if (key === kitKey) return;
+  kitKey = key;
+  if (!DEFAULT_KITS.length) DEFAULT_KITS.push(KITS[0], KITS[1], KEEPER_KITS[0], KEEPER_KITS[1], TEAM_FANS[0], TEAM_FANS[1], TEAM_BANNER[0], TEAM_BANNER[1]);
+  if (!a || !b) {
+    [KITS[0], KITS[1], KEEPER_KITS[0], KEEPER_KITS[1], TEAM_FANS[0], TEAM_FANS[1], TEAM_BANNER[0], TEAM_BANNER[1]] = DEFAULT_KITS;
+    return;
+  }
+  const ka = CUP_TEAMS[a - 1].kit;
+  let kb = CUP_TEAMS[b - 1].kit;
+  if (colourGap(ka.shirt, kb.shirt) < 120) kb = CUP_TEAMS[b - 1].away;
+  KITS[0] = ka; KITS[1] = kb;
+  const free = KEEPER_SHIRTS.filter(([c]) => colourGap(c, ka.shirt) > 110 && colourGap(c, kb.shirt) > 110);
+  [0, 1].forEach(t => {
+    const [shirt, shade] = free[t] ?? KEEPER_SHIRTS[t];
+    KEEPER_KITS[t] = kitOf(shirt, shade, '#111111', '#111111', '#000000', shirt, shirt);
+    const k = KITS[t];
+    TEAM_FANS[t] = [k.shirt, k.shirt, k.shade, k.dot, k.trim];
+    TEAM_BANNER[t] = [k.shirt, k.trim, k.shade];
+  });
+}
+/** Team names for the scoreboard, cards and shoot-out (short = the full-time panel). */
+function teamNames(f, short = false) {
+  const a = f[L.CupKitA], b = f[L.CupKitB];
+  if (!a || !b) return T().teams;
+  return [cupTeam(a - 1), cupTeam(b - 1)].map(t => short ? t.short : t.code);
+}
+
 const SKINS = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#f6d3b3'];
 const HAIRS = ['#2b1b0e', '#5a3a1a', '#111111', '#c9a227', '#7a3b12'];
 const MARKERS = ['', '#ffe14d', '#4dd9ff'];
@@ -67,11 +146,11 @@ const PHASE = { Play: 0, GoalScored: 1, HalfTime: 2, FullTime: 3, Shootout: 4 };
 
 // ---------------------------------------------------------------- testers' feedback form
 const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSds7uhNjF4mFjo6vbIlgyvww_qHhmTueQX5mP2a19ygvWIgYg/viewform';
-const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight', 'Numpad0']);
+const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'ShiftRight', 'Numpad0', 'KeyX', 'KeyC', 'KeyM']);
 let feedbackOpenedAt = -1e9, feedbackSeen = 0;
 const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === mainRows(frame) - 1;
 /** Main menu rows: 2 PLAYERS (item 2) is hidden unless C# says otherwise. */
-export const mainRows = f => (f[L.TwoPlayers] ? 6 : 5);
+export const mainRows = f => (f[L.TwoPlayers] ? 7 : 6);
 function openFeedback() {
   if (performance.now() - feedbackOpenedAt < 1000) return;
   // Without a user gesture the browser returns null (blocked): only a real opening counts.
@@ -90,6 +169,8 @@ let canvas, ctx, pitchImg, host, frame = null, last = 0, version = '', lastInput
 // ---------------------------------------------------------------- entry points called from C#
 
 export async function start() {
+  // ?haptics: the vibration test bench instead of the game (it has a PLAY button back to it).
+  if (new URLSearchParams(location.search).has('haptics')) { showHapticsLab(); return; }
   canvas = document.getElementById('screen');
   ctx = canvas.getContext('2d', { alpha: false });
   ctx.imageSmoothingEnabled = false;
@@ -104,6 +185,8 @@ export async function start() {
     getFrame: () => frame,
     openFeedback: () => openFeedback(),
     pressKey: code => { latched.add(code); audio.unlock(); },
+    tabTap: (x, y) => drillTabTap(x, y),
+    cupTap: (x, y) => cupTap(x, y),
   });
   canvas.focus();
 
@@ -114,6 +197,7 @@ export async function start() {
   globalThis.uzBack = () => (host.Back() ? 'exit' : 'stay');
   try { version = host.Version(); } catch { version = ''; }
   restoreSettings();
+  restoreCup();
   resize();   // now C# can be told the view size
   // Test hook for automated browser checks: ?debug exposes the last frame buffer (read-only use).
   if (new URLSearchParams(location.search).has('debug')) globalThis.__calcio = { frame: () => frame, L, debug: cmd => host?.Debug(cmd) };
@@ -133,7 +217,7 @@ function restoreSettings() {
     host.SetLanguage(s.lang, false);
     // 'sky' replaced 'weather' when snow went (old values: 3 snow, 4 mud, 5 wind).
     const sky = s.sky ?? ({ 3: 0, 4: W.Mud, 5: W.Wind }[s.weather] ?? s.weather ?? 0);
-    host.SetOptions(sky, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 4, s.mishaps ?? 1);
+    host.SetOptions(sky, !!s.long, !!s.holes, !!s.fire, s.minutes ?? 3, s.mishaps ?? 1, s.vibrate ?? true, s.cpu ?? 1);
   } else {
     host.SetLanguage(guessLang(), true);
   }
@@ -143,7 +227,7 @@ function saveSettings(f) {
   if (f[L.Screen] !== 0 || f[L.MenuPage] === 2) return;   // the language page is a choice in progress
   const json = JSON.stringify({
     lang: f[L.Language], sky: f[L.OptWeather], long: !!f[L.OptLong], holes: !!f[L.OptHoles],
-    fire: !!f[L.OptFire], minutes: f[L.Duration], mishaps: f[L.OptMishaps],
+    fire: !!f[L.OptFire], minutes: f[L.Duration], mishaps: f[L.OptMishaps], vibrate: !!f[L.OptVibrate], cpu: f[L.OptDifficulty],
   });
   if (json === savedJson) return;
   savedJson = json;
@@ -166,6 +250,7 @@ function loop(ts) {
     setLang(frame[L.Language]);
     checkFeedback(frame);
     saveSettings(frame);
+    saveCup(frame);
     draw(frame);
     sound(frame);
   }
@@ -247,20 +332,39 @@ function resize() { layoutKey = ''; if (canvas) layout(); }
 const keys = new Set();
 const latched = new Set();   // presses shorter than a frame still count once
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'NumpadEnter',
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyP', 'Escape', 'ShiftRight', 'ShiftLeft', 'Numpad0']);
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyP', 'Escape', 'ShiftRight', 'ShiftLeft', 'Numpad0', 'KeyX', 'KeyC', 'KeyM']);
+
+// Your own fire key: some keyboards drop a third key (e.g. Up + Left + Space), and which chords they
+// drop depends on the model. In the pause, K and then any key makes that key fire too (saved).
+const FIRE_KEY_SAVE = 'uzsoccer.firekey';
+const NOT_FIRE = new Set(['Escape', 'KeyP', 'KeyK', 'KeyT', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD']);
+let myFireKey = '', pickingFireKey = false;
+try { myFireKey = localStorage.getItem(FIRE_KEY_SAVE) || ''; } catch { /* no storage */ }
 
 function setupInput() {
   addEventListener('keydown', e => {
-    if (GAME_KEYS.has(e.code)) e.preventDefault();
+    if (pickingFireKey) {
+      e.preventDefault();
+      if (e.repeat) return;
+      pickingFireKey = false;
+      if (e.code === 'Escape' || NOT_FIRE.has(e.code)) return;   // cancelled, or a key the game needs
+      myFireKey = e.code;
+      try { localStorage.setItem(FIRE_KEY_SAVE, myFireKey); } catch { /* not saved */ }
+      return;
+    }
+    if (!e.repeat && e.code === 'KeyK' && frame?.[L.Paused] && !touchEnabled()) { pickingFireKey = true; e.preventDefault(); return; }
+    if (GAME_KEYS.has(e.code) || e.code === myFireKey) e.preventDefault();
     // FEEDBACK row: open the form inside the key event, or the browser blocks the new tab.
-    if (!e.repeat && FIRE_CODES.has(e.code) && feedbackSelected()) openFeedback();
+    if (!e.repeat && (FIRE_CODES.has(e.code) || e.code === myFireKey) && feedbackSelected()) openFeedback();
     if (!e.repeat) latched.add(e.code);
+    // T: next training tab (match, penalties, free kicks).
+    if (!e.repeat && e.code === 'KeyT' && frame?.[L.Training] && host) host.SetDrill((frame[L.Drill] % 3 + 1) % 3);
     keys.add(e.code);
     audio.unlock();
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
-  canvas.addEventListener('pointerdown', () => { canvas.focus(); audio.unlock(); });
+  canvas.addEventListener('pointerdown', e => { canvas.focus(); audio.unlock(); drillTabTap(e.clientX, e.clientY); });
 }
 
 const down = code => keys.has(code) || latched.has(code);
@@ -273,12 +377,13 @@ function readInput() {
   if (down('KeyD')) p1 |= BTN.Right;
   // Spare fire keys elsewhere on the keyboard: many keyboards cannot report some three-key chords
   // (e.g. Down + Left + Space), and a second fire key on another part of the matrix gets round it.
-  if (down('Space') || down('ShiftLeft')) p1 |= BTN.Fire;
+  if (down('Space') || down('ShiftLeft') || down('KeyX') || down('KeyC')) p1 |= BTN.Fire;
+  if (myFireKey && down(myFireKey)) { p1 |= BTN.Fire; p2 |= BTN.Fire; }
   if (down('ArrowUp')) p2 |= BTN.Up;
   if (down('ArrowDown')) p2 |= BTN.Down;
   if (down('ArrowLeft')) p2 |= BTN.Left;
   if (down('ArrowRight')) p2 |= BTN.Right;
-  if (down('Enter') || down('NumpadEnter') || down('ShiftRight') || down('Numpad0')) p2 |= BTN.Fire;
+  if (down('Enter') || down('NumpadEnter') || down('ShiftRight') || down('Numpad0') || down('KeyM')) p2 |= BTN.Fire;
   if (down('Escape')) p1 |= BTN.Menu;
   if (down('KeyP')) p1 |= BTN.Pause;
 
@@ -347,6 +452,49 @@ function text(str, x, y, color = '#fff', scale = 1, shadow = '#000') {
 
 function textCentered(str, y, color, scale = 1, shadow = '#000') {
   text(str, Math.round((VW - textWidth(str, scale)) / 2), y, color, scale, shadow);
+}
+
+// Main-page tagline: a new one every TAG_PERIOD seconds (never the same twice running; the first is
+// always the plain one), typed out like on an old computer, with a beat before each "(" so the
+// asides land as afterthoughts, and a blinking block cursor.
+const TAG_PERIOD = 6.5, TAG_CPS = 22, TAG_BEAT = 0.5;
+const tagOrder = [0];
+function tagIndex(slot, n) {
+  while (tagOrder.length <= slot) {
+    const prev = tagOrder[tagOrder.length - 1];
+    let k = Math.floor(Math.random() * (n - 1));
+    tagOrder.push(k >= prev ? k + 1 : k);
+  }
+  return tagOrder[slot] % n;
+}
+function drawTagline(taglines, t) {
+  const slot = Math.floor(t / TAG_PERIOD), s = taglines[tagIndex(slot, taglines.length)];
+  let left = t - slot * TAG_PERIOD, shown = 0;
+  for (const ch of s) {
+    left -= (ch === '(' ? TAG_BEAT : 0) + 1 / TAG_CPS;
+    if (left < 0) break;
+    shown++;
+  }
+  // Big type (as the menu rows); where a line is too wide, its asides go to a second line.
+  const lines = tagLayout(s);
+  let cx = 0, cy = TAG_Y;
+  lines.forEach((ln, i) => {
+    const y = TAG_Y + i * 12, x = Math.round((VW - textWidth(ln, 2)) / 2);
+    const part = ln.slice(0, Math.max(0, shown));
+    if (part) text(part, x, y, '#cfe8ff', 2);
+    if (shown >= 0 && (shown <= ln.length || i === lines.length - 1)) { cx = x + (part ? textWidth(part, 2) + 3 : 0); cy = y; }
+    shown -= ln.length + (i < lines.length - 1 ? 1 : 0);   // the space the wrap ate
+  });
+  if (Math.floor(t * 3) % 2 === 0) rectPx(cx, cy, 5, 10, '#ffe14d');
+}
+const TAG_Y = 60;
+function tagLayout(s) {
+  const max = VW - 48;
+  if (textWidth(s, 2) <= max) return [s];
+  let cut = -1;
+  for (let i = s.indexOf(' ('); i > 0; i = s.indexOf(' (', i + 1)) if (textWidth(s.slice(0, i), 2) <= max) { cut = i; break; }
+  if (cut < 0) for (let i = s.lastIndexOf(' '); i > 0; i = s.lastIndexOf(' ', i - 1)) if (textWidth(s.slice(0, i), 2) <= max) { cut = i; break; }
+  return cut < 0 ? [s] : [s.slice(0, cut), s.slice(cut + 1)];
 }
 
 // The title has its own, bigger letters (5x7): in the 3x5 font the Z of UZ read as a 2.
@@ -660,7 +808,8 @@ function draw(f) {
   const time = f[L.Time];
   animTime = time;
   const weather = f[L.Weather] || W.Sunny;
-  const key = `${f[L.PitchHalfLength] || 52.5}|${weather}|${f[L.CurvaTop]}`;
+  applyCupKits(f);
+  const key = `${f[L.PitchHalfLength] || 52.5}|${weather}|${f[L.CurvaTop]}|${kitKey}`;
   if (key !== pitchKey) {
     pitchKey = key;
     HL = f[L.PitchHalfLength] || 52.5;
@@ -707,6 +856,7 @@ function draw(f) {
   drawWeather(f, weather, time);
 
   if (f[L.Screen] === 0) drawMenu(f, time);
+  else if (f[L.Screen] === 2) drawCup(f, time);
   else drawHud(f, time);
 }
 
@@ -1911,16 +2061,50 @@ function drawCone(sx, sy) {
   rectPx(sx - 2, sy - 3, 1, 2, '#c95300');
 }
 
+// Training tabs (match against cones, penalties, free kicks) under the top bar, left: tap or T.
+const TAB_Y = 12, TAB_H = 11;
+function drillTabs() {
+  let x = 4;
+  return T().drills.map((label, i) => {
+    const w = textWidth(label) + 10, r = { i, label, x, w };
+    x += w + 3;
+    return r;
+  });
+}
+/** A tap / click on a training tab: switches the drill. Returns true if it was one. */
+function drillTabTap(clientX, clientY) {
+  const f = frame;
+  if (!f || !host || f[L.Screen] !== 1 || !f[L.Training] || f[L.Paused]) return false;
+  const r = canvas.getBoundingClientRect();
+  const vx = (clientX - r.left) / r.width * VW, vy = (clientY - r.top) / r.height * VH;
+  // The touch band is taller than the tab (a finger is not a cursor).
+  if (vy < TAB_Y - 3 || vy > TAB_Y + TAB_H + (touchEnabled() ? 10 : 2)) return false;
+  const tab = drillTabs().find(t => vx >= t.x - 2 && vx < t.x + t.w + 2);
+  if (!tab) return false;
+  if (tab.i !== f[L.Drill] % 3) host.SetDrill(tab.i);
+  return true;
+}
 function drawTrainingHud(f, time) {
   rectPx(0, 0, VW, 9, 'rgba(0,0,0,0.6)');
   rectPx(3, 2, 5, 5, '#ff7a1a');
   text(T().training, 10, 2, '#ffffff', 1, null);
-  const goals = T().goals(f[L.ScoreA]);
+  const drill = f[L.Drill] % 3, shots = Math.floor(f[L.Drill] / 3);
+  const goals = T().goals(f[L.ScoreA]) + (drill ? ` / ${shots}` : '');
   text(goals, VW - textWidth(goals) - 4, 2, '#ffe14d', 1, null);
+  for (const t of drillTabs()) {
+    const on = t.i === drill;
+    rectPx(t.x, TAB_Y, t.w, TAB_H, on ? '#ffe14d' : '#5a6e82');
+    rectPx(t.x + 1, TAB_Y + 1, t.w - 2, TAB_H - 2, on ? '#ffe14d' : 'rgba(10,16,28,0.85)');
+    text(t.label, t.x + 5, TAB_Y + 3, on ? '#14181f' : '#dce6f0', 1, on ? null : '#000');
+  }
+  if (!touchEnabled()) {
+    const last = drillTabs().at(-1);
+    text('(T)', last.x + last.w + 4, TAB_Y + 3, '#8b98a9', 1, null);
+  }
   const tips = touchEnabled() ? T().tipsTouch : T().tipsKeys;
   const tip = tips[Math.floor(time / 6) % tips.length];
-  // Under the scoreboard on a PC (the radar is bottom right), at the bottom on a phone (radar top right).
-  const y = phone ? VH - 14 : 13;
+  // Under the tabs on a PC (the radar is bottom right), at the bottom on a phone (radar top right).
+  const y = phone ? VH - 14 : TAB_Y + TAB_H + 5;
   rectPx(0, y - 3, VW, 13, 'rgba(0,0,0,0.5)');
   textCentered(tip, y, '#ffe14d', 1, null);
 }
@@ -1930,7 +2114,7 @@ function drawHud(f, time) {
   if (f[L.Training]) { drawTrainingHud(f, time); drawHudCommon(f, time); return; }
   // Scoreboard.
   rectPx(0, 0, VW, 9, 'rgba(0,0,0,0.6)');
-  const sa = String(f[L.ScoreA]), sb = String(f[L.ScoreB]), TEAMS = T().teams;
+  const sa = String(f[L.ScoreA]), sb = String(f[L.ScoreB]), TEAMS = teamNames(f);
   rectPx(3, 2, 5, 5, KITS[0].shirt);
   text(`${TEAMS[0]} ${sa}`, 10, 2, '#ffffff', 1, null);
   const mid = 10 + textWidth(`${TEAMS[0]} ${sa}`) + 4;
@@ -2017,7 +2201,7 @@ function drawTutorial(f, time) {
 // Penalty shootout: a row of dots per team under the scoreboard (green = scored, red = missed,
 // hollow = still to take); the side to kick next blinks.
 function drawShootout(f, time) {
-  const TEAMS = T().teams;
+  const TEAMS = teamNames(f);
   const rows = [[f[L.ShootKicksA], f[L.ShootGoalsA], f[L.ShootResultsA]], [f[L.ShootKicksB], f[L.ShootGoalsB], f[L.ShootResultsB]]];
   const n = Math.max(5, rows[0][0], rows[1][0]);
   const shown = Math.min(n, 10), first = n - shown;   // in a long sudden death, the last ten
@@ -2054,10 +2238,10 @@ function drawHudCommon(f, time) {
     rectPx(0, y - 3, VW, 13, fire === 2 ? 'rgba(160,20,0,0.75)' : 'rgba(60,60,60,0.7)');
     textCentered(label, y, fire === 2 ? '#ffe14d' : '#ffffff', 1, null);
   }
-  if (f[L.Weather] === W.Wind) drawWindSock(f, 4, f[L.Training] && !phone ? 26 : 13);
+  if (f[L.Weather] === W.Wind) drawWindSock(f, 4, f[L.Training] ? (phone ? 27 : 42) : 13);
 
   // Big messages.
-  const tx = T(), TEAMS = tx.teams;
+  const tx = T(), TEAMS = teamNames(f), LONG = teamNames(f, true), cupMatch = f[L.CupKitA] > 0;
   const msgId = f[L.Message], msg = tx.messages[msgId] ?? '';
   if (msgId === MSG.Goal) {
     const colors = ['#ffe14d', '#ffffff', '#ff4d4d'];
@@ -2073,9 +2257,12 @@ function drawHudCommon(f, time) {
       const a = f[L.ScoreA], b = f[L.ScoreB];
       const pw = f[L.ShootWinner];
       // The score says who won, so it is big; only a shoot-out gets a line (the score is level).
-      textCentered(`${TEAMS[0]} ${a} - ${b} ${TEAMS[1]}`, 132 + fy, '#ffe14d', 3);
-      if (pw) textCentered(tx.winsOnPens(TEAMS[pw - 1], Math.max(f[L.ShootGoalsA], f[L.ShootGoalsB]), Math.min(f[L.ShootGoalsA], f[L.ShootGoalsB])), 158 + fy, '#ffffff', 1);
-      if (Math.floor(time * 2) % 2 === 0) textCentered(touchEnabled() ? tx.tapForMenu : tx.fireForMenu, 172 + fy, '#ffffff', 1);
+      const line = `${LONG[0]} ${a} - ${b} ${LONG[1]}`;
+      textCentered(line, 132 + fy, '#ffe14d', textWidth(line, 3) <= VW - 8 ? 3 : 2);
+      const pa = Math.max(f[L.ShootGoalsA], f[L.ShootGoalsB]), pb = Math.min(f[L.ShootGoalsA], f[L.ShootGoalsB]);
+      if (pw) textCentered(cupMatch ? tx.cup.winsOnPens(LONG[pw - 1], pa, pb) : tx.winsOnPens(TEAMS[pw - 1], pa, pb), 158 + fy, '#ffffff', 1);
+      const next = cupMatch ? (touchEnabled() ? tx.cup.tapNext : tx.cup.fireNext) : (touchEnabled() ? tx.tapForMenu : tx.fireForMenu);
+      if (Math.floor(time * 2) % 2 === 0) textCentered(next, 172 + fy, '#ffffff', 1);
     }
   }
 
@@ -2117,6 +2304,7 @@ function drawHudCommon(f, time) {
     if (!touchEnabled()) textCentered(tx.pauseKeys, 150, '#cccccc', 1);
     if (!touchEnabled()) drawKeyTest(180);
     if (IN_APP) textCentered(tx.backToMenu, VH - 30, '#ffe14d', 1);
+    if (f[L.CupStatus] === 1) textCentered(tx.cupQuit, IN_APP ? VH - 42 : VH - 30, '#ff8a6b', 1);   // a cup match
 
   }
 
@@ -2137,6 +2325,9 @@ function drawKeyTest(y) {
     kx += textWidth(label + ' ');
   }
   tx.keyTestHelp.forEach((s, i) => textCentered(s, y + 12 + i * 10, '#999999', 1, null));
+  const mine = pickingFireKey ? tx.fireKeyPress
+    : `${tx.fireKeyPick}${myFireKey ? '   ' + tx.fireKeyNow + ' ' + myFireKey.replace(/^(Key|Digit)/, '').toUpperCase() : ''}`;
+  textCentered(mine, y + 12 + tx.keyTestHelp.length * 10 + 4, pickingFireKey ? '#ffe14d' : '#cfe8ff', 1, null);
 }
 
 function drawRadar(f, time) {
@@ -2169,11 +2360,11 @@ function drawRadar(f, time) {
 }
 
 function drawOptionsHelp(f, sel) {
-  rectPx(0, 196, VW, 70, 'rgba(0,0,0,0.5)');
+  rectPx(0, 200, VW, 68, 'rgba(0,0,0,0.5)');
   const tx = T();
-  textCentered(tx.optionsApply, 201, '#ffe14d', 1);
+  textCentered(tx.optionsApply, 204, '#ffe14d', 1);
   const lines = tx.optionHelp[sel] ?? [touchEnabled() ? tx.tapBack : tx.fireBack];
-  lines.forEach((s, i) => textCentered(s, 215 + i * 10, '#dddddd', 1));
+  lines.forEach((s, i) => textCentered(s, 216 + i * 10, '#dddddd', 1));
   textCentered(touchEnabled() ? tx.tapChange : tx.keysChange, 256, '#8b98a9', 1);
 }
 
@@ -2182,21 +2373,24 @@ function drawMenu(f, time) {
   const tx = T(), page = f[L.MenuPage];
 
   drawLogo('UZ SOCCER', 16, 5, '#ffe14d', '#b3261e');
-  const subtitle = page === 1 ? tx.options : page === 2 ? 'LINGUA - LANGUAGE - IDIOMA' : tx.subtitle;
-  textCentered(subtitle, 60, '#cfe8ff', 1);
+  if (page === 0) drawTagline(tx.taglines, time);
+  else textCentered(page === 1 ? tx.options : 'LINGUA - LANGUAGE - IDIOMA', 60, '#cfe8ff', 1);
 
   const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
-  // Main page in Game.MainItems order (item ids index tx.main; 6 = HOW TO PLAY).
-  const items = page === 0 ? (f[L.TwoPlayers] ? [0, 1, 2, 6, 3, 4, 5] : [0, 1, 6, 3, 4, 5]).map(i => tx.main(f[L.Duration])[i]) : page === 1 ? [
+  // Main page in Game.MainItems order (item ids index tx.main; 8 = TOURNAMENT, 6 = HOW TO PLAY).
+  const items = page === 0 ? (f[L.TwoPlayers] ? [1, 8, 2, 0, 6, 4, 5] : [1, 8, 0, 6, 4, 5]).map(i => tx.main[i]) : page === 1 ? [
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
     `${rows[1]}: ${yesNo(f[L.OptLong])}`,
     `${rows[2]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
-    `${rows[3]}: < ${tx.langName} >`,
-    rows[4],
+    `${rows[3]}: < ${f[L.Duration]} MIN >`,
+    `${rows[4]}: < ${tx.cpuLevels[f[L.OptDifficulty]]} >`,
+    `${rows[5]}: ${yesNo(f[L.OptVibrate])}`,
+    `${rows[6]}: < ${tx.langName} >`,
+    rows[7],
   ] : langNames;
   const sel = f[L.MenuIndex];
   items.forEach((s, i) => {
-    const y = MENU_Y0 + i * menuDY(page);
+    const y = menuY0(page) + i * menuDY(page);
     const on = i === sel;
     textCentered(s, y, on ? '#ffffff' : '#8b98a9', 2);
     if (on && Math.floor(time * 3) % 2 === 0) {
@@ -2224,14 +2418,311 @@ function drawMenu(f, time) {
     rectPx(0, y0 - 5, VW, help.length * 10 + 8, 'rgba(0,0,0,0.5)');
     help.forEach((s, i) => textCentered(s, y0 + i * 10, '#dddddd', 1));
   }
-  textCentered(tx.footer, 274, '#6e7d91', 1, null);
-  // Which build is this? Lets testers see at a glance that the new version has loaded.
-  if (version) text(version, VW - textWidth(version) - 3, 281, '#8b98a9', 1, null);
+  // Credits and build (version and date: testers see at a glance that the new one has loaded),
+  // centred, clear of the phone's rounded corners and of the stands.
+  textCentered('UZ-CODE PRODUCTION' + (version ? ' - ' + version.trim().replace(/\s+/, ' - ') : ''), 276, '#b8c4d4', 1);
   // Android back on the main page: a second press within a few seconds closes the app.
   if (f[L.ExitAsk] > 0) {
     rectPx(0, 184, VW, 13, 'rgba(0,0,0,0.85)');
     textCentered(tx.backToQuit, 187, '#ffe14d', 1);
   }
+}
+
+// ---------------------------------------------------------------- the cup (COPPA DELLE SCHIAPPE)
+// Four pages over the attract match: pick a side, the chalkboard with the draw, knocked out,
+// champions. C# owns the state (Cup.cs); here only the drawing, the taps and the roll of honour
+// (which is the browser's: dates and sides of the cups you won). The cup itself is never saved:
+// leave it and it is gone.
+
+const CUP_PAGE = { Teams: 1, Bracket: 2, Out: 3, Champions: 4 };
+const CUP_SAVE_KEY = 'uzsoccer.cup', ALBO_KEY = 'uzsoccer.albo';
+const CHALK = '#e8ece4', CHALK_DIM = '#8fa596', YEL = '#ffe14d';
+let cupSaved = -1, cupHits = [];
+
+/** Forget the cup older versions saved (a cup is no longer resumed). */
+function restoreCup() {
+  try { localStorage.removeItem(CUP_SAVE_KEY); } catch { /* no storage */ }
+  cupSaved = -1;
+}
+
+/** After every match (and every choice) C# bumps CupSaves: a won cup goes in the roll of honour. */
+function saveCup(f) {
+  if (f[L.CupSaves] === cupSaved) return;
+  const first = cupSaved < 0;
+  cupSaved = f[L.CupSaves];
+  if (first) return;
+  try {
+    if (f[L.CupStatus] === 3) {   // won
+      const albo = readAlbo(), id = f[L.CupId];
+      if (!albo.some(e => e.id === id)) {
+        const d = new Date(), p = n => String(n).padStart(2, '0');
+        albo.unshift({ id, team: f[L.CupPlayer], date: `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}` });
+        localStorage.setItem(ALBO_KEY, JSON.stringify(albo.slice(0, 30)));
+      }
+    }
+  } catch { /* private mode: just not saved */ }
+}
+
+function readAlbo() {
+  try {
+    const a = JSON.parse(localStorage.getItem(ALBO_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(e => e && Number.isInteger(e.team) && e.team >= 0 && e.team < 8 && typeof e.date === 'string') : [];
+  } catch { return []; }
+}
+
+/** One of several lines for a moment, the same for as long as the page is up (seeded by the cup and the round). */
+function pickLine(lines, ...seed) {
+  let h = 7;
+  for (const s of seed) h = (h * 31 + (s | 0)) >>> 0;
+  return lines[h % lines.length];
+}
+
+function cupResult(f, k) {
+  const o = L.CupResults + k * 4;
+  return f[o] < 0 ? null : { ga: f[o], gb: f[o + 1], pa: f[o + 2], pb: f[o + 3] };
+}
+function cupSides(f, k) {
+  const a = f[L.CupSides + 2 * k], b = f[L.CupSides + 2 * k + 1];
+  return a < 0 ? null : [a, b];
+}
+const resultWinner = (s, r) => (r.ga !== r.gb ? (r.ga > r.gb ? s[0] : s[1]) : (r.pa > r.pb ? s[0] : s[1]));
+const scoreText = r => (r.ga === r.gb ? `${r.ga}-${r.gb} (${r.pa}-${r.pb} R)` : `${r.ga}-${r.gb}`);
+
+/** The player's match in the round being played: its index, or -1. */
+function cupNext(f) {
+  const round = f[L.CupRound], first = [0, 4, 6][round] ?? -1, count = [4, 2, 1][round] ?? 0, me = f[L.CupPlayer];
+  for (let k = first; k >= 0 && k < first + count; k++) { const s = cupSides(f, k); if (s && s.includes(me) && !cupResult(f, k)) return k; }
+  return -1;
+}
+
+function cupTap(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  const x = (clientX - r.left) / r.width * VW, y = (clientY - r.top) / r.height * VH;
+  const hit = cupHits.find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
+  if (!hit || !host) return;
+  // A second tap on the side already chosen plays, like the button.
+  if (hit.kind === 0 && frame && frame[L.CupCursor] === hit.index) host.CupTouch(1, 0);
+  else host.CupTouch(hit.kind, hit.index);
+  navigator.vibrate?.(10);
+}
+
+/** A button: rounded-ish box, label centred; registered for taps. */
+function cupButton(label, cx, y, w, h, kind, on, style = 'green', scale = 2) {
+  const x = Math.round(cx - w / 2);
+  const [bg, edge] = style === 'green' ? ['#2a9d3f', '#78e68c'] : style === 'blue' ? ['#1d3557', YEL] : ['rgba(10,16,28,0.88)', '#5a6e82'];
+  rectPx(x + 1, y, w - 2, h, on ? edge : style === 'plain' ? edge : '#0b0f16');
+  rectPx(x, y + 1, w, h - 2, on ? edge : style === 'plain' ? edge : '#0b0f16');
+  rectPx(x + 2, y + 2, w - 4, h - 4, bg);
+  const ty = y + Math.round((h - 5 * scale) / 2);
+  text(label, Math.round(cx - textWidth(label, scale) / 2), ty, on || style !== 'plain' ? '#ffffff' : '#dce6f0', scale, style === 'plain' ? null : '#000');
+  cupHits.push({ x, y, w, h, kind, index: 0 });
+}
+
+/** A little 9x8 shirt (scale k), as on the team cards. */
+function drawShirtIcon(x, y, kit, k = 2) {
+  const rows = ['..XX.XX..', 'XXXXXXXXX', 'XXXXXXXXX', '.XXXXXXX.', '.XXXXXXX.', '.XXXXXXX.', '.XXXXXXX.', '.XXXXXXX.'];
+  rows.forEach((row, r) => {
+    for (let c = 0; c < 9; c++) if (row[c] === 'X') rectPx(x + c * k, y + r * k, k, k, c === 0 || c === 8 || r === 7 ? kit.shade : kit.shirt);
+  });
+  rectPx(x + 4 * k, y, k, k, kit.trim);
+  rectPx(x + 4 * k, y + 2 * k, k, 3 * k, kit.trim);   // a stripe of the trim colour
+}
+
+function drawCupTitle(y, scale = 3) { textCentered(T().cup.title, y, YEL, scale, '#b3261e'); }
+
+function drawCupCorner() {
+  const tx = T();
+  const label = '< ' + tx.menu, w = textWidth(label) + 10;
+  rectPx(4, 4, w, 13, 'rgba(0,0,0,0.55)');
+  text(label, 9, 8, '#cfe8ff', 1, null);
+  cupHits.push({ x: 0, y: 0, w: w + 10, h: 22, kind: 3, index: 0 });
+}
+
+function drawCupKeys(s) {
+  if (touchEnabled()) return;
+  textCentered(s, VH - 14, '#8b98a9', 1, null);
+}
+
+function drawCup(f, time) {
+  cupHits = [];
+  const page = f[L.CupPage];
+  if (page === CUP_PAGE.Teams) drawCupTeams(f, time);
+  else if (page === CUP_PAGE.Bracket) drawCupBracket(f, time);
+  else if (page === CUP_PAGE.Out) drawCupOut(f, time);
+  else if (page === CUP_PAGE.Champions) drawCupChampions(f, time);
+  drawCupCorner();
+}
+
+// 1. Pick a side: two rows of four cards, the side's joke under them, PLAY.
+function drawCupTeams(f, time) {
+  const tx = T(), c = tx.cup, sel = f[L.CupCursor];
+  rectPx(0, 0, VW, VH, 'rgba(5,10,20,0.72)');
+  drawCupTitle(8);
+  textCentered(c.pick, 30, '#cfe8ff', 1, null);
+  const gap = 6, cw = Math.min(108, Math.floor((VW - 16 - 3 * gap) / 4)), ch = 62;
+  const x0 = Math.round((VW - (4 * cw + 3 * gap)) / 2), y0 = 42;
+  CUP_TEAMS.map((_, i) => cupTeam(i)).forEach((t, i) => {
+    const x = x0 + (i % 4) * (cw + gap), y = y0 + Math.floor(i / 4) * (ch + gap), on = i === sel;
+    rectPx(x, y, cw, ch, on ? YEL : '#46546a');
+    rectPx(x + (on ? 2 : 1), y + (on ? 2 : 1), cw - (on ? 4 : 2), ch - (on ? 4 : 2), on ? '#141d2e' : 'rgba(10,16,28,0.92)');
+    const bob = on ? Math.round(Math.abs(Math.sin(time * 5))) * -2 : 0;
+    drawShirtIcon(x + Math.round(cw / 2) - 9, y + 8 + bob, t.kit);
+    const words = t.name.split(' '), l1 = words[0], l2 = words.slice(1).join(' ');
+    text(l1, x + Math.round((cw - textWidth(l1)) / 2), y + 32, on ? '#ffffff' : '#8b98a9', 1, null);
+    text(l2, x + Math.round((cw - textWidth(l2)) / 2), y + 41, on ? YEL : '#c8cdd7', 1, null);
+    text(c.traits[i], x + Math.round((cw - textWidth(c.traits[i])) / 2), y + 52, on ? '#9fe0ae' : '#5f6f84', 1, null);
+    cupHits.push({ x, y, w: cw, h: ch, kind: 0, index: i });
+  });
+  rectPx(0, 180, VW, 18, 'rgba(0,0,0,0.6)');
+  textCentered(c.desc[sel], 187, YEL, 1, null);
+  cupButton(c.play, VW / 2, 206, 100, 22, 1, true);
+  textCentered(c.rampNote, 236, '#8b98a9', 1, null);
+  drawCupKeys(c.keysTeams);
+}
+
+// 2. The chalkboard: the draw in chalk, the final in the middle under the cup, your next match and
+// the chairman's sticky note, PLAY.
+function drawCupBracket(f, time) {
+  const tx = T(), c = tx.cup, me = f[L.CupPlayer], round = Math.min(f[L.CupRound], 2);
+  rectPx(0, 0, VW, VH, '#1d3a2e');
+  for (let i = 0; i < 700; i++) {   // chalk dust, the same every frame
+    const x = Math.floor(hash(i * 2 + 1) * VW), y = Math.floor(hash(i * 2 + 2) * VH);
+    rectPx(x, y, 1, 1, i % 3 ? '#2a4a3c' : '#355a49');
+  }
+  rectPx(0, 0, VW, 4, '#6e4a28'); rectPx(0, VH - 4, VW, 4, '#6e4a28');
+  rectPx(0, 0, 4, VH, '#6e4a28'); rectPx(VW - 4, 0, 4, VH, '#6e4a28');
+  textCentered(c.title, 10, CHALK, 2, null);
+  textCentered(c.rounds[round], 26, YEL, 1, null);
+
+  const line = (x1, y1, x2, y2) => rectPx(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1) + 1, Math.abs(y2 - y1) + 1, CHALK_DIM);
+  const wide = VW >= 480, mid = Math.round(VW / 2);
+  const name = (t, lvl) => (lvl === 0 || wide ? (lvl === 0 ? cupTeam(t).name : cupTeam(t).short) : cupTeam(t).code);
+  // One slot: a side's name (yellow if it is you, dim and crossed out once beaten) and its score.
+  const slot = (t, x, y, right, lvl, k, idx) => {
+    if (t < 0) { text('?', right ? x - 3 : x, y, CHALK_DIM, 1, null); return; }
+    const r = cupResult(f, k), s = cupSides(f, k);
+    const lost = r && resultWinner(s, r) !== t;
+    const label = name(t, lvl);
+    const col = t === me ? YEL : lost ? '#6f8a7c' : CHALK;
+    const w = textWidth(label), lx = right ? x - w : x;
+    text(label, lx, y, col, 1, null);
+    if (lost) rectPx(lx - 1, y + 2, w + 2, 1, '#b8c8bc');
+    if (r) {
+      const g = idx === 0 ? r.ga : r.gb, p = idx === 0 ? r.pa : r.pb;
+      const sc = r.ga === r.gb ? `${g}(${p})` : `${g}`;
+      text(sc, right ? lx - 4 - textWidth(sc) : lx + w + 4, y, '#ff9c8a', 1, null);
+    }
+  };
+  const L0 = 12, R0 = VW - 12;
+  const qfW = Math.max(...CUP_TEAMS.map((_, i) => textWidth(cupTeam(i).name))) + 26;   // name + score
+  const sfX = L0 + qfW + 10, sfW = wide ? 58 : 34;
+  for (let k = 0; k < 4; k++) {
+    const right = k >= 2, x = right ? R0 : L0, y = 46 + (k % 2) * 46, s = cupSides(f, k);
+    slot(s[0], x, y, right, 0, k, 0);
+    slot(s[1], x, y + 14, right, 0, k, 1);
+    const jx = right ? R0 - qfW : L0 + qfW;
+    line(jx, y + 2, jx, y + 16); line(jx, y + 9, right ? jx - 6 : jx + 6, y + 9);
+  }
+  for (let j = 0; j < 2; j++) {
+    const k = 4 + j, right = j === 1, s = cupSides(f, k), x = right ? R0 - qfW - 10 : sfX;
+    slot(s ? s[0] : -1, x, 53, right, 1, k, 0);
+    slot(s ? s[1] : -1, x, 99, right, 1, k, 1);
+    const jx = right ? x - sfW : x + sfW;
+    line(jx, 55, jx, 101); line(jx, 78, right ? jx - 8 : jx + 8, 78);
+  }
+  // The cup in the middle, the final under it.
+  const fx = mid, ty = 54;
+  rectPx(fx - 9, ty, 18, 14, '#e8be3c'); rectPx(fx - 9, ty, 4, 14, '#b8901e');
+  rectPx(fx - 13, ty + 2, 4, 2, '#e8be3c'); rectPx(fx - 13, ty + 2, 2, 8, '#e8be3c'); rectPx(fx - 13, ty + 8, 4, 2, '#e8be3c');
+  rectPx(fx + 9, ty + 2, 4, 2, '#e8be3c'); rectPx(fx + 11, ty + 2, 2, 8, '#e8be3c'); rectPx(fx + 9, ty + 8, 4, 2, '#e8be3c');
+  rectPx(fx - 2, ty + 14, 4, 6, '#c8a032'); rectPx(fx - 8, ty + 20, 16, 4, '#7a5030');
+  const fs = cupSides(f, 6), fr = cupResult(f, 6);
+  textCentered(c.finalWord, 84, CHALK, 1, null);
+  textCentered(c.finalAside, 92, CHALK_DIM, 1, null);
+  if (fs) {
+    const label = `${cupTeam(fs[0]).code} - ${cupTeam(fs[1]).code}`;
+    textCentered(fr ? `${cupTeam(fs[0]).code} ${scoreText(fr)} ${cupTeam(fs[1]).code}` : label, 102, fs.includes(me) ? YEL : CHALK, 1, null);
+  }
+
+  // Your next match and the note from the chairman.
+  const k = cupNext(f);
+  rectPx(20, 120, VW - 40, 72, 'rgba(0,0,0,0.28)');
+  if (k >= 0) {
+    const s = cupSides(f, k), opp = s[0] === me ? s[1] : s[0];
+    const level = tx.cpuLevels[Math.max(0, Math.min(tx.cpuLevels.length - 1, f[L.OptDifficulty] + round - 1))];
+    textCentered(`${c.next} - CPU: ${level}`, 126, CHALK_DIM, 1, null);
+    const vs = `${cupTeam(me).name}  -  ${cupTeam(opp).name}`;
+    textCentered(vs, 138, YEL, textWidth(vs, 2) <= VW - 48 ? 2 : 1, null);
+    const note = `${c.chairman} ${pickLine(c.notes[round], f[L.CupId], round, f[L.CupAppeal])}`;
+    const nw = Math.min(VW - 48, textWidth(note) + 24), nx = Math.round((VW - nw) / 2), ny = 160;
+    rectPx(nx, ny, nw, 22, '#f6e27a');
+    rectPx(nx, ny + 20, nw, 2, '#c9b450');
+    rectPx(nx + Math.round(nw / 2) - 8, ny - 2, 16, 4, 'rgba(255,255,255,0.5)');   // the tape
+    textCentered(note, ny + 8, '#3c3214', 1, null);
+    cupButton(c.play, VW / 2, 202, 100, 22, 1, true);
+  }
+  textCentered(c.appealsLeft(f[L.CupAppeal]), 234, CHALK_DIM, 1, null);
+  drawCupKeys(c.keysBracket);
+}
+
+// 3. Knocked out: whose fault it was, the score, RICORSO AL TAR (once), back to the menu.
+function drawCupOut(f, time) {
+  const tx = T(), c = tx.cup, me = f[L.CupPlayer], k = f[L.CupLast], sel = f[L.CupCursor];
+  rectPx(0, 0, VW, VH, 'rgba(40,4,4,0.78)');
+  const seed = [f[L.CupId], k, f[L.CupAppeal]];
+  textCentered(c.out, 30, '#ff5a50', 4, '#3c0000');
+  textCentered(pickLine(c.outWhy, ...seed), 62, '#ffffff', 2);
+  if (k >= 0) {
+    const s = cupSides(f, k), r = cupResult(f, k);
+    if (s && r) {
+      const roundName = c.roundNames[k < 4 ? 0 : k < 6 ? 1 : 2];
+      textCentered(`${roundName}: ${cupTeam(s[0]).short} ${scoreText(r)} ${cupTeam(s[1]).short}`, 86, '#c8cdd7', 1, null);
+      const opp = s[0] === me ? s[1] : s[0];
+      textCentered(pickLine(c.outAside, ...seed, opp), 96, '#8b98a9', 1, null);
+    }
+  }
+  if (f[L.CupAppeal]) {
+    cupButton(c.appeal, VW / 2, 116, 220, 26, 1, sel === 0, 'blue');
+    textCentered(c.appealHelp, 148, '#cfe8ff', 1, null);
+  } else {
+    textCentered(c.appealUsed, 128, '#c8a0a0', 1, null);
+  }
+  cupButton(c.toMenu, VW / 2, 172, 160, 20, 2, sel === 1 || !f[L.CupAppeal], 'plain', 1);
+  textCentered(pickLine(c.outFoot, ...seed), 222, '#b48c8c', 1, null);
+  drawCupKeys(c.keysOut);
+}
+
+// 4. Champions: confetti, the cup with your shirt in it, the roll of honour, a new cup.
+function drawCupChampions(f, time) {
+  const tx = T(), c = tx.cup, me = f[L.CupPlayer];
+  rectPx(0, 0, VW, VH, 'rgba(5,10,20,0.62)');
+  const cols = ['#ffe14d', '#d62828', '#4aa3df', '#2a9d3f', '#ffffff', '#ff8c1e'];
+  for (let i = 0; i < 140; i++) {
+    const x = Math.floor(hash(i * 3 + 1) * VW + Math.sin(time * 2 + i) * 4);
+    const y = Math.floor((hash(i * 3 + 2) * VH + time * (24 + 30 * hash(i * 3 + 3))) % VH);
+    rectPx(x, y, 2, (i + Math.floor(time * 6)) % 3 ? 3 : 1, cols[i % cols.length]);
+  }
+  textCentered(c.champions, 12, YEL, 3, '#b3261e');
+  const cx = Math.round(VW / 2), ty = 36, gold = '#f0c43c', dark = '#b0821e';
+  rectPx(cx - 22, ty, 44, 30, gold); rectPx(cx - 22, ty, 6, 30, dark);
+  for (const sx of [-1, 1]) {   // the handles
+    const hx = sx < 0 ? cx - 34 : cx + 22;
+    rectPx(hx, ty + 3, 12, 3, gold); rectPx(sx < 0 ? hx : hx + 9, ty + 3, 3, 15, gold); rectPx(hx, ty + 15, 12, 3, gold);
+  }
+  rectPx(cx - 6, ty + 30, 12, 12, dark); rectPx(cx - 20, ty + 42, 40, 8, '#6e4628'); rectPx(cx - 14, ty + 44, 28, 4, '#c8c8c8');
+  rectPx(cx - 15, ty + 6, 3, 10, '#fff0aa');
+  drawShirtIcon(cx - 9, ty + 7, CUP_TEAMS[me].kit);
+  textCentered(cupTeam(me).name, 96, '#ffffff', 2);
+  textCentered(pickLine(c.champLines, f[L.CupId]), 114, '#cfe8ff', 1, null);
+  const albo = readAlbo().slice(0, 4);
+  rectPx(Math.round(VW / 2) - 150, 128, 300, 18 + Math.max(1, albo.length) * 11, 'rgba(0,0,0,0.55)');
+  textCentered(c.albo, 133, YEL, 1, null);
+  albo.forEach((e, i) => {
+    const s = `${e.date}  ${cupTeam(e.team).name} ${pickLine(c.alboAsides, e.id, e.team)}`;
+    textCentered(s, 146 + i * 11, i === 0 ? '#dce6f0' : '#8b98a9', 1, null);
+  });
+  cupButton(c.newCup, VW / 2, 206, 140, 20, 1, true, 'green', 1);
+  drawCupKeys(c.keysChampions);
 }
 
 // The game's emblem, as in the icon: a big pixel ball with UZ on it, bouncing.
@@ -2346,6 +2837,7 @@ function sound(f) {
     audio.crowd(screen === 1 ? 0.12 : 0.0, 0.5);
     lastScreen = screen;
   }
+  if (f[L.OptVibrate]) buzz(f[L.Haptics]);
   const e = f[L.Events];
   if (!e) return;
   if (e & SFX.Kick) audio.kick();

@@ -56,9 +56,9 @@ On the first visit the game opens a language page (ITALIANO / ENGLISH / ESPAÑOL
 on the browser's language; the texts change as you move the cursor, and fire (or a second tap)
 chooses. The language can be changed later under OPTIONS.
 
-The language and the options (weather, endless pitch, mishaps, match length) are saved in
+The language and the options (weather, endless pitch, mishaps, match length, CPU level, vibration) are saved in
 the browser's `localStorage` (`uzsoccer.settings`) and restored on the next visit
-(`GameHost.SetLanguage` / `GameHost.SetOptions`). Nothing else is stored and nothing leaves the device.
+(`GameHost.SetLanguage` / `GameHost.SetOptions`). The tournament keeps only `uzsoccer.albo` (the roll of honour): a cup in progress is never saved. Nothing leaves the device.
 
 C# only knows the language index (`RenderLayout.Language`); all texts live in
 `wwwroot/js/i18n.js`, one table per language. The 3x5 pixel font has no accents, so texts are
@@ -126,15 +126,21 @@ another area of the keyboard) or a gamepad.
 
   The strike goes where the swipe's line meets the goal line (inside the posts, a little scatter),
   hard and pitched for the move (headers bounce down); a line straight at the keeper is placed past
-  him, and the keeper is 30% less likely to hold it. Slow motion, an impact flash, a streak behind
+  him, and the keeper is 45% less likely to hold it; when he fails to, he gets a hand to it 30% of the
+  time instead of 50% (simulated: about 80% of showpieces go in, the far bicycle and first-time 60%,
+  against 26% for a plain shot from the same spots). Slow motion, an impact flash, a streak behind
   the ball and the crowd (no caption: the pose says it). Missed timing = an ordinary reception.
 * **Slide tackles and fouls**: take the man before the ball (ball not within reach of the boot) and
   it is a foul; take the ball but from behind and the referee blows one time in three. A tackle from
   behind risks a card much more (yellow 45%, straight red 7%) than one from the side or front
   (yellow 15%). A second yellow is a red and the team plays a man down (never fewer than seven).
 * **Free kick**: taken where the foul was. Within 32 m of goal there is a wall at 9.15 m (3 men, 4
-  within 22 m). Tap = pass; hold within 35 m to shoot directly, high to clear the wall, and bend it
-  round or dip it with aftertouch.
+  within 22 m). Tap = pass; hold within 35 m to shoot directly, and bend it round or dip it with
+  aftertouch. The lift is worked out from the distance (`Match.FreeKickFlight`): the ball passes the
+  wall above 2.45 m (the wall heads anything up to 2.3 m) and crosses the line 1.1-1.9 m high, under
+  the crossbar; the power is the pace (18-28 m/s, eased close in so it can still dip). One placed more
+  than 2.2 m from the middle of the goal is 40% harder for the keeper to hold. Simulated from 18-30 m:
+  about 20-25% go in, at any power (the old fixed lift scored 0-4%: soft into the wall, hard over).
 * **Penalty**: a foul in your own box. The stick picks the side (centred = middle, left or right =
   that post). Tap = low side-foot, hold = hard shot. The keeper chooses when you shoot: dive left,
   dive right or stay in the middle.
@@ -193,7 +199,7 @@ Controls designed for a phone held sideways (`wwwroot/js/touch.js`), active from
   * **without the ball** a swipe is a "fire" in its direction: slide tackle, volley or header, or a
     **showpiece finish** on a team-mate's ball near goal (see above);
   * set pieces work the same (penalty: the swipe picks the spot, even off target).
-* **Menu**: tap the rows (on the length row, left half = shorter, right half = longer). In a match
+* **Menu**: tap the rows (on a setting row, left half = back, right half = forward). In a match
   there is a pause button at the top; in pause RESUME and MENU.
 * The first touch asks for full screen and locks landscape where the browser allows (Android);
   held upright it shows "TURN YOUR PHONE". A short vibration on shots (Android).
@@ -213,8 +219,10 @@ the player is on the ground). With `?debug` in the URL the page exposes the last
 
 ## Modes and options
 
-The main menu has six rows: **TRAINING**, **1 PLAYER VS CPU**, **HOW TO PLAY**, **MATCH LENGTH**,
-**OPTIONS** and **TELL US WHAT YOU THINK**. **2 PLAYERS** is hidden for now: the code is all there, and
+The main menu has six rows: **TOURNAMENT**, **QUICK MATCH**, **TRAINING**, **HOW TO PLAY**,
+**OPTIONS** and **TELL US WHAT YOU THINK** (`Game.MainItems`). The options page has weather, endless
+pitch, mishaps, **MATCH LENGTH** (2, 3, 4, 6, 10 minutes; 3 by default), **CPU LEVEL**, vibration and
+language. **2 PLAYERS** is hidden for now: the code is all there, and
 `Game.TwoPlayersEnabled = true` brings the row back (with its line in the keyboard help) (arrows + fire, or touch; in the options left/right changes
 the value, Esc goes back). Options apply to matches and to training.
 
@@ -223,21 +231,26 @@ tab. Browsers only allow a new tab from a user gesture, so it is opened inside t
 the finger's release; from a gamepad the browser may block it. The questions are built by
 `tools/feedback-form.gs`, a Google Apps Script run once from script.google.com.
 
-* **How to play**: a quick guided demo, about a minute, in the menu language. It opens with
-  **SURPRISES!**, a 22-second teaser of the mishaps: nine real gags (dog, hole, fireball, mower, ball
-  burst, pigeons, stretcher, coach rant, arrest), each fast-forwarded off screen to its best moment and
-  shown for about two seconds under its name on a dark band, with a light flash at each cut
-  (`Teaser.cs`). Then eight short scenes
+* **How to play**: a quick guided demo, about a minute, in the menu language. Eight short scenes
   played by the real engine with scripted inputs: moving, passing, shooting, curling the ball,
   the long ball from the back, a showpiece finish (the flashing ring), the slide tackle and a
   penalty. Each scene shows its title and the keys or gestures for the device in use (keyboard and
-  gamepad, or touch), with a progress bar. Fire / tap / swipe skips to the next scene, Esc / back
-  leaves, P pauses; at the end it returns to the menu (`Tutorial.cs`).
+  gamepad, or touch), with a progress bar. It ends with **SURPRISES!**, a 22-second teaser of the
+  mishaps: nine real gags (dog, hole, fireball, mower, ball burst, pigeons, stretcher, coach rant,
+  arrest), each fast-forwarded off screen to its best moment and shown for about two seconds under
+  its name on a dark band, with a light flash at each cut (`Teaser.cs`). Fire / tap / swipe skips
+  to the next scene, Esc / back leaves, P pauses; at the end it returns to the menu (`Tutorial.cs`).
 * **Training**: you against ten cones and a real keeper, no clock. The cones are fixed: a slalom in
   the middle, two "defenders" at the edge of the box, two on the wings and one at the near post for
   crosses. The ball bounces off the cones, and dribble into one and you lose it. Restarts are always
   yours: a shot wide comes back as a free kick from 25 m, and the keeper always gives you the ball
   back. Tips scroll at the bottom (different for keyboard and touch).
+  Three tabs under the top bar, left, switch what you practise (tap or click them, or press **T**):
+  **MATCH** (the above), **PENALTIES** (one after another against the keeper) and **FREE KICKS**
+  (from a new spot each time, 18-30 m out, over a four-man wall that stands still). In the last two
+  the cones are stacked by the touchline and the counter reads goals / attempts; an attempt ends with
+  a goal, the ball out, the keeper or the wall holding it, or after 4.5 s (`Drills.cs`). On a phone a
+  tab's touch band reaches below it, so a thumb does not miss it, and never starts the stick.
 * **Weather** (random by default, picked at kick-off):
   * *rain*: the ball skids (friction 2.6 instead of 4 m/s²) and bounces low; the keeper holds fewer
     shots and the wet ball squirms out in front of him, good for the rebound;
@@ -349,6 +362,106 @@ Always on in matches (not in training):
   aeroplanes, or a row bowing to the fans (in a Mexican-wave ripple). The camera goes to watch and the
   FULL TIME panel moves out of the way. The advertising boards carry made-up logos (`?noads` for plain strips).
 
+**Torneo: COPPA DELLE SCHIAPPE.** Prima riga del menu. Otto squadre di fantasia, eliminazione diretta
+(quarti, semifinali, finale), partite della durata scelta nelle opzioni (3 minuti di default) e un
+pareggio va subito ai rigori (`MatchOptions.StraightToPenalties`, niente supplementari). Due tocchi
+dal menu al calcio d'inizio: scegli la squadra (griglia 4×2 con maglia, carattere e riga ironica),
+poi la lavagna col tabellone e GIOCA. Le altre partite del turno sono inventate al momento
+(`Cup.Simulate`: gol più o meno alla Poisson, pareggio ai rigori). La CPU migliora a ogni turno
+rispetto al LIVELLO CPU: quarti un gradino sotto, semifinale al livello, finale un gradino sopra
+(`Cup.DifficultyFor`). Persa una partita: ELIMINATI, con il **RICORSO AL TAR** che la fa rigiocare
+subito, una volta sola per torneo; TORNA AL MENU chiude il torneo. Finale vinta: festa in curva,
+poi CAMPIONI DEL QUARTIERE! con la coppa e l'albo d'oro (data e squadra, salvato dal browser).
+Niente salvataggio: chi abbandona riparte da capo. MENU dalla lavagna, o uscire a metà di una
+partita di coppa (in pausa lo dice: USCENDO ABBANDONI LA COPPA), chiude il torneo e TORNEO ne
+inizia uno nuovo, con il cursore sulla squadra dell'ultima volta. Resta solo l'albo d'oro.
+
+Le squadre (`Cup.Styles` in C#, nomi, maglie e battute in `game.js` / `i18n.js`) hanno carattere
+fatto con quello che il motore ha già: tratti, le leve del livello CPU come moltiplicatori, un
+imprevisto preferito (metà delle volte è il loro) e un campo di casa.
+
+| Squadra | Maglia | Carattere |
+|---|---|---|
+| ATLETICO BAR SPORT | giallo-nera | due bomber, difesa allegra (presa -4 punti) |
+| DINAMO CONDOMINIO | grigia | tre macellai, scivolate ×1.8 |
+| VIRTUS PENSIONATI | bianca | lenti (corsa 0.88, accelerazione 0.85) ma precisi (errore ×0.6) e lucidi |
+| SPORTING PALTA | arancione | si gioca sempre nel fango |
+| OLIMPIA TOSAERBA | verde | il tosaerba |
+| UNIONE PICCIONI | grigio-azzurra | i piccioni |
+| FC SBROCCO | rosso fuoco | due macellai, l'allenatore che sbrocca è quasi sempre il loro |
+| POLISPORTIVA CUGINI | viola | portiere saponetta, sempre |
+
+I nomi sono tradotti per lingua (la battuta sta nel nome): in inglese SPORTS BAR ATHLETIC, DYNAMO TOWER
+BLOCK, PENSIONERS UNITED, SPORTING CLAGGY, LAWNMOWER ROVERS, PIGEON UNITED, MELTDOWN FC, COUSINS
+ATHLETIC; in spagnolo ATLETICO BAR PEPE, DINAMO ESCALERA B, REAL JUBILADOS, SPORTING BARRIZAL,
+OLIMPICO CORTACESPED, UNION PALOMAS, CF ARREBATO, DEPORTIVO PRIMOS (`cup.teams` in `i18n.js`).
+
+In partita le due squadre hanno le loro maglie (la seconda passa alla maglia da trasferta se i colori
+si somigliano), i portieri un colore che nessuno dei due ha, curve e striscioni nei loro colori, e
+sul tabellone il codice di tre lettere (BAR, CON, PEN...). Il lato C# scrive pagina, tabellone,
+risultati e maglie nel buffer (`RenderLayout.Cup*`); i tocchi arrivano con `GameHost.CupTouch`.
+
+**Livello CPU.** Riga delle OPZIONI, sotto la durata: FACILE / NORMALE (default) / DIFFICILE /
+MEGA DIFFICILE. Tocca solo la squadra CPU che affronta un umano (`Difficulty.cs`, `Match.SkillOf`): i
+compagni dell'umano, la demo e CPU contro CPU usano NORMALE. Le leve (facile / normale / difficile / mega):
+
+- corsa (0.88 / 1 / 1.14 / 1.2), accelerazione (0.75 / 1 / 1.5 / 1.8), tempo per decidere
+  (×1.5 / 1 / 0.45 / 0.3), errore al tiro (×2 / 1 / 0.35 / 0.12), presa del portiere
+  (-12 / 0 / +12 / +18 punti), scivolate (×0.6 / 1 / 2 / 2.6), potenza di tiro (1 / 1 / ×1.1 / ×1.32:
+  un tiro più forte si para peggio);
+- con la palla: velocità in dribbling (×0.95 / 1.08 / 1.1 / 1.18, sopra la corsa: a DIFFICILE il
+  portatore CPU va a 8.5 m/s, a MEGA a 9.6, più dei tuoi 8, e non lo riprendi da dietro), protezione
+  palla (la tua probabilità di rubarla ×1.3 / 0.7 / 0.35 / 0.2), passaggi rasoterra più tesi
+  (×0.9 / 1.15 / 1.3 / 1.4), distanza a cui sente il pressing e cerca il passaggio (2 / 3 / 3.5 / 3.5 m),
+  voglia di tirare (×0.7 / 1 / 1.35 / 1.15: MEGA tira meno da lontano e porta palla più vicino). Il
+  tiro da oltre 20 m non dipende da quanto spesso la CPU decide (altrimenti chi pensa più in fretta
+  tirerebbe da lontano di continuo);
+- lo spettacolo: tiro a giro (`AiCurlShot`, 8% / 25% / 50% / 55% dei tiri da oltre 9 m: parte fuori dal
+  palo lontano dal portiere e rientra, il portiere lo legge peggio, -15 punti di presa), colpo d'autore
+  (`TryAiFlair`, 12% / 45% / 75% / 90% dei palloni giusti in area, molto meno se è un rasoterra:
+  rovesciata, sforbiciata, volée, tuffo di testa, anche al primo controllo), cross dal fondo e palla
+  filtrante per chi è libero più avanti (25% / 55% / 85% / 95%), inserimenti in area degli attaccanti
+  quando la CPU ha palla (`CpuAttackRun`, 30% / 85% / 100% / 100% dei ripensamenti);
+- il gioco corale (`Skill.Build`, 0.03 / 0.05 / 0.14 / 0.2): fuori dagli ultimi 45 m, quando un
+  avversario gli viene incontro (entro 9 m, ma non ancora addosso), la CPU fa girare palla prima che
+  arrivi, solo verso un compagno smarcato (6 m liberi) su una linea pulita (4 m): niente regali. Chi ha
+  passato scatta 11 m avanti, dalla parte opposta al ricevente, per il dai e vai (`GiveAndGo`, 3 volte
+  `Build` per passaggio: quasi sempre a DIFFICILE e MEGA, mai a FACILE e NORMALE). Negli ultimi 45 m
+  torna il dribbling, il cross, la palla filtrante e il tiro.
+
+Nel torneo il livello sale di turno in turno attorno a quello scelto: da DIFFICILE la finale è MEGA.
+
+Simulazione con un umano automatico che pressa sempre il portatore e tira da 20 m (200 tempi di
+2 minuti per livello), a tempo:
+
+| livello | gol CPU | gol umano | tiri CPU | tiri a giro | colpi d'autore | azioni da 4+ passaggi | gol da azione di 3+ passaggi |
+|---|---|---|---|---|---|---|---|
+| facile | 0.01 | 1.51 | 0.0 | 0.00 | 0.00 | 0.08 | 0.00 |
+| normale | 0.21 | 0.72 | 0.8 | 0.12 | 0.12 | 0.16 | 0.03 |
+| difficile | 0.59 | 0.56 | 2.2 | 0.58 | 0.45 | 0.68 | 0.17 |
+| mega difficile | 0.74 | 0.44 | 2.7 | 0.69 | 0.49 | 1.14 | 0.28 |
+
+Senza il gioco corale DIFFICILE e MEGA facevano 0.40 e 0.70 azioni da 4+ passaggi e segnavano un
+po' di più (0.65 e 0.85): contro un umano automatico che pressa sempre alla perfezione ogni
+passaggio in più è un rischio, contro una persona molto meno. Il dribbling resta l'arma negli ultimi
+metri, la costruzione serve a uscire dal pressing.
+
+Prima della prima taratura la CPU a DIFFICILE segnava 0.08 gol a tempo (0.6 tiri): l'umano la
+riprendeva sempre in dribbling e la CPU non portava mai uomini in area.
+
+**OPZIONI al tocco.** Un tocco su una riga la seleziona soltanto; un tocco sulla riga selezionata la
+cambia (metà sinistra indietro, destra avanti). INDIETRO va subito. Prima ogni tocco cambiava la riga
+sotto il dito: le righe sono vicine e un dito che finiva su LINGUA (subito sopra INDIETRO) portava
+l'italiano allo spagnolo senza che nessuno se ne accorgesse.
+
+**Vibrazione (haptics).** Il match alza flag `Haptic` (`Haptics.cs`) dal punto di vista del lato umano:
+gol fatto, gol subito, palo/traversa, parata del proprio portiere, contrasto vinto, colpo d'autore,
+espulsione o palla esplosa, rigore sbagliato, vittoria. `Game` li scrive nello slot `Haptics` del
+buffer (zero durante il tutorial) e `haptics.js` li traduce in pattern `navigator.vibrate`: uno alla
+volta, il più importante interrompe quelli minori. OPZIONI > VIBRAZIONE la spegne. Solo Android (il
+manifest dichiara `VIBRATE`); iPhone Safari non ha la Vibration API. `?haptics` apre un banco prova:
+un pulsante per momento con il pattern modificabile (salvato in `localStorage`, il gioco usa quello).
+
 With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot' | 'knock')`
 to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,
 a sending-off with arrest, or a shot into the top corner (to watch the net bulge), or a knock on your player (red cross, slower); and
@@ -371,8 +484,9 @@ CalcioPixel.Tests   xUnit on the Core
 **The C# ↔ JS boundary.** JavaScript keeps the `requestAnimationFrame` loop and calls
 `GameHost.Frame(dt, p1, p2)` (`[JSExport]`) every frame, passing the keys as a bitmask. C# advances
 the simulation and fills a single `double[]` (layout in `RenderLayout.cs`: camera, score, ball,
-weather, holes, fire, language, stoppage time, shoot-out and tutorial state, substitutions used (94/95), terraces (96/97), then from slot
-`PlayersStart` = 100 up to 32 sprites × 8 values for players, cones and scene actors),
+weather, holes, fire, language, stoppage time, shoot-out and tutorial state, substitutions used (94/95), terraces (96/97),
+haptics and options (100-103), the cup (104-165: page, cursor, draw, results, kits), then from slot
+`PlayersStart` = 168 up to 56 sprites × 8 values for players, cones and scene actors),
 handed over with **one** `[JSImport] Render(Span<double>)` call marshalled as `JSType.MemoryView`:
 a view on WASM memory, no per-sprite copies or serialisation. JS takes a `slice()` and draws. So
 there are two interop calls per frame, whatever the number of objects on the pitch.
@@ -435,6 +549,7 @@ Android 7+ (minSdk 24, firma v2), orizzontale a schermo intero. La chiave di tes
 L'APK pubblicato è `android/dist/uz-soccer.apk` (committato già firmato, come `lecco-3d/dist`): il
 workflow di Pages lo copia in https://uz-cod.github.io/sandbox/calcio-pixel/uz-soccer.apk. Per
 aggiornarlo: `android/build.sh android/dist/uz-soccer.apk` con la stessa chiave, poi commit.
+`START='index.html?haptics' android/build.sh out.apk` fa una build di prova che parte da un'altra pagina.
 
 **Tasto indietro** (`MainActivity.onBackPressed` → `window.uzBack()` → `GameHost.Back()` →
 `Game.Back()`): non chiude mai l'app al primo colpo. In partita/allenamento il primo back mette in

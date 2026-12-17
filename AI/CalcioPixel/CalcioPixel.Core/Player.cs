@@ -67,6 +67,7 @@ public sealed class Player
     internal Vector2 SupportSpot;
     internal Player? SupportFor;
     internal float SupportTimer;
+    internal bool SupportBoost;   // making an attacking run (see Match.SupportSpot)
     public bool SentOff;
     /// <summary>Seconds left of a knock from a foul: a bit slower meanwhile (a red cross over his head).</summary>
     public float Hurt;

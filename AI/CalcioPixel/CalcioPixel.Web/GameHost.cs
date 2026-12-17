@@ -41,14 +41,22 @@ public static partial class GameHost
     [JSExport]
     internal static void MenuTouch(int item, int side) => TheGame.MenuTouch(item, side);
 
+    /// <summary>Training tab: 0 match against cones, 1 penalties, 2 free kicks.</summary>
+    [JSExport]
+    internal static void SetDrill(int drill) => TheGame.SetDrill(drill);
+
     /// <summary>Language 0 Italian, 1 English, 2 Spanish; ask = first run, show the language page.</summary>
     [JSExport]
     internal static void SetLanguage(int language, bool ask) => TheGame.SetLanguage(language, ask);
 
     /// <summary>Settings saved by the browser on a previous visit.</summary>
     [JSExport]
-    internal static void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps) =>
-        TheGame.SetOptions(weather, longPitch, holes, fireBall, durationMinutes, mishaps);
+    internal static void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps, bool vibrate, int difficulty) =>
+        TheGame.SetOptions(weather, longPitch, holes, fireBall, durationMinutes, mishaps, vibrate, difficulty);
+
+    /// <summary>Tap on a cup page: 0 team card (index), 1 big button, 2 second button, 3 corner MENU.</summary>
+    [JSExport]
+    internal static void CupTouch(int kind, int index) => TheGame.CupTouch(kind, index);
 
     /// <summary>Developer shortcuts for the ?debug page: "hole", "fire", "foul", "red".</summary>
     [JSExport]

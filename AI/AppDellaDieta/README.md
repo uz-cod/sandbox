@@ -11,18 +11,41 @@ Pubblicata su GitHub Pages: https://uz-cod.github.io/sandbox/app-della-dieta/
 | Scheda | Cosa fa |
 |---|---|
 | **Oggi** | Anello delle calorie, macro, giudizio del "coach" sulla giornata, andamento del peso, giorni ligi di fila, foto, recap |
-| **Diario** | Pasti del giorno (colazione, spuntino, pranzo, merenda, cena, fuori pasto); ricerca tra ~60 alimenti italiani, alimenti personalizzati, foto |
+| **Diario** | Pasti del giorno (colazione, spuntino, pranzo, merenda, cena, fuori pasto); ricerca tra ~70 alimenti italiani (anche panettone, pandoro, torrone, cotechino, zampone…), alimenti personalizzati, foto |
 | **Peso** | Curva del peso (mattino / sera) rispetto al percorso previsto, registrazione e storico |
 | **Impostazioni** | Utente, piano, controlli, extra della sera, peso in home, pesate, orari, notifiche, export/import, abbandono |
 
 - **Login fittizia**: al primo avvio chiede solo il nome, salvato in localStorage. "Esci" dimentica il nome, i dati restano.
-- **Foto del piatto**: l'app "indovina" le calorie dai colori della foto (canvas 64×64 nel browser, classificazione
-  HSV: verde = verdura, beige = carboidrati, marrone = carne/fritto/dolci, rosso = sugo/carne, bianco = piatto).
-  Volutamente non scientifico: la stima si corregge con uno slider e finisce nel diario come "stima" con la miniatura.
+- **Foto del piatto**: riconoscimento sul dispositivo, senza backend, con due modelli ONNX nel browser
+  (onnxruntime-web, WebAssembly):
+  1. ConvNeXt-Tiny addestrato su Food-101 (101 piatti, INT8, 34 MB, Apache-2.0): 84% al primo tentativo, 97% tra i
+     primi cinque su 1000 foto di validazione.
+  2. TinyCLIP ViT-40M (MIT, 40 MB), zero-shot, per i cibi di tutti i giorni che Food-101 non conosce (60):
+     frutta, yogurt, pane, grissini, cracker, cornetto, verdure, pasta al pomodoro / al pesto / in bianco, riso in bianco,
+     trancio di pizza, hamburger al piatto, bastoncini di pesce, formaggio, mozzarella, latte, caffellatte, tè,
+     bibite gassate, biscotti, merendine e i dolci di Natale: panettone, pandoro, torrone, struffoli,
+     panforte, cantucci, ricciarelli, mostaccioli, tronchetto, frutta secca; per Capodanno lenticchie, ceci,
+     cotechino o zampone, cotechino con lenticchie. (Pizza, risotto, hamburger, lasagne, carbonara, ragù… li fa già il primo.)
+     CLIP prende il posto del primo modello solo se è sicuro (> 70%) che sia uno di questi.
+     Misurato su foto reali: pane 84%, frutta 96%, latticini 88%; piatti Food-101 presi per errore ~1%.
+  Mostra i 3 più probabili con la percentuale (sotto il 50% dice che non è sicuro), la porzione
+  (piccola ×0,7 / normale / abbondante ×1,4), le calorie tipiche (correggibili) e un tasto **"+ condimento"**
+  (olio, burro, sugo: +90 kcal su pasta, riso, insalate e verdure, +45 su secondi e pizza), perché la foto non lo vede.
+  ~0,4 s a foto. I modelli (~80 MB) si scaricano alla prima foto e restano in cache (Cache API). Se non sono
+  disponibili (offline al primo uso) si torna alla stima a occhio dai colori.
+- **Correggere a mano**, quando il modello sbaglia:
+  - "🔎 Non è questo?" apre la ricerca tra tutti i 161 piatti conosciuti (senza accenti, "te" trova "Tè"), con i
+    piatti **usati di recente** come scorciatoie; se non c'è, "lo scrivo io" passa a nome e calorie a mano;
+  - le calorie si correggono con −50 / −10 / +10 / +50 o scrivendo il numero;
+  - l'app **ricorda le correzioni**: se correggi "Alette di pollo" in "Bastoncini di pesce", la prossima volta che
+    il modello dice "Alette di pollo" propone per primi i bastoncini ("↺ tua correzione"); se scegli il piatto del
+    modello, la correzione si dimentica;
+  - nel **diario** tocchi una voce e la correggi anche dopo: nome (o un altro piatto), calorie o grammi, pasto.
 - **Recap serale**: il controllo prima di dormire riepiloga il diario e propone gli extra fuori pasto con un tocco
   (default: biscotti, cracker, merendina, frutta; modificabili nelle impostazioni).
 - **Peso in home**: "Solo andamento" (default, discreto: freccia ▼ verde / ▲ rossa con la differenza dall'inizio)
   oppure "Mostra peso" (peso → obiettivo, più la freccia).
+- **Versione**: in fondo alle impostazioni e nella schermata di login, `v1.0.<commit della cartella>` · data di build.
 - **Export/Import JSON**: tutti i dati in un file leggibile (`appdelladieta-AAAA-MM-GG.json`), reimportabile.
 
 - **Piano**: data di inizio e di fine scelte dall'utente, peso di partenza (obbligatorio, pesandosi prima di iniziare) e peso obiettivo.
@@ -48,6 +71,7 @@ background. Senza un server di push funzionano **solo finché l'app è aperta** 
 ```
 AppDellaDieta.Core   logica pura, senza dipendenze: nutrizione, piano, promemoria, coach, alimenti, stato (JSON source-generated)
 AppDellaDieta.Web    Blazor WebAssembly: componenti in Components/, Store (localStorage + JS interop), wwwroot
+                     wwwroot/models: modelli Food-101 e TinyCLIP (vedi README lì), wwwroot/lib/ort: onnxruntime-web 1.22.0
 AppDellaDieta.Tests  xUnit sul Core
 ```
 

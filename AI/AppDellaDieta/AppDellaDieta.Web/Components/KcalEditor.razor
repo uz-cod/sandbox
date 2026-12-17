@@ -1,0 +1,19 @@
+@* Calories you can fix with one thumb: ±10 / ±50, or type the number. *@
+<div class="kcal-edit">
+    <button type="button" class="step" @onclick="() => Set(Value - 50)" aria-label="Meno 50 kcal">−50</button>
+    <button type="button" class="icon" @onclick="() => Set(Value - 10)" aria-label="Meno 10 kcal">−</button>
+    <label>
+        <input type="number" inputmode="numeric" min="0" max="5000" step="10" value="@Value"
+               @onchange="e => Set(int.TryParse(e.Value?.ToString(), out var v) ? v : Value)" aria-label="Calorie" />
+        <small>kcal</small>
+    </label>
+    <button type="button" class="icon" @onclick="() => Set(Value + 10)" aria-label="Più 10 kcal">+</button>
+    <button type="button" class="step" @onclick="() => Set(Value + 50)" aria-label="Più 50 kcal">+50</button>
+</div>
+
+@code {
+    [Parameter] public int Value { get; set; }
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+
+    private Task Set(int v) => ValueChanged.InvokeAsync(Math.Clamp(v, 0, 5000));
+}

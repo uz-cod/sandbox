@@ -680,7 +680,11 @@ public sealed class CoachRantGag : Gag
                 break;
             }
             case Stage.Shout:
-                w.Moving = false;
+            {
+                // If the player trots off after the ball, he goes after him, still shouting.
+                Vector2 to = Target.Pos + Vec.NormOr(w.Pos - Target.Pos, new Vector2(-1f, 0f)) * 1.3f;
+                if (Vector2.Distance(w.Pos, to) > 0.6f) w.MoveTo(to, InSpeed, dt);
+                else w.Moving = false;
                 if (_stageTime < 0.25f) break;   // whipping the jacket off and flinging it
                 if (!Coach.Shirtsleeves)
                 {
@@ -695,6 +699,7 @@ public sealed class CoachRantGag : Gag
                 Coach.MoodTime = 0f;
                 if (_stageTime > ShoutTime + 0.25f) { Coach.Mood = CoachMood.Calm; Next(Stage.Back); }
                 break;
+            }
             case Stage.Back:
                 if (w.MoveTo(Home, BackSpeed, dt) || _stageTime > 12f)
                 {
@@ -756,7 +761,9 @@ public sealed partial class Match
         _refKoAt = HalfDuration * (0.3f + 1.0f * _refRng.NextSingle());
     }
 
-    private float NextMishapIn(bool first = false) => Options.Mishaps switch
+    private float NextMishapIn(bool first = false) => Options.Showcase
+        ? (first ? 6f + 4f * _rng.NextSingle() : 15f + 7f * _rng.NextSingle())
+        : Options.Mishaps switch
     {
         Mishaps.Often => first ? 25f + 20f * _rng.NextSingle() : 45f + 30f * _rng.NextSingle(),
         Mishaps.Sometimes => first ? 60f + 60f * _rng.NextSingle() : 120f + 60f * _rng.NextSingle(),
@@ -822,13 +829,20 @@ public sealed partial class Match
 
         var choices = AllMishaps.Where(k => k != _lastMishap).ToArray();
         var kind = choices[_rng.Next(choices.Length)];
+        // A cup side's own mishap (the chairman's mower, the pigeons, the coach) turns up half the time.
+        var favourites = Teams.Select(t => StyleOf(t)?.Favourite ?? MishapKind.None).Where(k => k != MishapKind.None && k != _lastMishap).ToArray();
+        if (favourites.Length > 0 && _rng.NextSingle() < 0.5f) kind = favourites[_rng.Next(favourites.Length)];
         _lastMishap = kind;
         _mishapTimer = NextMishapIn();
         StartMishap(kind);
     }
 
+    /// <summary>Optional mishaps started so far (tests: how often the attract mode shows one).</summary>
+    internal int MishapsStarted;
+
     private void StartMishap(MishapKind kind)
     {
+        MishapsStarted++;
         switch (kind)
         {
             case MishapKind.Dog: StartDog(); break;
@@ -859,6 +873,8 @@ public sealed partial class Match
     {
         if (Coaches.Length == 0 || Coaches.Any(c => c.Held)) return;
         var coach = Coaches[_rng.Next(Coaches.Length)];
+        // FC SBROCCO: it is nearly always their coach who loses it.
+        if (Coaches.FirstOrDefault(c => StyleOf(c.Team)?.Favourite == MishapKind.CoachRant) is { } ranter && _rng.NextSingle() < 0.8f) coach = ranter;
         Vector2 home = new(-HalfWidth - 3f, MathF.Sign(coach.Team.OwnGoal.Y) * 9f);
         var target = coach.Team.Players
             .Where(p => !p.IsKeeper && p.State == PlayerState.Normal && p != Ball.Owner && p != coach.Team.Human?.Controlled)
@@ -994,6 +1010,7 @@ public sealed partial class Match
         AwardRestart(RestartKind.FreeKick, _burstTeam ?? PossessionTeam, spot, MatchMessage.None, wall: false);
         Ball.Place(spot);
         Events |= Sfx.Bang;
+        Haptics |= Haptic.Boom;
     }
 
     private void TryHitReferee(float radius)

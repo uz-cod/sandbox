@@ -28,6 +28,7 @@ STR, DEC, HEX, BOOL, REF = 0x03, 0x10, 0x11, 0x12, 0x01
 def manifest(pkg, vcode, vname, label, icon_ref):
     tree = ('manifest', [(None,'package',STR,pkg),('a','versionCode',DEC,vcode),('a','versionName',STR,vname)], [
         ('uses-sdk', [('a','minSdkVersion',DEC,24),('a','targetSdkVersion',DEC,34)], []),
+        ('uses-permission', [('a','name',STR,'android.permission.VIBRATE')], []),   # navigator.vibrate
         ('application', [('a','label',STR,label),('a','icon',REF,icon_ref),('a','hardwareAccelerated',BOOL,True)], [
             ('activity', [('a','name',STR,pkg+'.MainActivity'),('a','exported',BOOL,True),
                           ('a','theme',REF,0x0103000a),   # Theme.NoTitleBar.Fullscreen

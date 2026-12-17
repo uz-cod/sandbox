@@ -1,0 +1,37 @@
+@* Known dishes matching what the user types; with nothing typed, the ones logged lately. *@
+@if (string.IsNullOrWhiteSpace(Query))
+{
+    var recent = Recent.Select(Dishes.ByLabel).OfType<Dish>().ToList();
+    @if (recent.Count > 0)
+    {
+        <p class="suggest-title">Usati di recente</p>
+        <div class="chips left">
+            @foreach (var d in recent)
+            {
+                <button class="chip pick" @onclick="() => OnPick.InvokeAsync(d)">@d.Name</button>
+            }
+        </div>
+    }
+}
+else
+{
+    var found = Dishes.Search(Query).Take(6).ToList();
+    @if (found.Count > 0)
+    {
+        <div class="suggestions">
+            @foreach (var d in found)
+            {
+                <button class="result" @onclick="() => OnPick.InvokeAsync(d)">
+                    <span>@d.Name</span>
+                    <span class="muted">@d.Portion · ~@d.Kcal kcal</span>
+                </button>
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public string? Query { get; set; }
+    [Parameter] public IReadOnlyList<string> Recent { get; set; } = [];
+    [Parameter] public EventCallback<Dish> OnPick { get; set; }
+}

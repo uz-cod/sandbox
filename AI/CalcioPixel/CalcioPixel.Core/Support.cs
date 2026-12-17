@@ -36,6 +36,46 @@ public sealed partial class Match
     internal bool HumanOnBall(Team t) =>
         Restart == RestartKind.None && Ball.Owner is { } c && c.Team == t && t.Human?.Controlled == c && !Ball.InHands;
 
+    /// <summary>
+    /// A CPU side on the ball makes the same runs, as often as its level says (<see cref="Skill.Runs"/>):
+    /// never on easy, now and then on normal, every time on hard. Rolled at each rethink.
+    /// </summary>
+    private bool CpuAttackRun(Team t)
+    {
+        float runs = SkillOf(t).Runs;
+        if (t.Human != null || runs <= 0f) return false;
+        return runs >= 1f || _rng.NextSingle() < runs;
+    }
+
+    /// <summary>How long the passer keeps going for the return ball, s.</summary>
+    public const float GiveAndGoTime = 1.6f;
+
+    /// <summary>
+    /// A CPU side that builds its play (<see cref="Skill.Build"/>): having passed, the outfield player
+    /// does not stand and watch, he sprints into the space ahead, on the far side from the receiver,
+    /// for the one-two. Rolled per pass, so a good side does it most of the time.
+    /// </summary>
+    internal void GiveAndGo(Player from, Player to)
+    {
+        var t = from.Team;
+        float build = SkillOf(t).Build;
+        if (t.Human != null || from.IsKeeper || build < 0.1f || _rng.NextSingle() >= build * 3f) return;
+        Vector2 fwd = Vec.NormOr(t.OppGoal - from.Pos, Vector2.UnitY);
+        if (MathF.Abs(fwd.Y) < 0.5f) fwd = new Vector2(0f, MathF.Sign(t.OppGoal.Y));
+        float side = MathF.Sign(from.Pos.X - to.Pos.X);
+        if (side == 0f) side = _rng.NextSingle() < 0.5f ? -1f : 1f;
+        Vector2 spot = from.Pos + fwd * 11f + new Vector2(side * 4f, 0f);
+        spot = new Vector2(Math.Clamp(spot.X, -HalfWidth + 2f, HalfWidth - 2f), Math.Clamp(spot.Y, -HalfLength + 3f, HalfLength - 3f));
+        from.SupportFor = to;
+        from.SupportSpot = spot;
+        from.SupportTimer = GiveAndGoTime;
+        from.SupportBoost = true;
+    }
+
+    /// <summary>A team-mate of the carrier on one of those runs: he sprints (see AiPosition).</summary>
+    internal bool OnAttackingRun(Player p) =>
+        HumanOnBall(p.Team) || (p.SupportBoost && Restart == RestartKind.None && Ball.Owner is { } c && c.Team == p.Team && p.SupportFor == c);
+
     private static bool IsForward(Player p) => p.Home.Y >= 0.55f;
     private static bool IsWinger(Player p) => p.Home.Y is >= 0.35f and < 0.55f && MathF.Abs(p.Home.X) > 0.6f;
 
@@ -110,7 +150,8 @@ public sealed partial class Match
             return p.SupportSpot;
         }
         var t = p.Team;
-        bool boost = HumanOnBall(t);
+        bool boost = HumanOnBall(t) || CpuAttackRun(t);
+        p.SupportBoost = boost;
         p.SupportFor = carrier;
         p.SupportTimer = boost ? HumanSupportRethink : SupportRethink;
 
