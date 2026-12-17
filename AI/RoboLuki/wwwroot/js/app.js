@@ -9,6 +9,7 @@ import { MISSIONS, missionById, SKILLS } from './missions.js';
 import { toArduino, highlightCpp } from './arduino.js';
 import { SCHEDE } from './schede.js';
 import { Plotter } from './plot.js';
+import { createLab, PARTS, SCHEDA_TO_PART } from './laboratorio.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -29,7 +30,7 @@ const api = {
 const DEFAULT_PROFILE = { nome: '', pin: '', taratura: { msPerDeg: 6, turnSpeed: 150, swapLR: false }, sbloccate: [] };
 const state = {
   profile: structuredClone(DEFAULT_PROFILE),
-  progress: { completate: {}, lavoro: {}, tentativi: {} },
+  progress: { completate: {}, lavoro: {}, tentativi: {}, scoperti: [] },
   screen: 'home',
   editor: null,        // { kind: 'missione', mission } | { kind: 'libera', project }
   runMode: 'sim',
@@ -77,7 +78,7 @@ function setHeader({ back = null, eyebrow = '', title = '', editableTitle = fals
 
 function show(screen) {
   state.screen = screen;
-  for (const s of ['home', 'missioni', 'editor']) $(`#scr-${s}`).hidden = s !== screen;
+  for (const s of ['home', 'missioni', 'lab', 'editor']) $(`#scr-${s}`).hidden = s !== screen;
   document.body.classList.toggle('in-editor', screen === 'editor');
   if (screen === 'editor') requestAnimationFrame(() => Blockly.svgResize(workspace));
 }
@@ -96,6 +97,9 @@ async function goHome() {
   const next = currentMission();
   $('#home-next-title').textContent = next ? `${MISSIONS.indexOf(next) + 1} · ${next.title}` : 'Tutte completate!';
   $('#home-next-concept').textContent = next ? next.concept : 'Sei un vero ingegnere.';
+  const seen = state.progress.scoperti.length;
+  $('#home-lab-label').textContent = `${seen} di ${PARTS.length}`;
+  $('#home-lab-bar').style.width = `${(seen / PARTS.length) * 100}%`;
 
   const skills = new Set(MISSIONS.filter(m => isDone(m.id)).map(m => m.skill));
   $('#home-skills').innerHTML = Object.entries(SKILLS).map(([k, label]) =>
@@ -431,6 +435,22 @@ async function newProject(name = 'Nuovo progetto', workspaceJson = null, scena =
 }
 
 $('#card-missioni').onclick = goMissions;
+$('#card-lab').onclick = () => goLab();
+
+// ------------------------------------------------------------------ Laboratorio «Come funziona la macchinina»
+
+const lab = createLab($('#lab-root'), {
+  visited: () => state.progress.scoperti,
+  onVisit: (id) => { if (!state.progress.scoperti.includes(id)) { state.progress.scoperti.push(id); saveProgress(); } },
+});
+
+async function goLab(tab = 'pezzi', partId = null, back = { label: 'Home', go: goHome }) {
+  await stopRun();
+  setHeader({ back, eyebrow: 'LABORATORIO', title: 'Come funziona la macchinina' });
+  show('lab');
+  $('#scr-lab').scrollTop = 0;
+  lab.show(tab, partId);
+}
 $('#btn-nuovo').onclick = () => askText('Nuovo progetto', 'Come lo chiami?', 'Il mio progetto', (name) => newProject(name));
 $('#btn-importa').onclick = () => $('#file-input').click();
 $('#file-input').onchange = async (e) => {
@@ -552,7 +572,15 @@ function showVerifyResult(m, results, ev, passed, unlocked) {
 
 function openScheda(key) {
   const s = SCHEDE[key];
-  openModal(s.title, `<div class="scheda">${s.svg}<div>${s.html}</div></div>`);
+  const part = SCHEDA_TO_PART[key];
+  openModal(s.title, `<div class="scheda">${s.svg}<div>${s.html}</div></div>${part ? '<button class="btn line scheda-lab" id="scheda-lab">Scopri tutto nel laboratorio «Come funziona» ›</button>' : ''}`);
+  if (part) {
+    const m = state.editor?.kind === 'missione' ? state.editor.mission : null;
+    $('#scheda-lab').onclick = () => {
+      closeModal();
+      goLab('pezzi', part, m ? { label: 'Missione', go: () => openMission(m) } : { label: 'Home', go: goHome });
+    };
+  }
 }
 
 // ------------------------------------------------------------------ Modali
@@ -640,7 +668,7 @@ async function openPapa() {
     $('#pp-unlock-go').textContent = 'Sbloccate ✓';
   };
   $('#pp-reset').onclick = () => confirmBox('Azzerare i progressi?', 'Le missioni superate tornano da fare. I progetti della modalità Libera restano.', async () => {
-    state.progress = { completate: {}, lavoro: {}, tentativi: {} };
+    state.progress = { completate: {}, lavoro: {}, tentativi: {}, scoperti: state.progress.scoperti ?? [] };
     state.profile.sbloccate = [];
     await api.saveDoc('missioni', state.progress); await saveProfile();
     goHome();
@@ -673,7 +701,7 @@ window.addEventListener('resize', () => Blockly.svgResize(workspace));
 (async function start() {
   const [profile, progress] = await Promise.all([api.doc('profilo'), api.doc('missioni')]);
   if (profile) state.profile = { ...structuredClone(DEFAULT_PROFILE), ...profile, taratura: { ...DEFAULT_PROFILE.taratura, ...profile.taratura } };
-  if (progress) state.progress = { completate: {}, lavoro: {}, tentativi: {}, ...progress };
+  if (progress) state.progress = { completate: {}, lavoro: {}, tentativi: {}, scoperti: [], ...progress };
   await pollInfo();
   setInterval(pollInfo, 120000);
   await goHome();

@@ -23,7 +23,9 @@ dati personali nei file.
   - `js/runtime.js` esecuzione con stop (AbortController), evidenziazione blocco, `runFast` per le verifiche.
   - `js/sim.js` simulatore 2D (cm, tempo simulato a passi di 10 ms, ogni comando costa 30 ms).
   - `js/real.js` `Bridge` (WebSocket) e `RealRobot` (mappa i blocchi sui comandi N del firmware).
-  - `js/missions.js` 10 missioni: scenari + `check()`; `js/schede.js` schede «Come funziona».
+  - `js/missions.js` 10 missioni: scenari + `check()`; `js/schede.js` schede brevi aperte dalle missioni.
+  - `js/laboratorio.js` sezione «Come funziona la macchinina»: 9 pezzi con prove interattive e «Il viaggio
+    di un comando» (protocollo in 7 tappe). Pezzi visti in `missioni.json` → `scoperti`.
   - `js/arduino.js` vista «Codice Arduino» (solo da leggere); `js/plot.js` grafico sensori; `js/app.js` UI.
   - `lib/blockly/` Blockly 11.2.2 (compressed + msg/it).
 - `tools/FakeRobot` — finto ESP32 su `127.0.0.1:1100` (usato da `appsettings.Development.json`).
@@ -91,9 +93,9 @@ Note:
 - **Missioni**: sequenza di 10, si sblocca la successiva superando la verifica (simulatore veloce su
   tutti gli scenari + `check`). Suggerimenti dopo 1 e 2 tentativi falliti.
 - **Libera**: progetti con salvataggio automatico, esporta/importa `.roboluki` (JSON).
+- **Laboratorio** «Come funziona la macchinina»: dalla Home o dalle schede delle missioni.
 - **Papà** (PIN): nome, taratura, sblocco/azzeramento missioni, versione e stato aggiornamenti.
 
 ## Idee aperte
 
-- Sezione «Come funziona la macchinina» (schede su Arduino, ESP32, sensori, protocollo).
 - Firmware UNO esteso con «gira di N gradi» col giroscopio e retromarcia con curva.
