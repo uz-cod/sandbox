@@ -42,7 +42,7 @@ builder.Services.AddSingleton<UpdateService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateService>());
 builder.Services.AddSingleton<BrowserHub>();
 builder.Services.AddSingleton(new DataStore(appData));
-builder.Services.AddSingleton<CameraProxy>();
+builder.Services.AddSingleton<CameraHub>();
 
 var app = builder.Build();
 
@@ -64,18 +64,19 @@ app.Map("/ws", async (HttpContext ctx, BrowserHub hub) =>
 });
 
 // Video della camera inoltrato da RoboLuki.
-app.MapGet("/camera/stream", (HttpContext ctx, CameraProxy camera) => camera.StreamAsync(ctx));
+app.MapGet("/camera/stream", (HttpContext ctx, CameraHub camera) => camera.StreamAsync(ctx));
 
 var api = app.MapGroup("/api");
 
-api.MapGet("/camera/test", async (CameraProxy camera, CancellationToken ct) => Results.Json(await camera.TestAsync(ct)));
+api.MapGet("/camera/test", async (CameraHub camera, CancellationToken ct) => Results.Json(await camera.TestAsync(ct)));
+api.MapGet("/camera/status", (CameraHub camera) => Results.Json(camera.Status()));
 
 api.MapGet("/info", (UpdateService updates, RobotConnection robot) => Results.Ok(new
 {
     version = updates.Status.Current,
     update = updates.Status,
     robot = new { connected = robot.IsConnected, endpoint = robot.Endpoint },
-    cameraUrl = "/camera/stream",   // passa da RoboLuki (CameraProxy): niente blocchi del browser, errori nel log
+    cameraUrl = "/camera/stream",   // passa da RoboLuki (CameraHub: una sola connessione verso la camera): niente blocchi del browser, errori nel log
 }));
 
 api.MapGet("/doc/{name}", (string name, DataStore store) =>

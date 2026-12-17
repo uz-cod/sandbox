@@ -342,3 +342,9 @@ body.in-editor .brand-name { display: none; }
 .home-pair .lab-card { flex-direction: column !important; align-items: stretch; }
 .home-pair .lab-card .card-head, .home-pair .lab-card-right { flex: 0 0 auto; }
 @media (max-width: 1000px) { .home-pair { grid-template-columns: 1fr; } }
+
+/* Video della camera con scritta di stato */
+.camera.live { position: relative; padding: 0; }
+.cam-msg { position: absolute; left: 12px; right: 12px; bottom: 12px; background: rgba(20,26,38,.88); color: #fff; padding: 10px 14px;
+  border-radius: 10px; font-size: 14px; line-height: 1.4; }
+.cam-msg[hidden] { display: none; }

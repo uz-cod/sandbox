@@ -65,6 +65,7 @@ bridge.onStatus((connected, endpoint) => {
   $('#robot-status .label').textContent = connected ? `Macchinina collegata · ${endpoint.split(':')[0]}` : 'Macchinina non collegata';
   if (state.screen === 'demo') refreshDemo();
   if (state.screen === 'tele') tele.refresh();
+  if (state.screen === 'editor') updateCamera();
 });
 
 function setHeader({ back = null, eyebrow = '', title = '', editableTitle = false, editor = false, libera = false, missione = false }) {
@@ -85,9 +86,12 @@ function show(screen) {
   state.screen = screen;
   for (const s of ['home', 'missioni', 'lab', 'demo', 'tele', 'editor']) $(`#scr-${s}`).hidden = s !== screen;
   document.body.classList.toggle('in-editor', screen === 'editor');
-  if (screen !== 'demo') $('#demo-cam').innerHTML = '';   // chiude lo stream: la camera accetta un solo spettatore
-  if (screen !== 'tele') $('#tele-cam').innerHTML = '';
+  // Chiude gli stream delle schermate lasciate (vedi attachCamera).
+  if (screen !== 'demo') detachCamera($('#demo-cam'));
+  if (screen !== 'tele') detachCamera($('#tele-cam'));
+  if (screen !== 'editor') detachCamera($('#camera-box'));
   if (screen === 'editor') requestAnimationFrame(() => Blockly.svgResize(workspace));
+  if (screen === 'editor') updateCamera();
 }
 
 // ------------------------------------------------------------------ Home
@@ -387,20 +391,9 @@ $$('.tabs button').forEach(b => b.onclick = () => {
 });
 
 function updateCamera() {
-  const box = $('#camera-box');
-  const visible = !$('[data-panel="camera"]').hidden;
-  if (visible && state.runMode === 'real' && bridge.connected && state.info?.cameraUrl) {
-    if (!box.querySelector('img')) {
-      box.innerHTML = '';
-      const img = new Image();
-      img.alt = 'Video in diretta dalla camera della macchinina';
-      img.onerror = () => { box.innerHTML = '<span>La camera non risponde. Controlla che l’interruttore sulla scheda sia su «Cam» e che l’app ELEGOO sul telefono sia chiusa. Nella modalità Papà c’è «Prova la camera».</span>'; };
-      img.src = `${state.info.cameraUrl}?t=${Date.now()}`;
-      box.appendChild(img);
-    }
-  } else {
-    box.innerHTML = '<span>La camera funziona solo con «Macchinina vera» scelto e la macchinina collegata.</span>';
-  }
+  const visible = state.screen === 'editor' && !$('[data-panel="camera"]').hidden;
+  attachCamera($('#camera-box'), visible && state.runMode === 'real' && bridge.connected,
+    'La camera funziona solo con «Macchinina vera» scelto e la macchinina collegata.');
 }
 
 // ------------------------------------------------------------------ Aprire missioni e progetti
@@ -477,20 +470,57 @@ function refreshDemo() {
   attachCamera($('#demo-cam'), ok);
 }
 
-/** Mette il video della camera nel riquadro (una sola volta: la camera accetta un solo spettatore). */
-function attachCamera(box, ok) {
-  if (ok && state.info?.cameraUrl) {
-    if (!box.querySelector('img')) {
-      box.innerHTML = '';
-      const img = document.createElement('img');
-      img.alt = 'Video in diretta dalla camera della macchinina';
-      img.onerror = () => { box.innerHTML = '<span>La camera non risponde. Controlla che l’interruttore sulla scheda sia su «Cam» e che l’app ELEGOO sul telefono sia chiusa. Nella modalità Papà c’è «Prova la camera».</span>'; };
-      img.src = `${state.info.cameraUrl}?t=${Date.now()}`;
-      box.appendChild(img);
-    }
-  } else {
-    box.innerHTML = '<span>La camera si accende con la macchinina vera collegata.</span>';
+// ------------------------------------------------------------------ Camera
+// Il video arriva da RoboLuki (/camera/stream), che tiene una sola connessione verso la camera.
+// Sopra il video c'è una scritta di stato (da /api/camera/status) finché non arrivano immagini.
+
+const cams = new Map();   // riquadro → { img, timer, retry }
+
+function attachCamera(box, ok, offText = 'La camera si accende con la macchinina vera collegata.') {
+  if (!(ok && state.info?.cameraUrl)) {
+    detachCamera(box);
+    box.innerHTML = `<span>${esc(offText)}</span>`;
+    return;
   }
+  if (cams.has(box)) return;
+  box.innerHTML = '<img alt="Video in diretta dalla camera della macchinina"><span class="cam-msg">Collego la camera…</span>';
+  box.classList.add('live');
+  const img = box.querySelector('img'), msg = box.querySelector('.cam-msg');
+  const cam = { img, timer: 0, retry: 0 };
+  cams.set(box, cam);
+  const load = () => { img.src = `${state.info.cameraUrl}?t=${Date.now()}`; };
+  img.onerror = () => { if (cams.get(box) === cam) cam.retry = setTimeout(load, 2000); };   // es. RoboLuki riavviato
+  load();
+  const check = async () => {
+    try {
+      const st = await (await fetch('/api/camera/status')).json();
+      if (cams.get(box) !== cam) return;
+      const live = st.frameAgeMs != null && st.frameAgeMs < 2500;
+      msg.hidden = live;
+      if (!live) {
+        msg.textContent = st.error
+          ? `La camera non risponde (${st.error}). Controlla che l’interruttore sulla scheda sia su «Cam» e che l’app ELEGOO sul telefono sia chiusa. Nella modalità Papà c’è «Prova la camera».`
+          : 'Collego la camera…';
+      }
+    } catch { /* RoboLuki non risponde: ci riprova */ }
+  };
+  cam.timer = setInterval(check, 1000);
+  check();
+}
+
+/** Toglie il video. Edge non sempre chiude uno stream MJPEG se l'immagine sparisce: si svuota prima src. */
+function detachCamera(box) {
+  const cam = cams.get(box);
+  if (cam) {
+    clearInterval(cam.timer);
+    clearTimeout(cam.retry);
+    cam.img.onerror = null;
+    cam.img.removeAttribute('src');
+    cam.img.src = 'data:,';
+    cams.delete(box);
+  }
+  box.classList.remove('live');
+  box.innerHTML = '';
 }
 
 // ------------------------------------------------------------------ Telecomando
@@ -499,6 +529,7 @@ const tele = createTelecomando($('#tele-root'), {
   bridge,
   calib: () => state.profile.taratura,
   attachCamera,
+  detachCamera,
   onError: (e) => { const n = $('#tele-note'); if (n && bridge.connected) n.textContent = e?.message ?? String(e); },
 });
 
@@ -804,8 +835,14 @@ async function openPapa() {
     $('#pp-cam-out').textContent = 'Provo…';
     try {
       const res = await (await fetch('/api/camera/test')).json();
-      $('#pp-cam-out').innerHTML = '<ul class="checks">' + res.map(r => `<li class="${r.ok && r.bytes > 0 ? 'y' : 'n'}"><span class="mono">${esc(r.url)}</span> → ${r.ok
-        ? `HTTP ${r.status}, ${esc(r.type ?? '?')}, ${r.bytes} byte in ${r.ms} ms`
+      const v = res.video;
+      const video = v.running
+        ? (v.frameAgeMs != null && v.frameAgeMs < 2500
+          ? `<li class="y">Video in corso da <span class="mono">${esc(v.url)}</span>: ${v.fps} immagini al secondo (${Math.round(v.frameBytes / 1024)} KB l’una). Mentre il video è aperto quel server non si riprova.</li>`
+          : `<li class="n">Video aperto ma senza immagini${v.error ? ': ' + esc(v.error) : ''}${v.head ? `<br><span class="mono small">${esc(v.head)}</span>` : ''}</li>`)
+        : '';
+      $('#pp-cam-out').innerHTML = '<ul class="checks">' + video + res.results.map(r => `<li class="${r.ok && r.jpeg ? 'y' : 'n'}"><span class="mono">${esc(r.url)}</span> → ${r.ok
+        ? `HTTP ${r.status}, ${esc(r.type ?? '?')}, ${r.bytes} byte in ${r.ms} ms${r.jpeg ? ', contiene immagini JPEG' : ', <b>nessuna immagine JPEG</b>'}${!r.jpeg && r.head ? `<br><span class="mono small">${esc(r.head)}</span>` : ''}`
         : esc(r.error ?? `HTTP ${r.status}`)}</li>`).join('') + '</ul>';
     } catch (e) { $('#pp-cam-out').textContent = 'Errore: ' + e.message; }
   };

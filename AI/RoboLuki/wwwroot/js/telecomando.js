@@ -15,7 +15,7 @@ const PAD = [
 const KEYS = { ArrowUp: 'su', KeyW: 'su', ArrowDown: 'giu', KeyS: 'giu', ArrowLeft: 'sx', KeyA: 'sx', ArrowRight: 'dx', KeyD: 'dx' };
 const BRAKE_CM = 15;
 
-export function createTelecomando(root, { bridge, calib, attachCamera, onError }) {
+export function createTelecomando(root, { bridge, calib, attachCamera, detachCamera, onError }) {
   root.innerHTML = `
     <section class="card tele-stage">
       <div class="tele-view">
@@ -189,7 +189,7 @@ export function createTelecomando(root, { bridge, calib, attachCamera, onError }
       robot = null;
       drive = 'stop';
       if (r && bridge.connected) { try { await enqueue(() => r.reset()); } catch { /* */ } }
-      $('#tele-cam').innerHTML = '';
+      detachCamera($('#tele-cam'));
     },
   };
 }

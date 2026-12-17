@@ -22,8 +22,10 @@ _ = Task.Run(async () =>
     Console.WriteLine($"Camera finta su http://127.0.0.1:{camPort}/stream");
     while (true)
     {
+        // Come l'ESP32: un cliente alla volta. Gli altri si collegano ma aspettano senza risposta.
         var c = await cam.AcceptTcpClientAsync();
-        _ = Task.Run(async () =>
+        Console.WriteLine("Camera: nuovo spettatore");
+        await ((Func<Task>)(async () =>
         {
             using var cl = c;
             var ns = cl.GetStream();
@@ -48,7 +50,8 @@ _ = Task.Run(async () =>
                 }
             }
             catch (IOException) { /* il browser ha chiuso */ }
-        });
+            Console.WriteLine("Camera: spettatore uscito");
+        }))();
     }
 });
 
