@@ -212,7 +212,8 @@ export function createLab(root, { visited, onVisit }) {
         <div class="lab-pins">${PIN_MAP.map(([pins, what, pid]) => `<button type="button" data-go="${pid}"><span class="mono" style="background:${PARTS.find(x => x.id === pid).color}">${pins}</span>${what}</button>`).join('')}</div>`;
       case 'mot': return `<label for="lab-sl" class="small" id="lab-out"></label><input id="lab-sl" type="range" min="0" max="255" step="5" value="${st.speed}">
         <svg viewBox="0 0 400 90" class="lab-svg" role="img" aria-label="Segnale PWM: onda quadra"><path d="M10 20H390M10 70H390" stroke="#E3E8EF"/><text x="14" y="16" font-size="10" fill="#5A6578" ${T}>acceso</text><text x="14" y="86" font-size="10" fill="#5A6578" ${T}>spento</text><path id="lab-path" fill="none" stroke="#2F5FC4" stroke-width="3" stroke-linejoin="round"/></svg>
-        <span class="small muted">Ogni gradino dura circa 1 millesimo di secondo: il motore è troppo lento per accorgersene e «sente» solo la media.</span>`;
+        <span class="small muted">Ogni gradino dura circa 1 millesimo di secondo: il motore è troppo lento per accorgersene e «sente» solo la media.</span>
+        <span class="small" id="lab-warn"></span>`;
       case 'ultra': return `<label for="lab-sl" class="small" id="lab-out"></label><input id="lab-sl" type="range" min="5" max="200" step="5" value="${st.dist}">
         <svg viewBox="0 0 400 90" class="lab-svg" role="img" aria-label="Onde sonore che vanno verso il muro e tornano"><rect x="10" y="30" width="34" height="30" rx="4" fill="#1F6FB5"/><circle cx="20" cy="45" r="6" fill="#C9D2E0"/><circle cx="34" cy="45" r="6" fill="#C9D2E0"/><path id="lab-path" fill="none" stroke="#12806F" stroke-width="2.5" stroke-linecap="round"/><rect id="lab-wall" y="8" width="12" height="74" fill="#8A95A8"/></svg>
         <span class="small muted">Il suono fa la strada due volte (andata e ritorno): per questo ogni centimetro costa 58 µs e non 29.</span>`;
@@ -252,6 +253,9 @@ export function createLab(root, { visited, onVisit }) {
         }
         path(s);
         out(`Velocità: <b>${st.speed}</b> su 255 · motore acceso il <b>${Math.round(duty * 100)}%</b> del tempo · tensione media circa <b>${comma(7.4 * duty)} V</b>`);
+        d.querySelector('#lab-warn').innerHTML = st.speed > 0 && st.speed < 70
+          ? '<b>Attenzione:</b> sotto circa 70 il motore ronza ma non parte. Il ronzio è il PWM che fa vibrare il motore mille volte al secondo, ma la spinta non basta a vincere l’attrito degli ingranaggi. Per questo nei blocchi la velocità più bassa è «piano (80)», e se calcoli una velocità più bassa RoboLuki la alza alla minima.'
+          : '';
         frame(`{"H":"2","N":4,"D1":${st.speed},"D2":${st.speed}}  → {2_ok}`);
       },
       ultra() {

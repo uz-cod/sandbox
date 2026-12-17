@@ -15,6 +15,10 @@ export const LIGHT_COLORS = {
 
 const num = (name, value) => ({ type: 'input_value', name, check: 'Number' });
 const shadowNum = (v) => ({ shadow: { type: 'math_number', fields: { NUM: v } } });
+/** Velocità che i motori reggono davvero: sotto ~70 ronzano senza partire. */
+export const SPEED_OPTIONS = [['piano (80)', '80'], ['normale (120)', '120'], ['veloce (180)', '180'], ['massima (255)', '255']];
+const shadowVel = (v = '120') => ({ shadow: { type: 'rl_vel', fields: { V: v } } });
+const shadowVelRuota = (v) => ({ shadow: { type: 'rl_vel_ruota', fields: { V: v } } });
 
 const DEFS = [
   // Controllo
@@ -69,6 +73,12 @@ const DEFS = [
     tooltip: 'Mescola i tre colori del LED, ognuno da 0 a 255.' },
   { type: 'rl_luce_spegni', message0: 'spegni la luce', previousStatement: null, nextStatement: null, colour: COLORS.luci },
 
+  // Velocità a scelta: valori «ombra» nell'input, si possono sempre sostituire con una variabile o un calcolo.
+  { type: 'rl_vel', message0: '%1', args0: [{ type: 'field_dropdown', name: 'V', options: SPEED_OPTIONS }],
+    output: 'Number', colour: COLORS.movimento, tooltip: 'Velocità dei motori (su 255). Puoi anche agganciarci un numero o una variabile.' },
+  { type: 'rl_vel_ruota', message0: '%1', args0: [{ type: 'field_dropdown', name: 'V', options: [['ferma (0)', '0'], ...SPEED_OPTIONS] }],
+    output: 'Number', colour: COLORS.movimento, tooltip: 'Velocità di una ruota (su 255): 0 la tiene ferma.' },
+
   // Sensori
   { type: 'rl_distanza', message0: 'distanza (cm)', output: 'Number', colour: COLORS.sensori,
     tooltip: 'Quanti centimetri ci sono davanti al sensore a ultrasuoni.' },
@@ -119,11 +129,11 @@ export const TOOLBOX = {
   kind: 'categoryToolbox',
   contents: [
     { kind: 'category', name: 'Movimento', colour: COLORS.movimento, contents: [
-      b('rl_vai_per', { S: shadowNum(1), V: shadowNum(120) }),
-      b('rl_vai', { V: shadowNum(120) }),
+      b('rl_vai_per', { S: shadowNum(1), V: shadowVel() }),
+      b('rl_vai', { V: shadowVel() }),
       b('rl_gira', { G: shadowNum(90) }),
-      b('rl_ruota', { V: shadowNum(120) }),
-      b('rl_ruote', { L: shadowNum(100), R: shadowNum(140) }),
+      b('rl_ruota', { V: shadowVel() }),
+      b('rl_ruote', { L: shadowVelRuota('80'), R: shadowVelRuota('180') }),
       b('rl_ferma'),
     ] },
     { kind: 'category', name: 'Testa (servo)', colour: COLORS.testa, contents: [
@@ -211,6 +221,7 @@ function defineGenerators() {
   f.rl_su_linea = (bl) => [`(await robot.onLine(${bl.getFieldValue('S')}))`, O.ATOMIC];
   f.rl_sollevata = () => ['(await robot.lifted())', O.ATOMIC];
   f.rl_tempo = () => ['robot.time()', O.FUNCTION_CALL];
+  f.rl_vel = f.rl_vel_ruota = (bl) => [bl.getFieldValue('V'), O.ATOMIC];
   f.rl_scrivi = (bl) => `await robot.print(${val(bl, 'T', "''")});\n`;
 
   // Le funzioni dell'utente diventano async: si chiamano con await.

@@ -59,6 +59,7 @@ function build() {
   f.rl_su_linea = (bl) => [`(analogRead(A${bl.getFieldValue('S')}) >= 250 && analogRead(A${bl.getFieldValue('S')}) <= 850)`, O.ATOMIC];
   f.rl_sollevata = () => ['sollevata()', O.ATOMIC];
   f.rl_tempo = () => ['(millis() / 1000.0)', O.ATOMIC];
+  f.rl_vel = f.rl_vel_ruota = (bl) => [bl.getFieldValue('V'), O.ATOMIC];
   f.rl_scrivi = (bl) => `Serial.println(${v(bl, 'T', '""')});\n`;
 
   f.controls_repeat_ext = (bl) => {

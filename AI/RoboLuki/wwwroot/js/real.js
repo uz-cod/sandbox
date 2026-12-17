@@ -77,20 +77,41 @@ export class RealRobot {
   time() { return Math.round((performance.now() - this.t0) / 100) / 10; }
   async tick(signal) { await this.sleep(0, signal); }
 
-  async move(dir, speed) {
+  /**
+   * Sotto una certa soglia i motori con riduttore ronzano ma non partono (la spinta non vince l'attrito):
+   * le velocità tra 1 e la minima (Taratura) vengono alzate alla minima. I valori del menu sono già sopra.
+   */
+  #pwm(v) {
+    if (v <= 0) return 0;
+    const min = Math.max(0, Math.min(200, Number(this.calib.minSpeed ?? 70)));
+    return Math.max(v, min);
+  }
+
+  /** Stato di partenza a ogni «Avvia»: tutto fermo, luce spenta, testa dritta. */
+  async reset() {
+    this.lastMotion = null;
+    await this.#send({ N: 100 });
+    await this.#send({ N: 5, D1: 1, D2: 90 });
+    this.#emit({ type: 'motors', l: 0, r: 0 });
+    this.#emit({ type: 'led', rgb: [0, 0, 0] });
+    await this.sleep(300);   // il servo ci mette un attimo a raddrizzarsi
+  }
+
+  async move(dir, speed, { raw = false } = {}) {
     const v = clamp255(speed);
     if (v === 0) return this.stop();
     const d1 = { sinistra: 1, destra: 2, avanti: 3, indietro: 4 }[dir];
-    this.lastMotion = { N: 3, D1: d1, D2: v };
+    this.lastMotion = { N: 3, D1: d1, D2: raw ? v : this.#pwm(v) };
     this.#emit({ type: 'motors', l: dir === 'sinistra' ? -v : (dir === 'indietro' ? -v : v), r: dir === 'destra' ? -v : (dir === 'indietro' ? -v : v) });
     await this.#send(this.lastMotion);
   }
   async wheels(l, r) {
     const L = clamp255(l), R = clamp255(r);
     if (L === 0 && R === 0) return this.stop();
+    const pL = this.#pwm(L), pR = this.#pwm(R);
     // N:4: D1 = motore A, D2 = motore B. Il cablaggio dichiara A = destra (DeviceDriverSet);
     // se la macchinina curva al contrario, «scambia sinistra/destra» nella Taratura.
-    this.lastMotion = this.calib.swapLR ? { N: 4, D1: L, D2: R } : { N: 4, D1: R, D2: L };
+    this.lastMotion = this.calib.swapLR ? { N: 4, D1: pL, D2: pR } : { N: 4, D1: pR, D2: pL };
     this.#emit({ type: 'motors', l: L, r: R });
     await this.#send(this.lastMotion);
   }
@@ -100,7 +121,7 @@ export class RealRobot {
     await this.#send({ N: 4, D1: 0, D2: 0 });
   }
   async turn(dir, degrees, signal) {
-    await this.move(dir, this.calib.turnSpeed ?? 150);
+    await this.move(dir, this.calib.turnSpeed ?? 150, { raw: true });
     await this.sleep(Math.abs(Number(degrees) || 0) * (this.calib.msPerDeg ?? 6), signal);
     await this.stop();
   }

@@ -27,7 +27,7 @@ const api = {
   async info() { return (await fetch('/api/info')).json(); },
 };
 
-const DEFAULT_PROFILE = { nome: '', pin: '', taratura: { msPerDeg: 6, turnSpeed: 150, swapLR: false }, sbloccate: [] };
+const DEFAULT_PROFILE = { nome: '', pin: '', taratura: { msPerDeg: 6, turnSpeed: 150, minSpeed: 70, swapLR: false }, sbloccate: [] };
 const state = {
   profile: structuredClone(DEFAULT_PROFILE),
   progress: { completate: {}, lavoro: {}, tentativi: {}, scoperti: [] },
@@ -324,6 +324,8 @@ async function startRun() {
     realRobot.onEvent(onRobotEvent);
     plotter.clear();
     log('▶ Avvio sulla macchinina vera');
+    try { await realRobot.reset(); }
+    catch (e) { log(e.message ?? String(e), 'err'); return; }
     const run = runProgram(c.code, realRobot, { onHighlight: (id) => workspace.highlightBlock(id) });
     state.run = { ...run, mode: 'real' };
     finishRun(run);
@@ -642,9 +644,11 @@ async function openPapa() {
     <div class="row">
       <label class="field">Millisecondi per grado<input id="pp-ms" type="number" step="0.1" min="1" max="40" value="${t.msPerDeg}"></label>
       <label class="field">Velocità di rotazione (0–255)<input id="pp-ts" type="number" min="60" max="255" value="${t.turnSpeed}"></label>
+      <label class="field">Velocità minima di partenza (0–200)<input id="pp-min" type="number" min="0" max="200" value="${t.minSpeed ?? 70}"></label>
       <label class="field" style="flex-direction:row;align-items:center;gap:8px;margin-top:22px"><input id="pp-swap" type="checkbox" ${t.swapLR ? 'checked' : ''}>Scambia sinistra/destra (ruote)</label>
     </div>
     <div class="row"><button class="btn line" id="pp-test">Prova: gira di 360°</button><span class="small muted">Con la macchinina collegata: se gira meno di un giro aumenta i millisecondi, se gira di più diminuiscili.</span></div>
+    <div class="row"><button class="btn line" id="pp-slow">Prova: avanti alla velocità minima per 2 s</button><span class="small muted">Se ronza ma non parte, aumenta la velocità minima; se parte bene, puoi provare a diminuirla. I programmi non andranno mai più piano di così.</span></div>
     <h2>Missioni</h2>
     <div class="row"><label class="field">Sblocca fino alla missione<select id="pp-unlock">${MISSIONS.map((m, i) => `<option value="${i}">${i + 1} · ${esc(m.title)}</option>`).join('')}</select></label>
       <button class="btn line" id="pp-unlock-go" style="margin-top:22px">Sblocca</button>
@@ -654,12 +658,18 @@ async function openPapa() {
   const read = () => ({
     msPerDeg: Math.max(1, Number($('#pp-ms').value) || 6),
     turnSpeed: Math.max(60, Math.min(255, Number($('#pp-ts').value) || 150)),
+    minSpeed: Math.max(0, Math.min(200, Number($('#pp-min').value) || 0)),
     swapLR: $('#pp-swap').checked,
   });
   $('#pp-test').onclick = async () => {
     if (!bridge.connected) { $('#pp-test').textContent = 'Macchinina non collegata'; return; }
     const r = new RealRobot(bridge, read());
     await r.turn('destra', 360);
+  };
+  $('#pp-slow').onclick = async () => {
+    if (!bridge.connected) { $('#pp-slow').textContent = 'Macchinina non collegata'; return; }
+    const r = new RealRobot(bridge, read());
+    await r.move('avanti', 1); await r.sleep(2000); await r.stop();
   };
   $('#pp-unlock-go').onclick = async () => {
     const upTo = Number($('#pp-unlock').value);
