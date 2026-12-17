@@ -11,6 +11,8 @@ import { SCHEDE } from './schede.js';
 import { Plotter } from './plot.js';
 import { createLab, PARTS, SCHEDA_TO_PART } from './laboratorio.js';
 import { ACTS, runDemo } from './demo.js';
+import { ESEMPI } from './esempi.js';
+import { createTelecomando } from './telecomando.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -62,6 +64,7 @@ bridge.onStatus((connected, endpoint) => {
   $('#robot-status').classList.toggle('on', connected);
   $('#robot-status .label').textContent = connected ? `Macchinina collegata · ${endpoint.split(':')[0]}` : 'Macchinina non collegata';
   if (state.screen === 'demo') refreshDemo();
+  if (state.screen === 'tele') tele.refresh();
 });
 
 function setHeader({ back = null, eyebrow = '', title = '', editableTitle = false, editor = false, libera = false, missione = false }) {
@@ -80,9 +83,10 @@ function setHeader({ back = null, eyebrow = '', title = '', editableTitle = fals
 
 function show(screen) {
   state.screen = screen;
-  for (const s of ['home', 'missioni', 'lab', 'demo', 'editor']) $(`#scr-${s}`).hidden = s !== screen;
+  for (const s of ['home', 'missioni', 'lab', 'demo', 'tele', 'editor']) $(`#scr-${s}`).hidden = s !== screen;
   document.body.classList.toggle('in-editor', screen === 'editor');
   if (screen !== 'demo') $('#demo-cam').innerHTML = '';   // chiude lo stream: la camera accetta un solo spettatore
+  if (screen !== 'tele') $('#tele-cam').innerHTML = '';
   if (screen === 'editor') requestAnimationFrame(() => Blockly.svgResize(workspace));
 }
 
@@ -160,7 +164,12 @@ function loadWorkspace(json) {
   try { Blockly.serialization.workspaces.load(json ?? START_WORKSPACE, workspace); }
   catch { Blockly.serialization.workspaces.load(START_WORKSPACE, workspace); }
   loading = false;
-  workspace.scrollCenter();
+  // Mostra l'inizio del programma (il blocco «Avvia» in alto a sinistra), non il centro.
+  const hat = workspace.getTopBlocks(true).find(bl => bl.type === 'rl_avvio');
+  if (hat) {
+    const xy = hat.getRelativeToSurfaceXY(), s = workspace.scale;
+    workspace.scroll(30 - xy.x * s, 30 - xy.y * s);
+  } else workspace.scrollCenter();
   refreshArduino();
 }
 const saveWorkspace = () => Blockly.serialization.workspaces.save(workspace);
@@ -348,6 +357,7 @@ async function finishRun(run) {
 
 async function stopRun() {
   await stopDemo();
+  await tele.hide();
   const run = state.run;
   if (!run) return;
   run.stop();
@@ -384,8 +394,8 @@ function updateCamera() {
       box.innerHTML = '';
       const img = new Image();
       img.alt = 'Video in diretta dalla camera della macchinina';
-      img.onerror = () => { box.innerHTML = '<span>La camera non risponde. Controlla che l’interruttore sulla scheda sia su «Cam».</span>'; };
-      img.src = state.info.cameraUrl;
+      img.onerror = () => { box.innerHTML = '<span>La camera non risponde. Controlla che l’interruttore sulla scheda sia su «Cam» e che l’app ELEGOO sul telefono sia chiusa. Nella modalità Papà c’è «Prova la camera».</span>'; };
+      img.src = `${state.info.cameraUrl}?t=${Date.now()}`;
       box.appendChild(img);
     }
   } else {
@@ -464,20 +474,41 @@ function refreshDemo() {
   $('#demo-note').textContent = ok
     ? 'Metti la macchinina per terra con almeno un metro di spazio libero intorno. «Ferma» la blocca subito.'
     : 'Lo spettacolo lo fa la macchinina vera: accendila e collega il PC al suo Wi-Fi (ELEGOO-…).';
-  const box = $('#demo-cam');
+  attachCamera($('#demo-cam'), ok);
+}
+
+/** Mette il video della camera nel riquadro (una sola volta: la camera accetta un solo spettatore). */
+function attachCamera(box, ok) {
   if (ok && state.info?.cameraUrl) {
     if (!box.querySelector('img')) {
       box.innerHTML = '';
       const img = document.createElement('img');
       img.alt = 'Video in diretta dalla camera della macchinina';
-      img.onerror = () => { box.innerHTML = '<span>La camera non risponde. Controlla che l’interruttore sulla scheda sia su «Cam».</span>'; };
-      img.src = state.info.cameraUrl;
+      img.onerror = () => { box.innerHTML = '<span>La camera non risponde. Controlla che l’interruttore sulla scheda sia su «Cam» e che l’app ELEGOO sul telefono sia chiusa. Nella modalità Papà c’è «Prova la camera».</span>'; };
+      img.src = `${state.info.cameraUrl}?t=${Date.now()}`;
       box.appendChild(img);
     }
   } else {
     box.innerHTML = '<span>La camera si accende con la macchinina vera collegata.</span>';
   }
 }
+
+// ------------------------------------------------------------------ Telecomando
+
+const tele = createTelecomando($('#tele-root'), {
+  bridge,
+  calib: () => state.profile.taratura,
+  attachCamera,
+  onError: (e) => { const n = $('#tele-note'); if (n && bridge.connected) n.textContent = e?.message ?? String(e); },
+});
+
+async function goTele() {
+  await stopRun();
+  setHeader({ back: { label: 'Home', go: goHome }, eyebrow: 'TELECOMANDO', title: 'Guida tu la macchinina' });
+  show('tele');
+  await tele.show();
+}
+$('#card-tele').onclick = () => goTele();
 
 function setDemoAct(i) {
   $('#demo-acts').innerHTML = ACTS.map((a, k) =>
@@ -538,6 +569,17 @@ async function goLab(tab = 'pezzi', partId = null, back = { label: 'Home', go: g
 }
 $('#btn-nuovo').onclick = () => askText('Nuovo progetto', 'Come lo chiami?', 'Il mio progetto', (name) => newProject(name));
 $('#btn-importa').onclick = () => $('#file-input').click();
+function openEsempi() {
+  openModal('Esempi da cui partire', `
+    <p class="muted">Ogni esempio si apre come <b>nuovo progetto</b>: guardalo, avvialo, poi cambialo come vuoi. Il foglietto giallo spiega cosa fa; i blocchi con il «?» hanno una spiegazione in più.</p>
+    <div class="proj-list">${ESEMPI.map(e => `<button class="proj ex" data-ex="${e.id}"><span class="ex-ico">${e.icona}</span><span><b>${esc(e.nome)}</b><br><span class="muted small">${esc(e.descr)}</span></span></button>`).join('')}</div>`);
+  $$('[data-ex]').forEach(b => b.onclick = async () => {
+    const e = ESEMPI.find(x => x.id === b.dataset.ex);
+    closeModal();
+    await newProject(`${e.nome} (esempio)`, e.workspace(), e.scena);
+  });
+}
+$('#btn-esempi').onclick = openEsempi;
 $('#file-input').onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
@@ -571,7 +613,7 @@ $('#btn-progetti').onclick = async () => {
   openModal('I miei progetti', `
     <div class="proj-list">${list.map(p => `<div class="row"><button class="proj" style="flex:1" data-open="${esc(p.id)}"><span class="sq"></span><b>${esc(p.nome)}</b><span class="muted small">${when(p.modificato)}</span></button>
     <button class="btn line" data-dup="${esc(p.id)}">Duplica</button><button class="btn danger" data-del="${esc(p.id)}">Elimina</button></div>`).join('') || '<span class="muted">Nessun progetto.</span>'}</div>
-    <div class="row"><button class="btn dark" id="pm-new">+ Nuovo progetto</button><button class="btn line" id="pm-import">Apri da file…</button></div>`);
+    <div class="row"><button class="btn dark" id="pm-new">+ Nuovo progetto</button><button class="btn line" id="pm-import">Apri da file…</button><button class="btn line" id="pm-ex">Esempi…</button></div>`);
   $$('[data-open]').forEach(b => b.onclick = () => { closeModal(); openProject(b.dataset.open); });
   $$('[data-dup]').forEach(b => b.onclick = async () => {
     const p = await api.project(b.dataset.dup);
@@ -583,6 +625,7 @@ $('#btn-progetti').onclick = async () => {
     if (state.editor?.project?.id === b.dataset.del) goHome(); else $('#btn-progetti').click();
   }));
   $('#pm-new').onclick = () => { closeModal(); $('#btn-nuovo').click(); };
+  $('#pm-ex').onclick = () => { closeModal(); openEsempi(); };
   $('#pm-import').onclick = () => { closeModal(); $('#file-input').click(); };
 };
 
@@ -732,6 +775,9 @@ async function openPapa() {
     </div>
     <div class="row"><button class="btn line" id="pp-test">Prova: gira di 360°</button><span class="small muted">Con la macchinina collegata: se gira meno di un giro aumenta i millisecondi, se gira di più diminuiscili.</span></div>
     <div class="row"><button class="btn line" id="pp-slow">Prova: avanti alla velocità minima per 2 s</button><span class="small muted">Se ronza ma non parte, aumenta la velocità minima; se parte bene, puoi provare a diminuirla. I programmi non andranno mai più piano di così.</span></div>
+    <h2>Camera</h2>
+    <div class="row"><button class="btn line" id="pp-cam">Prova la camera</button><span class="small muted">Con la macchinina collegata: mostra cosa risponde a ogni indirizzo (finisce anche nel log).</span></div>
+    <div id="pp-cam-out" class="small"></div>
     <h2>Missioni</h2>
     <div class="row"><label class="field">Sblocca fino alla missione<select id="pp-unlock">${MISSIONS.map((m, i) => `<option value="${i}">${i + 1} · ${esc(m.title)}</option>`).join('')}</select></label>
       <button class="btn line" id="pp-unlock-go" style="margin-top:22px">Sblocca</button>
@@ -753,6 +799,15 @@ async function openPapa() {
     if (!bridge.connected) { $('#pp-slow').textContent = 'Macchinina non collegata'; return; }
     const r = new RealRobot(bridge, read());
     await r.move('avanti', 1); await r.sleep(2000); await r.stop();
+  };
+  $('#pp-cam').onclick = async () => {
+    $('#pp-cam-out').textContent = 'Provo…';
+    try {
+      const res = await (await fetch('/api/camera/test')).json();
+      $('#pp-cam-out').innerHTML = '<ul class="checks">' + res.map(r => `<li class="${r.ok && r.bytes > 0 ? 'y' : 'n'}"><span class="mono">${esc(r.url)}</span> → ${r.ok
+        ? `HTTP ${r.status}, ${esc(r.type ?? '?')}, ${r.bytes} byte in ${r.ms} ms`
+        : esc(r.error ?? `HTTP ${r.status}`)}</li>`).join('') + '</ul>';
+    } catch (e) { $('#pp-cam-out').textContent = 'Errore: ' + e.message; }
   };
   $('#pp-unlock-go').onclick = async () => {
     const upTo = Number($('#pp-unlock').value);

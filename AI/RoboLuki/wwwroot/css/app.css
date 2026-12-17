@@ -296,3 +296,49 @@ body.in-editor .brand-name { display: none; }
 .demo-live .led-dot { width: 18px; height: 18px; }
 .demo-cam { height: 56vh; max-width: 100%; margin: 0 auto; }
 .demo-live span { white-space: nowrap; }
+
+/* Esempi */
+.proj.ex { align-items: flex-start; text-align: left; gap: 12px; }
+.ex-ico { font-size: 26px; line-height: 1; }
+
+/* Telecomando */
+.ico.orange { background: #FFF0E0; }
+.tele-card { border-color: #F5C894 !important; }
+.tele-card:hover { box-shadow: 0 10px 28px rgba(179,84,0,.18); }
+.tele-chips span { background: #FFF0E0; color: #7A3A00; }
+.tele-page { flex-direction: row !important; flex-wrap: wrap; align-items: flex-start; }
+.tele-stage { flex: 999 1 560px; min-width: 0; gap: 10px; }
+.tele-view { position: relative; }
+.tele-cam { aspect-ratio: 4 / 3; height: 62vh; max-width: 100%; margin: 0 auto; font-size: 16px; }
+.tele-hud { position: absolute; left: 0; right: 0; top: 12px; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+.tele-dist { background: rgba(20,26,38,.78); color: #fff; font-weight: 800; font-size: 20px; padding: 6px 14px; border-radius: 999px; }
+.tele-dist.near { background: var(--red); }
+.tele-warn { background: var(--red); color: #fff; font-weight: 800; font-size: 20px; padding: 6px 14px; border-radius: 999px; }
+.tele-help { text-align: center; margin: 0; }
+.tele-side { flex: 1 1 340px; min-width: 0; gap: 16px; }
+.tele-side h3 { margin: 0 0 6px; font-size: 15px; color: var(--ink2); }
+.tele-pad { display: grid; grid-template-columns: repeat(3, 84px); grid-template-rows: repeat(3, 84px); gap: 10px; justify-content: center;
+  user-select: none; touch-action: none; }
+.tele-key { border: 0; border-radius: 20px; background: #1B2230; color: #fff; font-size: 34px; font-weight: 800; cursor: pointer;
+  box-shadow: 0 5px 0 #000; transition: transform .05s, box-shadow .05s, background .1s; touch-action: none; }
+.tele-key:hover { background: #2A3448; }
+.tele-key.on, .tele-key:active { background: var(--blue); transform: translateY(4px); box-shadow: 0 1px 0 #000; }
+.tele-key.stop { background: var(--red); box-shadow: 0 5px 0 #7A1A12; font-size: 28px; }
+.tele-page.off .tele-key, .tele-page.off .tele-side button { opacity: .45; pointer-events: none; }
+.tele-seg { display: flex; gap: 6px; }
+.tele-seg button { flex: 1; border: 2px solid #DDE3EC; background: #fff; border-radius: 12px; padding: 8px 4px; font-weight: 700; font-size: 15px; cursor: pointer; color: var(--ink);
+  display: flex; flex-direction: column; align-items: center; }
+.tele-seg button small { font-weight: 600; color: var(--muted); font-size: 12px; }
+.tele-seg button.on { border-color: var(--blue); background: var(--blue-bg); }
+.tele-head { flex-wrap: nowrap; }
+.tele-head .btn { flex: 1; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+.tele-lights { align-items: center; flex-wrap: wrap; }
+.swatch { width: 36px; height: 36px; border-radius: 50%; border: 2px solid #C9D1DC; cursor: pointer; }
+.swatch:hover { transform: scale(1.1); }
+.tele-brake { display: flex; gap: 10px; align-items: flex-start; background: var(--teal-bg); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.tele-brake input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--teal); }
+#tele-note { color: var(--red-ink); margin: 0; }
+.home-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.home-pair .lab-card { flex-direction: column !important; align-items: stretch; }
+.home-pair .lab-card .card-head, .home-pair .lab-card-right { flex: 0 0 auto; }
+@media (max-width: 1000px) { .home-pair { grid-template-columns: 1fr; } }

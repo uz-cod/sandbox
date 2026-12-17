@@ -12,6 +12,9 @@ dati personali nei file.
   - `Program.cs` — avvio, istanza unica (porta 5080 occupata → riapre solo la finestra), API, Velopack.
   - `Robot/` — `RobotProtocol` (frame `{...}`, risposte `{H_valore}`/`{ok}`) e `RobotConnection`
     (TCP verso l'ESP32, coda comandi uno alla volta a ≥60 ms, timeout 1,5 s, heartbeat, riconnessione).
+  - `Web/CameraProxy.cs` — la pagina vede la camera da `/camera/stream` (stesso indirizzo dell'app): il server prova
+    `Robot:CameraUrls` (default `http://{host}:81/stream`, `/stream`, `:80/stream`) e ricorda quello buono.
+    `/api/camera/test` (bottone «Prova la camera» nella modalità Papà) dice cosa risponde ogni indirizzo e scrive nel log.
   - `Web/BrowserHub.cs` — WebSocket `/ws`: comandi dalla pagina, stato collegamento; quando l'ultima
     finestra si chiude manda N:100 e (se `ExitWhenBrowserClosed`) chiude l'app dopo 8 s.
   - `Storage/DataStore.cs` — dati in `%LocalAppData%\RoboLuki\dati` (profilo, missioni, `progetti/*.json`,
@@ -28,9 +31,14 @@ dati personali nei file.
     di un comando» (protocollo in 7 tappe). Pezzi visti in `missioni.json` → `scoperti`.
   - `js/demo.js` «Spettacolo»: 6 numeri (risveglio, trottola, no-no, esploratore, danza, inchino) sulla
     macchinina vera con la camera in diretta; reset all'inizio, testa dritta a ogni numero, dopo «Ferma» nessun comando.
+  - `js/esempi.js` 3 esempi commentati (Esploratore, Radar luminoso, Testa curiosa) aperti come nuovi progetti dal
+    bottone «Esempi…» (Home → Libera e «I miei progetti»). Spiegazione generale in un commento del workspace, note sui blocchi col «?».
+  - `js/telecomando.js` «Telecomando»: pad premi-e-tieni (e frecce/WASD, Q/E testa, spazio ferma), velocità, testa, luci,
+    frenata automatica sotto 15 cm (N:21 letto ogni 350 ms), camera. Si ferma se la finestra perde il fuoco; all'uscita reset.
   - `js/arduino.js` vista «Codice Arduino» (solo da leggere); `js/plot.js` grafico sensori; `js/app.js` UI.
   - `lib/blockly/` Blockly 11.2.2 (compressed + msg/it).
-- `tools/FakeRobot` — finto ESP32 su `127.0.0.1:1100` (usato da `appsettings.Development.json`).
+- `tools/FakeRobot` — finto ESP32 su `127.0.0.1:1100` (usato da `appsettings.Development.json`) e finta camera MJPEG
+  su `127.0.0.1:81/stream` (due fotogrammi alternati).
 - `tests/RoboLuki.Tests` — xUnit sul protocollo e sulla validazione degli id.
 - Release: `.github/workflows/roboluki-release.yml` alla radice del repo, a ogni push che tocca `AI/RoboLuki`.
 
@@ -59,7 +67,8 @@ Le app installate la trovano al controllo successivo (all'avvio e ogni 30 min, s
 - TCP 192.168.4.1:100. L'ESP32 inoltra i byte alla seriale dell'UNO (9600 baud).
 - Heartbeat: l'ESP32 invia `{Heartbeat}` ~ogni secondo; va rispedito, altrimenti chiude e ferma i motori.
 - Comandi JSON; **`H` deve essere una stringa**. Risposte `{H_ok}`, `{H_true}`, `{H_false}`, `{H_<numero>}`, `{ok}`.
-- Camera MJPEG: `http://192.168.4.1:81/stream` (da verificare). Interruttore S1 su **Cam** per il Wi-Fi.
+- Camera MJPEG: `http://192.168.4.1:81/stream` (da verificare: usare «Prova la camera»). Interruttore S1 su **Cam** per il Wi-Fi.
+  Probabilmente accetta un solo spettatore: l'app ELEGOO sul telefono va chiusa, e uscendo da una schermata il video si stacca.
 
 ## Comandi del firmware (da `docs/firmware-originale/ApplicationFunctionSet_xxx0.cpp`)
 
@@ -99,10 +108,16 @@ Note:
 
 - **Missioni**: sequenza di 10, si sblocca la successiva superando la verifica (simulatore veloce su
   tutti gli scenari + `check`). Suggerimenti dopo 1 e 2 tentativi falliti.
-- **Libera**: progetti con salvataggio automatico, esporta/importa `.roboluki` (JSON).
+- **Libera**: progetti con salvataggio automatico, esporta/importa `.roboluki` (JSON), «Esempi…».
 - **Spettacolo**: dalla Home, solo con la macchinina vera collegata.
+- **Telecomando**: dalla Home, guida manuale con camera, solo con la macchinina vera.
 - **Laboratorio** «Come funziona la macchinina»: dalla Home o dalle schede delle missioni.
 - **Papà** (PIN): nome, taratura, sblocco/azzeramento missioni, versione e stato aggiornamenti.
+
+## Note sul generatore
+
+- `compile()` rende `async` solo le funzioni dell'utente (`procedures_def*`): gli aiuti di Blockly (es. `mathRandomInt`)
+  devono restare sincroni, altrimenti «numero a caso» restituisce una Promise.
 
 ## Idee aperte
 

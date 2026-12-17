@@ -250,12 +250,16 @@ export function compile(workspace) {
   if (!hats[0].getNextBlock()) return { error: 'Aggancia dei blocchi sotto «quando premo ▶ Avvia».' };
 
   G.init(workspace);
+  const procs = new Set();   // solo le funzioni dell'utente diventano async (non gli aiuti di Blockly come mathRandomInt)
   for (const bl of workspace.getTopBlocks(true)) {
-    if (bl.type.startsWith('procedures_def') && bl.isEnabled()) G.blockToCode(bl);
+    if (bl.type.startsWith('procedures_def') && bl.isEnabled()) {
+      procs.add(G.getProcedureName(bl.getFieldValue('NAME')));
+      G.blockToCode(bl);
+    }
   }
   let code = G.blockToCode(hats[0]);
   code = G.finish(code);
-  code = code.replace(/^function (\w+)\(/gm, 'async function $1(');
+  code = code.replace(/^function (\w+)\(/gm, (m, name) => procs.has(name) ? `async function ${name}(` : m);
   return { code };
 }
 

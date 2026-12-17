@@ -42,6 +42,7 @@ builder.Services.AddSingleton<UpdateService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateService>());
 builder.Services.AddSingleton<BrowserHub>();
 builder.Services.AddSingleton(new DataStore(appData));
+builder.Services.AddSingleton<CameraProxy>();
 
 var app = builder.Build();
 
@@ -62,14 +63,19 @@ app.Map("/ws", async (HttpContext ctx, BrowserHub hub) =>
     return Results.Empty;
 });
 
+// Video della camera inoltrato da RoboLuki.
+app.MapGet("/camera/stream", (HttpContext ctx, CameraProxy camera) => camera.StreamAsync(ctx));
+
 var api = app.MapGroup("/api");
+
+api.MapGet("/camera/test", async (CameraProxy camera, CancellationToken ct) => Results.Json(await camera.TestAsync(ct)));
 
 api.MapGet("/info", (UpdateService updates, RobotConnection robot) => Results.Ok(new
 {
     version = updates.Status.Current,
     update = updates.Status,
     robot = new { connected = robot.IsConnected, endpoint = robot.Endpoint },
-    cameraUrl = $"http://{app.Configuration["Robot:Host"] ?? "192.168.4.1"}:81/stream",
+    cameraUrl = "/camera/stream",   // passa da RoboLuki (CameraProxy): niente blocchi del browser, errori nel log
 }));
 
 api.MapGet("/doc/{name}", (string name, DataStore store) =>
