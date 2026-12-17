@@ -70,6 +70,7 @@ export class RealRobot {
 
   sleep(ms, signal) {
     return new Promise((resolve, reject) => {
+      if (signal?.aborted) { reject(new StopSignal()); return; }
       const h = setTimeout(resolve, Math.max(0, ms));
       signal?.addEventListener('abort', () => { clearTimeout(h); reject(new StopSignal()); }, { once: true });
     });

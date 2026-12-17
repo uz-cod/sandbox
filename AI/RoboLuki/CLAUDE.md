@@ -26,6 +26,8 @@ dati personali nei file.
   - `js/missions.js` 10 missioni: scenari + `check()`; `js/schede.js` schede brevi aperte dalle missioni.
   - `js/laboratorio.js` sezione «Come funziona la macchinina»: 9 pezzi con prove interattive e «Il viaggio
     di un comando» (protocollo in 7 tappe). Pezzi visti in `missioni.json` → `scoperti`.
+  - `js/demo.js` «Spettacolo»: 6 numeri (risveglio, trottola, no-no, esploratore, danza, inchino) sulla
+    macchinina vera con la camera in diretta; reset all'inizio, testa dritta a ogni numero, dopo «Ferma» nessun comando.
   - `js/arduino.js` vista «Codice Arduino» (solo da leggere); `js/plot.js` grafico sensori; `js/app.js` UI.
   - `lib/blockly/` Blockly 11.2.2 (compressed + msg/it).
 - `tools/FakeRobot` — finto ESP32 su `127.0.0.1:1100` (usato da `appsettings.Development.json`).
@@ -98,6 +100,7 @@ Note:
 - **Missioni**: sequenza di 10, si sblocca la successiva superando la verifica (simulatore veloce su
   tutti gli scenari + `check`). Suggerimenti dopo 1 e 2 tentativi falliti.
 - **Libera**: progetti con salvataggio automatico, esporta/importa `.roboluki` (JSON).
+- **Spettacolo**: dalla Home, solo con la macchinina vera collegata.
 - **Laboratorio** «Come funziona la macchinina»: dalla Home o dalle schede delle missioni.
 - **Papà** (PIN): nome, taratura, sblocco/azzeramento missioni, versione e stato aggiornamenti.
 

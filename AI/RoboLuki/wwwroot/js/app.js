@@ -10,6 +10,7 @@ import { toArduino, highlightCpp } from './arduino.js';
 import { SCHEDE } from './schede.js';
 import { Plotter } from './plot.js';
 import { createLab, PARTS, SCHEDA_TO_PART } from './laboratorio.js';
+import { ACTS, runDemo } from './demo.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -60,6 +61,7 @@ const bridge = new Bridge();
 bridge.onStatus((connected, endpoint) => {
   $('#robot-status').classList.toggle('on', connected);
   $('#robot-status .label').textContent = connected ? `Macchinina collegata · ${endpoint.split(':')[0]}` : 'Macchinina non collegata';
+  if (state.screen === 'demo') refreshDemo();
 });
 
 function setHeader({ back = null, eyebrow = '', title = '', editableTitle = false, editor = false, libera = false, missione = false }) {
@@ -78,8 +80,9 @@ function setHeader({ back = null, eyebrow = '', title = '', editableTitle = fals
 
 function show(screen) {
   state.screen = screen;
-  for (const s of ['home', 'missioni', 'lab', 'editor']) $(`#scr-${s}`).hidden = s !== screen;
+  for (const s of ['home', 'missioni', 'lab', 'demo', 'editor']) $(`#scr-${s}`).hidden = s !== screen;
   document.body.classList.toggle('in-editor', screen === 'editor');
+  if (screen !== 'demo') $('#demo-cam').innerHTML = '';   // chiude lo stream: la camera accetta un solo spettatore
   if (screen === 'editor') requestAnimationFrame(() => Blockly.svgResize(workspace));
 }
 
@@ -344,6 +347,7 @@ async function finishRun(run) {
 }
 
 async function stopRun() {
+  await stopDemo();
   const run = state.run;
   if (!run) return;
   run.stop();
@@ -438,6 +442,85 @@ async function newProject(name = 'Nuovo progetto', workspaceJson = null, scena =
 
 $('#card-missioni').onclick = goMissions;
 $('#card-lab').onclick = () => goLab();
+$('#card-demo').onclick = () => goDemo();
+
+// ------------------------------------------------------------------ Spettacolo
+
+let demo = null;   // { ctrl, robot, done }
+
+async function goDemo() {
+  await stopRun();
+  setHeader({ back: { label: 'Home', go: goHome }, eyebrow: 'SPETTACOLO', title: 'La macchinina dà spettacolo' });
+  show('demo');
+  setDemoAct(-1);
+  $('#demo-say').textContent = 'Pronti per lo spettacolo?';
+  $('#demo-info').textContent = '';
+  refreshDemo();
+}
+
+function refreshDemo() {
+  const ok = bridge.connected;
+  $('#demo-start').disabled = !ok || !!demo;
+  $('#demo-note').textContent = ok
+    ? 'Metti la macchinina per terra con almeno un metro di spazio libero intorno. «Ferma» la blocca subito.'
+    : 'Lo spettacolo lo fa la macchinina vera: accendila e collega il PC al suo Wi-Fi (ELEGOO-…).';
+  const box = $('#demo-cam');
+  if (ok && state.info?.cameraUrl) {
+    if (!box.querySelector('img')) {
+      box.innerHTML = '';
+      const img = document.createElement('img');
+      img.alt = 'Video in diretta dalla camera della macchinina';
+      img.onerror = () => { box.innerHTML = '<span>La camera non risponde. Controlla che l’interruttore sulla scheda sia su «Cam».</span>'; };
+      img.src = state.info.cameraUrl;
+      box.appendChild(img);
+    }
+  } else {
+    box.innerHTML = '<span>La camera si accende con la macchinina vera collegata.</span>';
+  }
+}
+
+function setDemoAct(i) {
+  $('#demo-acts').innerHTML = ACTS.map((a, k) =>
+    `<li class="${k === i ? 'now' : k < i ? 'done' : ''}"><b>${k + 1}. ${esc(a.title)}</b><span>Blocchi: ${esc(a.how)}</span></li>`).join('');
+  if (i >= 0 && i < ACTS.length) $('#demo-say').textContent = ACTS[i].say;
+}
+
+function onDemoEvent(e) {
+  if (e.type === 'led') {
+    const [r, g, b] = e.rgb, on = r + g + b > 0;
+    $('#demo-led').style.background = on ? `rgb(${r},${g},${b})` : '';
+    $('#demo-led-txt').textContent = on ? `luce ${r}, ${g}, ${b}` : 'luce spenta';
+  } else if (e.type === 'sensor' && e.distance !== undefined) {
+    $('#demo-dist').textContent = `distanza: ${e.distance} cm`;
+  }
+}
+
+$('#demo-start').onclick = async () => {
+  if (demo || !bridge.connected) return;
+  const robot = new RealRobot(bridge, state.profile.taratura);
+  robot.onEvent(onDemoEvent);
+  const ctrl = new AbortController();
+  demo = { ctrl, robot };
+  refreshDemo();
+  demo.done = runDemo(robot, ctrl.signal, { onAct: setDemoAct, onInfo: (t) => { $('#demo-info').textContent = t; } })
+    .then(() => { setDemoAct(ACTS.length); $('#demo-say').textContent = 'Fine dello spettacolo! Applausi!'; })
+    .catch((e) => {
+      if (ctrl.signal.aborted) { $('#demo-say').textContent = 'Spettacolo interrotto.'; return; }
+      $('#demo-say').textContent = 'Ops, qualcosa non va.';
+      $('#demo-info').textContent = e?.message ?? String(e);
+    })
+    .finally(() => { demo = null; if (state.screen === 'demo') refreshDemo(); });
+};
+$('#demo-stop').onclick = () => stopDemo();
+
+async function stopDemo() {
+  if (!demo) return;
+  const d = demo;
+  d.ctrl.abort();
+  try { await d.robot.emergencyStop(); } catch { /* scollegata */ }
+  await Promise.race([d.done, new Promise(r => setTimeout(r, 1000))]);
+  try { await d.robot.head(90); } catch { /* */ }
+}
 
 // ------------------------------------------------------------------ Laboratorio «Come funziona la macchinina»
 
