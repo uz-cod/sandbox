@@ -325,3 +325,7 @@ LyraWebApplication/LyraWebApplication/App_Data/Custom*
 
 #Pubblicazione BackupManager
 /LyraBackupManager/app.publish
+
+# RoboLuki: output di pubblicazione e pacchetti Velopack
+AI/RoboLuki/publish/
+AI/RoboLuki/Releases/

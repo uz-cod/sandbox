@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoboLuki</title>
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<script src="lib/blockly/blockly_compressed.js"></script>
+<script src="lib/blockly/blocks_compressed.js"></script>
+<script src="lib/blockly/javascript_compressed.js"></script>
+<script src="lib/blockly/msg/it.js"></script>
+</head>
+<body>
+
+<header class="topbar" id="topbar">
+  <button class="btn ghost" id="btn-back" hidden>‹ <span id="back-label">Home</span></button>
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFB547" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="8" width="16" height="10" rx="2"/><circle cx="8" cy="20" r="1.5"/><circle cx="16" cy="20" r="1.5"/><path d="M12 8V4M9 4h6"/></svg>
+    <span class="brand-name">RoboLuki</span>
+  </div>
+  <div class="title-block" id="title-block" hidden>
+    <span class="eyebrow" id="title-eyebrow"></span>
+    <button class="title-text" id="title-text" type="button"></button>
+  </div>
+
+  <div class="editor-tools" id="libera-tools" hidden>
+    <button class="btn ghost" id="btn-progetti">I miei progetti</button>
+    <button class="btn ghost" id="btn-esporta">Esporta file</button>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="seg" id="mode-switch" hidden role="group" aria-label="Dove eseguire il programma">
+    <button type="button" data-mode="sim" class="on">Simulatore</button>
+    <button type="button" data-mode="real">Macchinina vera</button>
+  </div>
+
+  <div class="status" id="robot-status"><span class="dot"></span><span class="label">Macchinina non collegata</span></div>
+
+  <div class="editor-tools" id="run-tools" hidden>
+    <button class="btn go" id="btn-run">▶ Avvia</button>
+    <button class="btn stop" id="btn-stop">■ Ferma</button>
+    <button class="btn verify" id="btn-verify" hidden>✓ Verifica missione</button>
+  </div>
+
+  <button class="btn ghost icon" id="btn-papa" aria-label="Modalità papà" title="Modalità papà"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+</header>
+
+<div class="update-bar" id="update-bar" hidden></div>
+
+<!-- HOME -->
+<main class="screen" id="scr-home">
+  <div class="page">
+    <section class="hello">
+      <svg class="robo-face big" viewBox="0 0 120 120" aria-hidden="true"><use href="#robo"/></svg>
+      <div>
+        <h1 id="hello-title">Ciao! Cosa facciamo oggi?</h1>
+        <p>Sono RoboLuki. Puoi affrontare la prossima missione oppure inventare un programma tutto tuo.</p>
+      </div>
+    </section>
+    <section class="cards2">
+      <button class="card big primary" id="card-missioni" type="button">
+        <div class="card-head"><span class="ico blue"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1F4FA8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h11l-1.5 4L15 12H4"/></svg></span>
+          <span><b class="card-title">Missioni</b><span class="muted">Compiti da risolvere, uno dopo l'altro</span></span></div>
+        <div class="progress-row"><span class="muted">Completate</span><b id="home-progress-label">0 di 10</b></div>
+        <div class="bar"><div id="home-progress-bar"></div></div>
+        <div class="next"><span class="pill">PROSSIMA</span><span class="next-txt"><b id="home-next-title"></b><span class="muted" id="home-next-concept"></span></span><span class="btn blue">Continua ›</span></div>
+      </button>
+      <div class="card big">
+        <div class="card-head"><span class="ico amber"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#A55A00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg></span>
+          <span><b class="card-title">Libera</b><span class="muted">Crea quello che vuoi, salva e riapri i tuoi progetti</span></span></div>
+        <span class="muted">I miei progetti recenti</span>
+        <div class="proj-list" id="home-projects"></div>
+        <div class="row"><button class="btn dark" id="btn-nuovo">+ Nuovo progetto</button><button class="btn line" id="btn-importa">Apri da file…</button></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="row baseline"><h2>Il mio quaderno da ingegnere</h2><span class="muted">Le abilità che hai dimostrato nelle missioni</span></div>
+      <div class="chips" id="home-skills"></div>
+    </section>
+  </div>
+</main>
+
+<!-- MAPPA MISSIONI -->
+<main class="screen" id="scr-missioni" hidden>
+  <div class="page">
+    <h1>Le tue missioni</h1>
+    <p class="muted lead">Ogni missione è un compito: componi i blocchi, prova nel simulatore e premi «Verifica missione». Quando la superi si sblocca la successiva. Tutti i blocchi sono sempre disponibili.</p>
+    <div class="mission-grid" id="mission-grid"></div>
+  </div>
+</main>
+
+<!-- EDITOR (missione e libera) -->
+<main class="screen editor" id="scr-editor" hidden>
+  <section class="ws-col">
+    <div id="blockly"></div>
+    <div class="console" id="console" aria-live="polite"><span class="console-title">MESSAGGI</span><div id="console-lines"></div></div>
+  </section>
+  <aside class="side">
+    <div class="mission-card" id="mission-card" hidden>
+      <svg class="robo-face" viewBox="0 0 120 120" aria-hidden="true"><use href="#robo"/></svg>
+      <div class="mc-body">
+        <p id="mc-text"></p>
+        <ul id="mc-goals"></ul>
+        <button class="linklike" id="mc-scheda" type="button"></button>
+      </div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="sim" class="on">Simulatore</button>
+      <button role="tab" data-tab="grafico">Grafico</button>
+      <button role="tab" data-tab="codice">Codice Arduino</button>
+      <button role="tab" data-tab="camera">Camera</button>
+    </div>
+    <div class="tab-panel" data-panel="sim">
+      <div class="row between"><label class="small">Ambiente <select id="scene-select"></select></label><span class="small muted" id="sim-info"></span></div>
+      <canvas id="sim-canvas" width="840" height="560" aria-label="Simulatore visto dall'alto"></canvas>
+    </div>
+    <div class="tab-panel" data-panel="grafico" hidden>
+      <canvas id="plot-canvas" width="840" height="520" aria-label="Grafico dei sensori"></canvas>
+      <p class="small muted">Linea verde: distanza (cm). Sotto: i tre sensori di linea (0–1023). Ultimi 15 secondi.</p>
+    </div>
+    <div class="tab-panel" data-panel="codice" hidden>
+      <p class="small muted">Lo stesso programma, scritto come lo scriveresti nell'Arduino IDE.</p>
+      <pre class="code" id="arduino-code"></pre>
+    </div>
+    <div class="tab-panel" data-panel="camera" hidden>
+      <div class="camera" id="camera-box"><span>La camera funziona solo con la macchinina vera collegata.</span></div>
+    </div>
+    <div class="sensors">
+      <div class="sensor teal"><span class="s-label">Distanza</span><span class="s-val" id="s-dist">–</span><span class="s-pin">Trig D13 · Echo D12</span></div>
+      <div class="sensor"><span class="s-label">Linea S · C · D</span><span class="s-val sm" id="s-line">–</span><span class="s-pin">A0 · A1 · A2</span></div>
+      <div class="sensor"><span class="s-label">Motori S · D</span><span class="s-val sm" id="s-motors">0 · 0</span><span class="s-pin">PWM D5 · D6</span></div>
+      <div class="sensor"><span class="s-label">Luce</span><span class="s-val sm" id="s-led"><span class="led-dot"></span>spenta</span><span class="s-pin">LED D4</span></div>
+    </div>
+  </aside>
+</main>
+
+<!-- MODALI -->
+<div class="modal-back" id="modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head"><h2 id="modal-title"></h2><button class="btn line icon" id="modal-close" aria-label="Chiudi">✕</button></div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<input type="file" id="file-input" accept=".roboluki,.json" hidden>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="robo" viewBox="0 0 120 120"><rect x="22" y="30" width="76" height="60" rx="16" fill="#1B2230"/><rect x="34" y="44" width="52" height="28" rx="10" fill="#2C3546"/><circle cx="48" cy="58" r="7" fill="#FFB547"/><circle cx="72" cy="58" r="7" fill="#FFB547"/><path d="M60 30V16" stroke="#1B2230" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="13" r="6" fill="#E0533D"/><rect x="30" y="92" width="18" height="10" rx="4" fill="#1B2230"/><rect x="72" y="92" width="18" height="10" rx="4" fill="#1B2230"/><path d="M50 80q10 6 20 0" stroke="#FFB547" stroke-width="3" fill="none" stroke-linecap="round"/></symbol>
+</svg>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
