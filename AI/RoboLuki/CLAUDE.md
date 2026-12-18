@@ -75,7 +75,7 @@ Le app installate la trovano al controllo successivo (all'avvio e ogni 30 min, s
 - TCP 192.168.4.1:100. L'ESP32 inoltra i byte alla seriale dell'UNO (9600 baud).
 - Heartbeat: l'ESP32 invia `{Heartbeat}` ~ogni secondo; va rispedito, altrimenti chiude e ferma i motori.
 - Comandi JSON; **`H` deve essere una stringa**. Risposte `{H_ok}`, `{H_true}`, `{H_false}`, `{H_<numero>}`, `{ok}`.
-- Camera: `http://192.168.4.1:81/stream` (verificato), `/capture` foto singola; `/stream` e `:81/` danno 404. Lo stream
+- Camera: `http://192.168.4.1:81/stream` (verificato sulla macchinina vera con la 0.1.7: video ok tramite CameraHub), `/capture` foto singola; `/stream` e `:81/` danno 404. Lo stream
   **non è MJPEG standard**: ogni parte è `Len: N\r\n` + JPEG, senza boundary → il browser non lo mostra direttamente. Interruttore S1 su **Cam** per il Wi-Fi.
   Accetta un solo spettatore: l'app ELEGOO sul telefono va chiusa. Nella pagina `attachCamera`/`detachCamera` (app.js):
   uscendo da una schermata si svuota `src` prima di togliere l'immagine.
@@ -130,5 +130,9 @@ Note:
   devono restare sincroni, altrimenti «numero a caso» restituisce una Promise.
 
 ## Idee aperte
+
+- Dati in `%LocalAppData%\RoboLuki\dati` = dentro la cartella di installazione Velopack: una disinstallazione li cancella.
+  Spostarli fuori (es. `%LocalAppData%\RoboLuki-dati`) con copia automatica.
+- Un'istanza può restare viva dopo la chiusura della finestra (visto il 18/12): allora gli aggiornamenti non partono.
 
 - Firmware UNO esteso con «gira di N gradi» col giroscopio e retromarcia con curva.
