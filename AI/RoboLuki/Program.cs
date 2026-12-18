@@ -11,9 +11,12 @@ using Velopack;
 // Velopack deve partire per primo: gestisce installazione, disinstallazione e aggiornamenti.
 VelopackApp.Build().Run();
 
-var appData = Environment.GetEnvironmentVariable("ROBOLUKI_DATA")
-              ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RoboLuki");
+// Dati fuori dalla cartella di installazione (Velopack la cancella alla disinstallazione): vedi DataMigration.
+var appData = Environment.GetEnvironmentVariable("ROBOLUKI_DATA") ?? DataMigration.DefaultBase;
 Directory.CreateDirectory(appData);
+var migration = Environment.GetEnvironmentVariable("ROBOLUKI_DATA") is null
+    ? DataMigration.MigrateLegacy(appData, DataMigration.LegacyData)
+    : null;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -101,6 +104,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
 {
     app.Logger.LogInformation("RoboLuki {Version} avviato su {Url}, dati in {Dir}",
         app.Services.GetRequiredService<UpdateService>().Status.Current, url, appData);
+    if (migration is not null) app.Logger.LogInformation("{Migration}", migration);
     if (app.Configuration.GetValue("OpenBrowser", true))
         BrowserLauncher.Open(url, appData, app.Logger);
 });

@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace RoboLuki.Storage;
 
 /// <summary>
-/// Dati dell'utente su disco, in <c>%LocalAppData%\RoboLuki\dati</c>: sopravvivono agli aggiornamenti
+/// Dati dell'utente su disco, in <c>%LocalAppData%\RoboLuki-dati\dati</c>: sopravvivono agli aggiornamenti
 /// dell'app e alla pulizia del browser. Documenti JSON opachi (il contenuto lo decide la pagina):
 /// <c>profilo.json</c>, <c>missioni.json</c> e un file per progetto in <c>progetti\</c>.
 /// </summary>

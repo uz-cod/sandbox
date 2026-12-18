@@ -22,13 +22,16 @@ dati personali nei file.
     errore, primi byte) → scritta sopra il video; `/api/camera/test` → «Prova la camera» nella modalità Papà.
   - `Web/BrowserHub.cs` — WebSocket `/ws`: comandi dalla pagina, stato collegamento; quando l'ultima
     finestra si chiude manda N:100 e (se `ExitWhenBrowserClosed`) chiude l'app dopo 8 s.
-  - `Storage/DataStore.cs` — dati in `%LocalAppData%\RoboLuki\dati` (profilo, missioni, `progetti/*.json`,
-    cestino). `ROBOLUKI_DATA` sostituisce la cartella (test).
+  - `Storage/DataStore.cs` — dati in `%LocalAppData%\RoboLuki-dati\dati` (profilo, missioni, `progetti/*.json`,
+    cestino). `ROBOLUKI_DATA` sostituisce la cartella base (test).
+  - `Storage/DataMigration.cs` — la base `%LocalAppData%\RoboLuki-dati` (dati, log, profilo Edge) sta FUORI da
+    `%LocalAppData%\RoboLuki`, che è la cartella di Velopack e viene cancellata alla disinstallazione. Al primo avvio
+    copia `RoboLuki\dati` (versioni ≤ 0.1.7) se nella nuova cartella non ci sono ancora; la vecchia resta come copia.
   - `Updates/UpdateService.cs` — Velopack + GitHub Releases, canale `roboluki`. Controlla 5 s dopo l'avvio, ogni 30 min
     e con «Controlla adesso» (Papà, `POST /api/update/check`), anche con un aggiornamento già pronto (se ne esce uno più
     nuovo scarica quello). Un solo installatore, registrato su `ApplicationStopping` con l'ultima versione scaricata.
     Senza Internet (Wi-Fi della macchinina) lo stato è `offline`.
-  - `Desktop/` — apertura di Edge `--app` con profilo dedicato; log su file (`%LocalAppData%\RoboLuki\log`).
+  - `Desktop/` — apertura di Edge `--app` con profilo dedicato; log su file (`%LocalAppData%\RoboLuki-dati\log`).
 - `wwwroot/` — frontend statico, **nessuna risorsa esterna** (deve funzionare sul Wi-Fi della macchinina, senza Internet).
   - `js/blocks.js` blocchi + toolbox + tema + generatore JS async (`await robot.x()`), `compile()`.
   - `js/runtime.js` esecuzione con stop (AbortController), evidenziazione blocco, `runFast` per le verifiche.
@@ -131,8 +134,6 @@ Note:
 
 ## Idee aperte
 
-- Dati in `%LocalAppData%\RoboLuki\dati` = dentro la cartella di installazione Velopack: una disinstallazione li cancella.
-  Spostarli fuori (es. `%LocalAppData%\RoboLuki-dati`) con copia automatica.
 - Un'istanza può restare viva dopo la chiusura della finestra (visto il 18/12): allora gli aggiornamenti non partono.
 
 - Firmware UNO esteso con «gira di N gradi» col giroscopio e retromarcia con curva.
