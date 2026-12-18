@@ -790,11 +790,22 @@ $('#btn-papa').onclick = () => {
   }
 };
 
+function updateText(u) {
+  if (!u) return '';
+  const when = u.lastCheck ? ` (controllato alle ${new Date(u.lastCheck).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })})` : '';
+  switch (u.state) {
+    case 'pronto': return `pronta la ${esc(u.newVersion)}: si installa quando chiudi RoboLuki${when}`;
+    case 'download': return `scarico la ${esc(u.newVersion)}…`;
+    case 'sviluppo': return 'non installata (sviluppo)';
+    case 'offline': return `Internet non raggiungibile${when}: per aggiornare collega il PC al Wi-Fi di casa`;
+    default: return u.lastCheck ? `nessun aggiornamento${when}` : 'controllo in corso…';
+  }
+}
+
 async function openPapa() {
   state.info = await api.info().catch(() => state.info);
   const t = state.profile.taratura, u = state.info?.update;
-  const upd = !u ? '' : u.state === 'pronto' ? `pronta la ${esc(u.newVersion)} (si installa alla chiusura)`
-    : u.state === 'download' ? `scarico la ${esc(u.newVersion)}…` : u.state === 'sviluppo' ? 'non installata (sviluppo)' : 'nessun aggiornamento';
+  const upd = updateText(u);
   openModal('Modalità papà', `
     <div class="row"><label class="field" style="flex:1">Nome<input id="pp-nome" value="${esc(state.profile.nome)}" maxlength="30"></label></div>
     <h2>Taratura della macchinina vera</h2>
@@ -813,7 +824,8 @@ async function openPapa() {
     <div class="row"><label class="field">Sblocca fino alla missione<select id="pp-unlock">${MISSIONS.map((m, i) => `<option value="${i}">${i + 1} · ${esc(m.title)}</option>`).join('')}</select></label>
       <button class="btn line" id="pp-unlock-go" style="margin-top:22px">Sblocca</button>
       <button class="btn danger" id="pp-reset" style="margin-top:22px">Azzera i progressi</button></div>
-    <p class="small muted">RoboLuki ${esc(state.info?.version ?? '')} · aggiornamenti: ${upd} · macchinina: ${esc(state.info?.robot?.endpoint ?? '')}</p>
+    <p class="small muted">RoboLuki ${esc(state.info?.version ?? '')} · aggiornamenti: <span id="pp-upd">${upd}</span> · macchinina: ${esc(state.info?.robot?.endpoint ?? '')}
+      <button class="linklike" id="pp-upd-check" type="button">Controlla adesso</button></p>
     <div class="row"><button class="btn blue" id="pp-save">Salva e chiudi</button></div>`);
   const read = () => ({
     msPerDeg: Math.max(1, Number($('#pp-ms').value) || 6),
@@ -830,6 +842,19 @@ async function openPapa() {
     if (!bridge.connected) { $('#pp-slow').textContent = 'Macchinina non collegata'; return; }
     const r = new RealRobot(bridge, read());
     await r.move('avanti', 1); await r.sleep(2000); await r.stop();
+  };
+  $('#pp-upd-check').onclick = async () => {
+    $('#pp-upd').textContent = 'controllo…';
+    await fetch('/api/update/check', { method: 'POST' });
+    // il controllo (ed eventuale download) prende qualche secondo: si aggiorna la scritta finché cambia
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const info = await api.info().catch(() => null);
+      if (!info || !$('#pp-upd')) return;
+      state.info = info;
+      $('#pp-upd').innerHTML = updateText(info.update);
+      if (info.update.state !== 'download' && info.update.lastCheck && Date.now() - new Date(info.update.lastCheck) < 15000) break;
+    }
   };
   $('#pp-cam').onclick = async () => {
     $('#pp-cam-out').textContent = 'Provo…';

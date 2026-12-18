@@ -24,7 +24,10 @@ dati personali nei file.
     finestra si chiude manda N:100 e (se `ExitWhenBrowserClosed`) chiude l'app dopo 8 s.
   - `Storage/DataStore.cs` — dati in `%LocalAppData%\RoboLuki\dati` (profilo, missioni, `progetti/*.json`,
     cestino). `ROBOLUKI_DATA` sostituisce la cartella (test).
-  - `Updates/UpdateService.cs` — Velopack + GitHub Releases, canale `roboluki`; scarica e applica alla chiusura.
+  - `Updates/UpdateService.cs` — Velopack + GitHub Releases, canale `roboluki`. Controlla 5 s dopo l'avvio, ogni 30 min
+    e con «Controlla adesso» (Papà, `POST /api/update/check`), anche con un aggiornamento già pronto (se ne esce uno più
+    nuovo scarica quello). Un solo installatore, registrato su `ApplicationStopping` con l'ultima versione scaricata.
+    Senza Internet (Wi-Fi della macchinina) lo stato è `offline`.
   - `Desktop/` — apertura di Edge `--app` con profilo dedicato; log su file (`%LocalAppData%\RoboLuki\log`).
 - `wwwroot/` — frontend statico, **nessuna risorsa esterna** (deve funzionare sul Wi-Fi della macchinina, senza Internet).
   - `js/blocks.js` blocchi + toolbox + tema + generatore JS async (`await robot.x()`), `compile()`.

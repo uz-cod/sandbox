@@ -70,6 +70,7 @@ var api = app.MapGroup("/api");
 
 api.MapGet("/camera/test", async (CameraHub camera, CancellationToken ct) => Results.Json(await camera.TestAsync(ct)));
 api.MapGet("/camera/status", (CameraHub camera) => Results.Json(camera.Status()));
+api.MapPost("/update/check", (UpdateService updates) => { updates.CheckNow(); return Results.Ok(); });
 
 api.MapGet("/info", (UpdateService updates, RobotConnection robot) => Results.Ok(new
 {

@@ -13,20 +13,29 @@ public sealed class UpdateOptionsConfig
 }
 
 /// <summary>Stato degli aggiornamenti, mostrato dalla pagina.</summary>
-public sealed record UpdateStatus(string Current, string State, string? NewVersion, string? Notes);
+/// <param name="State">nessuno · download · pronto · offline (Internet non raggiungibile) · sviluppo</param>
+/// <param name="LastCheck">ora dell'ultimo controllo riuscito o fallito (locale)</param>
+public sealed record UpdateStatus(string Current, string State, string? NewVersion, string? Notes,
+    DateTimeOffset? LastCheck = null, string? LastError = null);
 
 /// <summary>
 /// Controlla le GitHub Release all'avvio e poi periodicamente (solo se l'app è installata con
 /// Velopack e c'è Internet: sul Wi-Fi della macchinina il controllo fallisce in silenzio).
 /// Un aggiornamento scaricato si installa quando RoboLuki viene chiuso: alla riapertura è già nuovo.
 /// </summary>
-public sealed class UpdateService(Microsoft.Extensions.Options.IOptions<UpdateOptionsConfig> options, ILogger<UpdateService> log)
+public sealed class UpdateService(Microsoft.Extensions.Options.IOptions<UpdateOptionsConfig> options,
+    IHostApplicationLifetime lifetime, ILogger<UpdateService> log)
     : BackgroundService
 {
     private readonly UpdateOptionsConfig _opt = options.Value;
     private volatile UpdateStatus _status = new(CurrentVersion(), "nessuno", null, null);
 
     public UpdateStatus Status => _status;
+
+    // «Controlla adesso» dalla modalità Papà: sveglia il ciclo senza aspettare i 30 minuti.
+    private readonly SemaphoreSlim _wake = new(0, 1);
+    private VelopackAsset? _pending;   // ultima versione scaricata: si installa alla chiusura
+    public void CheckNow() { if (_wake.CurrentCount == 0) _wake.Release(); }
 
     private static string CurrentVersion() =>
         typeof(UpdateService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
@@ -51,39 +60,58 @@ public sealed class UpdateService(Microsoft.Extensions.Options.IOptions<UpdateOp
             return;
         }
 
+        // Un solo installatore, registrato alla chiusura con la versione più recente scaricata.
+        lifetime.ApplicationStopping.Register(() =>
+        {
+            var pending = _pending;
+            if (pending is null) return;
+            try
+            {
+                mgr.WaitExitThenApplyUpdates(pending, silent: true, restart: false);
+                log.LogInformation("Alla chiusura installo la {Version}", pending.Version);
+            }
+            catch (Exception ex) { log.LogWarning(ex, "Installazione dell'aggiornamento non avviata"); }
+        });
+
         await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
         while (!stoppingToken.IsCancellationRequested)
         {
-            if (_status.State != "pronto")
+            try
             {
-                try
+                // Si controlla anche con un aggiornamento già pronto: se nel frattempo è uscita una versione
+                // più nuova, si scarica quella (prima restava la vecchia fino al riavvio).
+                var info = await mgr.CheckForUpdatesAsync();
+                var version = info?.TargetFullRelease.Version.ToString();
+                if (info is not null && !(_status.State == "pronto" && _status.NewVersion == version))
                 {
-                    var info = await mgr.CheckForUpdatesAsync();
-                    if (info is not null)
-                    {
-                        var version = info.TargetFullRelease.Version.ToString();
-                        _status = _status with { State = "download", NewVersion = version };
-                        log.LogInformation("Scarico l'aggiornamento {Version}", version);
-                        await mgr.DownloadUpdatesAsync(info, cancelToken: stoppingToken);
-                        // Installa appena RoboLuki si chiude, senza riavviarlo.
-                        mgr.WaitExitThenApplyUpdates(info.TargetFullRelease, silent: true, restart: false);
-                        _status = _status with
-                        {
-                            State = "pronto",
-                            Notes = info.TargetFullRelease.NotesMarkdown,
-                        };
-                        log.LogInformation("Aggiornamento {Version} pronto", version);
-                    }
+                    _status = _status with { State = "download", NewVersion = version, LastCheck = DateTimeOffset.Now, LastError = null };
+                    log.LogInformation("Scarico l'aggiornamento {Version}", version);
+                    await mgr.DownloadUpdatesAsync(info, cancelToken: stoppingToken);
+                    _pending = info.TargetFullRelease;   // si installa quando RoboLuki si chiude
+                    _status = _status with { State = "pronto", Notes = info.TargetFullRelease.NotesMarkdown };
+                    log.LogInformation("Aggiornamento {Version} pronto", version);
                 }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception ex)
+                else
                 {
-                    // Tipico sul Wi-Fi ELEGOO: niente Internet. Si riprova più tardi.
-                    log.LogInformation("Controllo aggiornamenti non riuscito: {Message}", ex.Message);
-                    if (_status.State == "download") _status = _status with { State = "nessuno" };
+                    _status = _status with
+                    {
+                        State = _status.State == "pronto" ? "pronto" : "nessuno",
+                        LastCheck = DateTimeOffset.Now, LastError = null,
+                    };
                 }
             }
-            try { await Task.Delay(TimeSpan.FromMinutes(_opt.CheckEveryMinutes), stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex)
+            {
+                // Tipico sul Wi-Fi ELEGOO: niente Internet. Si riprova più tardi.
+                log.LogInformation("Controllo aggiornamenti non riuscito: {Message}", ex.Message);
+                _status = _status with
+                {
+                    State = _status.State == "pronto" ? "pronto" : "offline",
+                    LastCheck = DateTimeOffset.Now, LastError = ex.Message,
+                };
+            }
+            try { await _wake.WaitAsync(TimeSpan.FromMinutes(_opt.CheckEveryMinutes), stoppingToken); }
             catch (OperationCanceledException) { break; }
         }
     }
