@@ -324,7 +324,7 @@ public sealed class CameraHub(IOptions<RobotOptions> robot, IConfiguration confi
         }
     }
 
-    /// <summary>Prova degli indirizzi (modalità Papà). Quello usato in questo momento dal video non si riprova:
+    /// <summary>Prova degli indirizzi (Impostazioni). Quello usato in questo momento dal video non si riprova:
     /// la camera ne serve uno alla volta e la prova risulterebbe falsamente «senza risposta».</summary>
     public async Task<object> TestAsync(CancellationToken ct)
     {

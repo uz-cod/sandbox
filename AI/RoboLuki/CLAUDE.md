@@ -19,7 +19,7 @@ dati personali nei file.
     poi le foto singole di `Robot:CameraCaptureUrl` (default `/capture`). Ogni richiesta ha **`Connection: close`**: l'ESP32
     ha ~10 socket lwIP in tutto e le connessioni keep-alive parcheggiate da .NET li esaurivano (la camera chiudeva subito
     ogni richiesta: «An error occurred while sending the request»). `/api/camera/status` (stato, fps,
-    errore, primi byte) → scritta sopra il video; `/api/camera/test` → «Prova la camera» nella modalità Papà.
+    errore, primi byte) → scritta sopra il video; `/api/camera/test` → «Prova la camera» nelle Impostazioni.
   - `Web/BrowserHub.cs` — WebSocket `/ws`: comandi dalla pagina, stato collegamento; quando l'ultima
     finestra si chiude manda N:100 e (se `ExitWhenBrowserClosed`) chiude l'app dopo 8 s.
   - `Storage/DataStore.cs` — dati in `%LocalAppData%\RoboLuki-dati\dati` (profilo, missioni, `progetti/*.json`,
@@ -28,7 +28,7 @@ dati personali nei file.
     `%LocalAppData%\RoboLuki`, che è la cartella di Velopack e viene cancellata alla disinstallazione. Al primo avvio
     copia `RoboLuki\dati` (versioni ≤ 0.1.7) se nella nuova cartella non ci sono ancora; la vecchia resta come copia.
   - `Updates/UpdateService.cs` — Velopack + GitHub Releases, canale `roboluki`. Controlla 5 s dopo l'avvio, ogni 30 min
-    e con «Controlla adesso» (Papà, `POST /api/update/check`), anche con un aggiornamento già pronto (se ne esce uno più
+    e con «Controlla adesso» (Impostazioni, `POST /api/update/check`), anche con un aggiornamento già pronto (se ne esce uno più
     nuovo scarica quello). Un solo installatore, registrato su `ApplicationStopping` con l'ultima versione scaricata.
     Senza Internet (Wi-Fi della macchinina) lo stato è `offline`.
   - `Desktop/` — apertura di Edge `--app` con profilo dedicato; log su file (`%LocalAppData%\RoboLuki-dati\log`).
@@ -106,8 +106,8 @@ Note:
 - N:104 è nel PDF ma non nel firmware. Linea se 250 ≤ v ≤ 850; > 950 su tutti = sollevata.
 - **N:5, N:7, N:8 cambiano `Functional_Mode`** e interrompono il moto: `RealRobot` rimanda l'ultimo comando
   di moto. N:21, N:22, N:23 non cambiano modalità.
-- «gira di N gradi» è a tempo: N:3 a `taratura.turnSpeed` per `gradi × taratura.msPerDeg` (Taratura nella
-  modalità Papà, con «Prova 360°"). A programma finito i motori si fermano sempre.
+- «gira di N gradi» è a tempo: N:3 a `taratura.turnSpeed` per `gradi × taratura.msPerDeg` (Taratura nelle
+  Impostazioni, con «Prova 360°"). A programma finito i motori si fermano sempre.
 - A ogni «Avvia» sulla macchinina vera: N:100 (tutto fermo, luce spenta) + N:5 testa a 90°, poi il programma.
 - Velocità: nei blocchi è un menu (piano 80, normale 120, veloce 180, massima 255; ruote anche 0) con i cm/s del
   simulatore nell'etichetta («normale ≈ 30 cm/s (120)»; `SPEED_CM_PER_UNIT` = 0,25 in blocks.js) come valore
@@ -126,7 +126,8 @@ Note:
 - **Spettacolo**: dalla Home, solo con la macchinina vera collegata.
 - **Telecomando**: dalla Home, guida manuale con camera, solo con la macchinina vera.
 - **Laboratorio** «Come funziona la macchinina»: dalla Home o dalle schede delle missioni.
-- **Papà** (PIN): nome, taratura, sblocco/azzeramento missioni, versione e stato aggiornamenti.
+- **Impostazioni** (ingranaggio in alto a destra, senza PIN): nome, taratura, prova camera, sblocco/azzeramento
+  missioni, versione e aggiornamenti.
 
 ## Note sul generatore
 

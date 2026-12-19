@@ -32,7 +32,7 @@ public sealed class UpdateService(Microsoft.Extensions.Options.IOptions<UpdateOp
 
     public UpdateStatus Status => _status;
 
-    // «Controlla adesso» dalla modalità Papà: sveglia il ciclo senza aspettare i 30 minuti.
+    // «Controlla adesso» dalle Impostazioni: sveglia il ciclo senza aspettare i 30 minuti.
     private readonly SemaphoreSlim _wake = new(0, 1);
     private VelopackAsset? _pending;   // ultima versione scaricata: si installa alla chiusura
     public void CheckNow() { if (_wake.CurrentCount == 0) _wake.Release(); }

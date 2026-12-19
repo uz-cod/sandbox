@@ -30,7 +30,7 @@ const api = {
   async info() { return (await fetch('/api/info')).json(); },
 };
 
-const DEFAULT_PROFILE = { nome: '', pin: '', taratura: { msPerDeg: 6, turnSpeed: 150, minSpeed: 70, swapLR: false }, sbloccate: [] };
+const DEFAULT_PROFILE = { nome: '', taratura: { msPerDeg: 6, turnSpeed: 150, minSpeed: 70, swapLR: false }, sbloccate: [] };
 const state = {
   profile: structuredClone(DEFAULT_PROFILE),
   progress: { completate: {}, lavoro: {}, tentativi: {}, scoperti: [] },
@@ -499,7 +499,7 @@ function attachCamera(box, ok, offText = 'La camera si accende con la macchinina
       msg.hidden = live;
       if (!live) {
         msg.textContent = st.error
-          ? `La camera non risponde (${st.error}). Controlla che l’interruttore sulla scheda sia su «Cam» e che l’app ELEGOO sul telefono sia chiusa. Nella modalità Papà c’è «Prova la camera».`
+          ? `La camera non risponde (${st.error}). Controlla che l’interruttore sulla scheda sia su «Cam» e che l’app ELEGOO sul telefono sia chiusa. Nelle Impostazioni (l’ingranaggio in alto a destra) c’è «Prova la camera».`
           : 'Collego la camera…';
       }
     } catch { /* RoboLuki non risponde: ci riprova */ }
@@ -776,19 +776,10 @@ function confirmBox(title, text, onYes) {
   $('#cf-no').onclick = closeModal;
 }
 
-// ------------------------------------------------------------------ Modalità Papà
+// ------------------------------------------------------------------ Impostazioni
+// Aperte a tutti (niente PIN): non ci sono dati delicati e Luca può guardare la taratura.
 
-$('#btn-papa').onclick = () => {
-  if (!state.profile.pin) {
-    askText('Modalità papà', 'Scegli un PIN di 4 cifre (serve per entrare qui)', '', async (pin) => {
-      if (!/^\d{4}$/.test(pin)) { alertBox('PIN non valido', 'Servono 4 cifre.'); return; }
-      state.profile.pin = pin; await saveProfile(); openPapa();
-    });
-  } else {
-    askText('Modalità papà', 'PIN', '', (pin) => pin === state.profile.pin ? openPapa() : alertBox('PIN sbagliato', 'Riprova.'));
-    $('#ask-input').type = 'password';
-  }
-};
+$('#btn-impostazioni').onclick = () => openImpostazioni();
 
 function updateText(u) {
   if (!u) return '';
@@ -802,11 +793,11 @@ function updateText(u) {
   }
 }
 
-async function openPapa() {
+async function openImpostazioni() {
   state.info = await api.info().catch(() => state.info);
   const t = state.profile.taratura, u = state.info?.update;
   const upd = updateText(u);
-  openModal('Modalità papà', `
+  openModal('Impostazioni', `
     <div class="row"><label class="field" style="flex:1">Nome<input id="pp-nome" value="${esc(state.profile.nome)}" maxlength="30"></label></div>
     <h2>Taratura della macchinina vera</h2>
     <div class="row">
@@ -911,6 +902,7 @@ window.addEventListener('resize', () => Blockly.svgResize(workspace));
 (async function start() {
   const [profile, progress] = await Promise.all([api.doc('profilo'), api.doc('missioni')]);
   if (profile) state.profile = { ...structuredClone(DEFAULT_PROFILE), ...profile, taratura: { ...DEFAULT_PROFILE.taratura, ...profile.taratura } };
+  delete state.profile.pin;   // il PIN delle versioni ≤ 0.1.9 non serve più: sparisce al prossimo salvataggio
   if (progress) state.progress = { completate: {}, lavoro: {}, tentativi: {}, scoperti: [], ...progress };
   await pollInfo();
   setInterval(pollInfo, 120000);
