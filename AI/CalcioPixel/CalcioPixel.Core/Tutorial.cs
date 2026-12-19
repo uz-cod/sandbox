@@ -13,8 +13,15 @@ public sealed partial class Tutorial
     public enum Lesson { Move, Pass, Shot, Curl, LongBall, Showpiece, Tackle, Penalty, Surprises }
 
     public static readonly Lesson[] Lessons = Enum.GetValues<Lesson>();
-    /// <summary>Seconds each scene runs before moving on by itself.</summary>
-    private static readonly float[] Durations = [4.5f, 5f, 5f, 5f, 5.5f, 6.5f, 5f, 5.5f, TeaserLength];
+    /// <summary>
+    /// Seconds each scene stands still at the start, so the caption can be read before anything moves.
+    /// </summary>
+    public const float Lead = 1.2f;
+    /// <summary>
+    /// Seconds each scene runs before moving on by itself: the lead, the scripted action, and time to
+    /// watch how it ends (testers found the first version too quick to follow).
+    /// </summary>
+    private static readonly float[] Durations = [Lead + 5f, Lead + 5.5f, Lead + 5.5f, Lead + 5.5f, Lead + 6f, Lead + 7f, Lead + 5.5f, Lead + 6f, TeaserLength];
 
     public int Step { get; private set; }
     public float Time { get; private set; }
@@ -161,6 +168,7 @@ public sealed partial class Tutorial
     {
         if (Current == Lesson.Surprises) { TickTeaser(dt); return; }
         Time += dt;
+        if (Time < Lead) return;   // the scene holds still while the caption is read
         var b = Script();
         Match.Step(b, Buttons.None);
         Match.Events &= ~Sfx.Whistle;   // no whistles on every scene change
@@ -171,7 +179,7 @@ public sealed partial class Tutorial
     {
         var c = Us.Human!;
         var me = c.Controlled;
-        float t = Time;
+        float t = Time - Lead;
         switch (Current)
         {
             case Lesson.Move:

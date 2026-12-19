@@ -81,4 +81,29 @@ public class TutorialTests
         for (int i = 0; i < 60 * 90 && g.Screen == GameScreen.Match; i++) g.Update(Match.Dt, Buttons.None, Buttons.None);
         Assert.Equal(GameScreen.Menu, g.Screen);
     }
+
+    [Fact]
+    public void How_to_play_is_a_training_tab_and_goes_back_to_training()
+    {
+        var g = new Game();
+        Assert.Equal(-1, Game.MainRow(6));   // no longer on the main page
+        g.MenuTouch(Game.MainRow(0), 1);     // TRAINING
+        Assert.True(g.Match!.Training);
+        g.SetDrill(Game.HowToPlayTab);
+        Assert.NotNull(g.Tutorial);
+        Assert.False(g.Back());              // leave the tour: back to practice, not the menu
+        Assert.Null(g.Tutorial);
+        Assert.Equal(GameScreen.Match, g.Screen);
+        Assert.True(g.Match!.Training);
+    }
+
+    [Fact]
+    public void Each_scene_holds_still_while_its_caption_is_read()
+    {
+        var tut = new Tutorial();
+        var start = tut.Match.Ball.Pos;
+        for (float t = 0; t < Tutorial.Lead * 0.9f; t += Match.Dt) tut.Tick(Match.Dt);
+        Assert.Equal(start, tut.Match.Ball.Pos);
+        Assert.Equal(0, tut.Step);
+    }
 }

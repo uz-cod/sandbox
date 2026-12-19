@@ -54,10 +54,9 @@ copies are removed, because Pages compresses by itself.
 
 On the first visit the game opens a language page (ITALIANO / ENGLISH / ESPAÑOL) with the cursor
 on the browser's language; the texts change as you move the cursor, and fire (or a second tap)
-chooses. That is the only place the language is chosen: it is no longer an option (to change it,
-clear the site's data).
+chooses. It can be changed later under OPTIONS.
 
-The language and the options (weather, mishaps, match length, CPU level, vibration) are saved in
+The language and the options (weather, mishaps, match length, CPU level) are saved in
 the browser's `localStorage` (`uzsoccer.settings`) and restored on the next visit
 (`GameHost.SetLanguage` / `GameHost.SetOptions`). The league and the cup are saved too, after every
 match and every choice (`uzsoccer.league`, `uzsoccer.cup`: one line each, `League.Serialize` /
@@ -223,10 +222,11 @@ the player is on the ground). With `?debug` in the URL the page exposes the last
 
 ## Modes and options
 
-The main menu has seven rows: **QUICK MATCH**, **LEAGUE**, **TOURNAMENT**, **TRAINING**, **HOW TO PLAY**,
-**OPTIONS** and **TELL US WHAT YOU THINK** (`Game.MainItems`). The options page has weather,
-mishaps, **MATCH LENGTH** (2, 3, 4, 6, 10 minutes; 3 by default), **CPU LEVEL** and vibration
-(the endless pitch and the language rows are gone: fewer menus). **2 PLAYERS** is hidden for now: the code is all there, and
+The main menu has six rows: **SINGLE MATCH** (PARTITA SECCA), **LEAGUE**, **TOURNAMENT**, **TRAINING**,
+**OPTIONS** and **TELL US WHAT YOU THINK** (`Game.MainItems`). **HOW TO PLAY** is the fourth tab of
+TRAINING (`Game.HowToPlayTab`): leaving it goes back to practice. The options page has weather,
+mishaps, **MATCH LENGTH** (2, 3, 4, 6, 10 minutes; 3 by default), **CPU LEVEL** and language (the
+endless pitch and vibration rows are gone: fewer menus; the phone always vibrates). **2 PLAYERS** is hidden for now: the code is all there, and
 `Game.TwoPlayersEnabled = true` brings the row back (with its line in the keyboard help) (arrows + fire, or touch; in the options left/right changes
 the value, Esc goes back). Options apply to matches and to training.
 
@@ -235,7 +235,9 @@ tab. Browsers only allow a new tab from a user gesture, so it is opened inside t
 the finger's release; from a gamepad the browser may block it. The questions are built by
 `tools/feedback-form.gs`, a Google Apps Script run once from script.google.com.
 
-* **How to play**: a quick guided demo, about a minute, in the menu language. Eight short scenes
+* **How to play** (a TRAINING tab): a quick guided demo, about a minute and a half, in the menu language.
+  Each scene stands still for 1.2 s (`Tutorial.Lead`) so the caption can be read, then plays, and
+  stays on long enough to see how it ends. Eight short scenes
   played by the real engine with scripted inputs: moving, passing, shooting, curling the ball,
   the long ball from the back, a showpiece finish (the flashing ring), the slide tackle and a
   penalty. Each scene shows its title and the keys or gestures for the device in use (keyboard and
@@ -486,7 +488,7 @@ opzioni.
 gol fatto, gol subito, palo/traversa, parata del proprio portiere, contrasto vinto, colpo d'autore,
 espulsione o palla esplosa, rigore sbagliato, vittoria. `Game` li scrive nello slot `Haptics` del
 buffer (zero durante il tutorial) e `haptics.js` li traduce in pattern `navigator.vibrate`: uno alla
-volta, il più importante interrompe quelli minori. OPZIONI > VIBRAZIONE la spegne. Solo Android (il
+volta, il più importante interrompe quelli minori. È sempre attiva (non è più tra le opzioni). Solo Android (il
 manifest dichiara `VIBRATE`); iPhone Safari non ha la Vibration API. `?haptics` apre un banco prova:
 un pulsante per momento con il pattern modificabile (salvato in `localStorage`, il gioco usa quello).
 

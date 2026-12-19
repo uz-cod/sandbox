@@ -16,19 +16,19 @@ public sealed partial class Tutorial
 
     private static readonly Clip[] Clips =
     [
-        new("dog", 1.4f, 2.4f),
-        new("hole", 1.5f, 2.3f),
-        new("fire", 1.1f, 2.2f, GiveBall: true),
-        new("mower", 2.2f, 2.3f),
-        new("burst", 0.1f, 2.0f),
-        new("pigeons", 1.0f, 2.4f),
-        new("foul", 6.2f, 2.6f),
-        new("coach", 9f, 2.8f, Ready: m => m.Gags.OfType<CoachRantGag>().Any(g => g.Shouting)),
-        new("red", 2.4f, 2.6f),
+        new("dog", 1.4f, 3.0f),
+        new("hole", 1.5f, 2.9f),
+        new("fire", 1.1f, 2.8f, GiveBall: true),
+        new("mower", 2.2f, 2.9f),
+        new("burst", 0.1f, 2.6f),
+        new("pigeons", 1.0f, 3.0f),
+        new("foul", 6.2f, 3.2f),
+        new("coach", 9f, 3.4f, Ready: m => m.Gags.OfType<CoachRantGag>().Any(g => g.Shouting)),
+        new("red", 2.4f, 3.2f),
     ];
 
     /// <summary>The whole teaser, in seconds.</summary>
-    public const float TeaserLength = 2.4f + 2.3f + 2.2f + 2.3f + 2.0f + 2.4f + 2.6f + 2.8f + 2.6f;
+    public const float TeaserLength = 3.0f + 2.9f + 2.8f + 2.9f + 2.6f + 3.0f + 3.2f + 3.4f + 3.2f;
 
     /// <summary>Teaser: which shot (0-based) and seconds into it.</summary>
     public int ClipIndex { get; private set; }

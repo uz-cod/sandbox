@@ -37,14 +37,15 @@ public sealed class Game
     /// <summary>0 = main menu, 1 = options, 2 = language choice (first run).</summary>
     public int MenuPage { get; private set; }
     /// <summary>Rows on each menu page.</summary>
-    public static readonly int[] PageRows = [7, 6, 3];
+    public static readonly int[] PageRows = [6, 6, 3];
     /// <summary>2 PLAYERS is hidden for now (the code stays: set this to bring the row back).</summary>
     public static readonly bool TwoPlayersEnabled = false;
     /// <summary>
-    /// Main-page items in row order (item ids as in Activate): QUICK MATCH, LEAGUE, TOURNAMENT, (2 PLAYERS),
-    /// TRAINING, HOW TO PLAY, OPTIONS, FEEDBACK. Ids 3 and 7 (match length, CPU level) are options now.
+    /// Main-page items in row order (item ids as in Activate): SINGLE MATCH, LEAGUE, TOURNAMENT, (2 PLAYERS),
+    /// TRAINING, OPTIONS, FEEDBACK. Ids 3 and 7 (match length, CPU level) are options now; HOW TO PLAY (6)
+    /// is a tab of TRAINING (see <see cref="SetDrill"/>).
     /// </summary>
-    public static readonly int[] MainItems = TwoPlayersEnabled ? [1, 9, 8, 2, 0, 6, 4, 5] : [1, 9, 8, 0, 6, 4, 5];
+    public static readonly int[] MainItems = TwoPlayersEnabled ? [1, 9, 8, 2, 0, 4, 5] : [1, 9, 8, 0, 4, 5];
     /// <summary>The main-page row that shows <paramref name="item"/>.</summary>
     public static int MainRow(int item) => Array.IndexOf(MainItems, item);
     public int MenuRows => MenuPage == 0 ? MainItems.Length : PageRows[MenuPage];
@@ -58,8 +59,8 @@ public sealed class Game
     public bool OptHoles { get; set; }
     public bool OptFireBall { get; set; }
     public Mishaps OptMishaps { get; set; } = Mishaps.Sometimes;
-    /// <summary>Phone vibration on the big moments (the renderer does the buzzing).</summary>
-    public bool OptVibrate { get; set; } = true;
+    /// <summary>Phone vibration on the big moments (the renderer does the buzzing): always on, no longer an option.</summary>
+    public bool OptVibrate => true;
     /// <summary>How good the CPU is in 1 PLAYER (main page, CPU LEVEL).</summary>
     public Difficulty OptDifficulty { get; set; } = Difficulty.Normal;
     public bool Paused { get; private set; }
@@ -246,8 +247,7 @@ public sealed class Game
     }
 
     // Main page:  0 TRAINING, 1 QUICK MATCH, 2 2 PLAYERS, 4 OPTIONS, 5 FEEDBACK, 6 HOW TO PLAY, 8 TOURNAMENT, 9 LEAGUE
-    // Options:    0 WEATHER, 1 MISHAPS, 2 MATCH LENGTH, 3 CPU LEVEL, 4 VIBRATION, 5 BACK (the language is
-    //             chosen once, on the first run)
+    // Options:    0 WEATHER, 1 MISHAPS, 2 MATCH LENGTH, 3 CPU LEVEL, 4 LANGUAGE, 5 BACK (vibration is always on)
     // Language:   0 ITALIANO, 1 ENGLISH, 2 ESPANOL
     private void TickMenu()
     {
@@ -279,7 +279,7 @@ public sealed class Game
     /// </summary>
     public void SetOptions(int weather, bool longPitch, bool holes, bool fireBall, int durationMinutes, int mishaps = (int)Mishaps.Sometimes, bool vibrate = true, int difficulty = (int)Difficulty.Normal)
     {
-        OptVibrate = vibrate;
+        _ = vibrate;   // vibration is always on now
         if (difficulty >= 0 && difficulty < Enum.GetValues<Difficulty>().Length) OptDifficulty = (Difficulty)difficulty;
         if (weather >= 0 && weather < Enum.GetValues<Weather>().Length) OptWeather = (Weather)weather;
         _ = longPitch;   // the endless pitch row is gone: an old save cannot turn it on
@@ -330,7 +330,7 @@ public sealed class Game
                     case 1: OptMishaps = (Mishaps)Step((int)OptMishaps, Enum.GetValues<Mishaps>().Length, side); break;
                     case 2: DurationIndex = Step(DurationIndex, Durations.Length, side); break;
                     case 3: OptDifficulty = (Difficulty)Step((int)OptDifficulty, Enum.GetValues<Difficulty>().Length, side); break;
-                    case 4: OptVibrate = !OptVibrate; break;
+                    case 4: Language = Step(Language, LanguageCount, side); break;
                     case OptionsBackRow: OpenPage(0, MainRow(4)); break;
                 }
                 break;
@@ -550,10 +550,11 @@ public sealed class Game
     /// <summary>The line to save, or "" for no league yet.</summary>
     public string LeagueState() => League?.Serialize() ?? "";
 
-    /// <summary>A training tab (0 match against cones, 1 penalties, 2 free kicks); only in training.</summary>
+    /// <summary>A training tab (0 match against cones, 1 penalties, 2 free kicks, 3 HOW TO PLAY); only in training.</summary>
     public void SetDrill(int drill)
     {
         if (Screen != GameScreen.Match || Match is not { Training: true } m || Paused || Tutorial != null) return;
+        if (drill == HowToPlayTab) { StartTutorial(fromTraining: true); return; }
         if (drill < 0 || drill >= Enum.GetValues<TrainingDrill>().Length) return;
         m.SetDrill((TrainingDrill)drill);
     }
@@ -598,9 +599,14 @@ public sealed class Game
 
     public void StartMatch(int humans, int seed = 0) => Begin(humans, seed, training: false);
 
-    /// <summary>HOW TO PLAY: the guided tour (see <see cref="Core.Tutorial"/>).</summary>
-    public void StartTutorial()
+    /// <summary>The training tab after the three drills: HOW TO PLAY.</summary>
+    public const int HowToPlayTab = 3;
+    private bool _tutorialFromTraining;
+
+    /// <summary>HOW TO PLAY: the guided tour (see <see cref="Core.Tutorial"/>); from training it goes back there.</summary>
+    public void StartTutorial(bool fromTraining = false)
     {
+        _tutorialFromTraining = fromTraining;
         Humans = 1;
         Tutorial = new Tutorial();
         Match = Tutorial.Match;
@@ -614,9 +620,10 @@ public sealed class Game
     private void LeaveTutorial()
     {
         Tutorial = null;
-        Screen = GameScreen.Menu;
         Paused = false;
-        OpenPage(0, MainRow(6));
+        if (_tutorialFromTraining) { StartTraining(); return; }
+        Screen = GameScreen.Menu;
+        OpenPage(0, Math.Max(0, MainRow(0)));
     }
 
     /// <summary>Practice against cones (one player, no clock). The options apply here too.</summary>

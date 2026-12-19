@@ -123,12 +123,12 @@ public class TouchTests
         Assert.Equal(d + 1, g.DurationIndex);
         g.MenuTouch(2, -1);
         Assert.Equal(d, g.DurationIndex);
+        g.MenuTouch(4, -1);
+        Assert.Equal(1, g.Language);          // a stray tap on LANGUAGE only selects it
         g.MenuTouch(4, 1);
-        g.MenuTouch(4, 1);
-        Assert.False(g.OptVibrate);           // vibration on -> off
-        g.MenuTouch(4, 1);
-        Assert.True(g.OptVibrate);
-        Assert.Equal(6, Game.PageRows[1]);    // no LANGUAGE or ENDLESS PITCH rows any more
+        Assert.Equal(2, g.Language);          // English -> Spanish
+        Assert.True(g.OptVibrate);            // vibration is always on: no row for it
+        Assert.Equal(6, Game.PageRows[1]);    // no VIBRATION or ENDLESS PITCH rows any more
         g.MenuTouch(5, 1);                    // BACK
         Assert.Equal(0, g.MenuPage);
         Assert.Equal(options, g.MenuIndex);

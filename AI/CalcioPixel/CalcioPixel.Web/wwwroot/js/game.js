@@ -179,7 +179,7 @@ const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'Shift
 let feedbackOpenedAt = -1e9, feedbackSeen = 0;
 const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === mainRows(frame) - 1;
 /** Main menu rows: 2 PLAYERS (item 2) is hidden unless C# says otherwise. */
-export const mainRows = f => (f[L.TwoPlayers] ? 8 : 7);
+export const mainRows = f => (f[L.TwoPlayers] ? 7 : 6);
 function openFeedback() {
   if (performance.now() - feedbackOpenedAt < 1000) return;
   // Without a user gesture the browser returns null (blocked): only a real opening counts.
@@ -2091,11 +2091,13 @@ function drawCone(sx, sy) {
   rectPx(sx - 2, sy - 3, 1, 2, '#c95300');
 }
 
-// Training tabs (match against cones, penalties, free kicks) under the top bar, left: tap or T.
+// Training tabs (match against cones, penalties, free kicks, then HOW TO PLAY) under the top bar, left:
+// tap, or T for the three drills.
 const TAB_Y = 12, TAB_H = 11;
 function drillTabs() {
   let x = 4;
   return T().drills.map((label, i) => {
+    if (i === 3) x += touchEnabled() ? 6 : textWidth('(T)') + 10;   // HOW TO PLAY stands apart (T is for the drills)
     const w = textWidth(label) + 10, r = { i, label, x, w };
     x += w + 3;
     return r;
@@ -2128,7 +2130,7 @@ function drawTrainingHud(f, time) {
     text(t.label, t.x + 5, TAB_Y + 3, on ? '#14181f' : '#dce6f0', 1, on ? null : '#000');
   }
   if (!touchEnabled()) {
-    const last = drillTabs().at(-1);
+    const last = drillTabs()[2];
     text('(T)', last.x + last.w + 4, TAB_Y + 3, '#8b98a9', 1, null);
   }
   const tips = touchEnabled() ? T().tipsTouch : T().tipsKeys;
@@ -2406,14 +2408,14 @@ function drawMenu(f, time) {
   if (page === 0) drawTagline(tx.taglines, time);
   else textCentered(page === 1 ? tx.options : 'LINGUA - LANGUAGE - IDIOMA', 60, '#cfe8ff', 1);
 
-  const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
+  const rows = tx.optionRows;
   // Main page in Game.MainItems order (item ids index tx.main; 8 = TOURNAMENT, 6 = HOW TO PLAY).
-  const items = page === 0 ? (f[L.TwoPlayers] ? [1, 9, 8, 2, 0, 6, 4, 5] : [1, 9, 8, 0, 6, 4, 5]).map(i => tx.main[i]) : page === 1 ? [
+  const items = page === 0 ? (f[L.TwoPlayers] ? [1, 9, 8, 2, 0, 4, 5] : [1, 9, 8, 0, 4, 5]).map(i => tx.main[i]) : page === 1 ? [
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
     `${rows[1]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
     `${rows[2]}: < ${f[L.Duration]} MIN >`,
     `${rows[3]}: < ${tx.cpuLevels[f[L.OptDifficulty]]} >`,
-    `${rows[4]}: ${yesNo(f[L.OptVibrate])}`,
+    `${rows[4]}: < ${tx.langName} >`,
     rows[5],
   ] : langNames;
   const sel = f[L.MenuIndex];
