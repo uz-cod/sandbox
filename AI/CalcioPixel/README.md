@@ -344,7 +344,9 @@ Always on in matches (not in training):
 * **Stretcher**: after a nasty foul (from behind and carded, about once a match) the victim stays
   down with stars round his head. Two monkeys (all the support staff are monkeys: stretcher
   bearers, stewards, ball boy, groundsman and police) come in with a stretcher from the nearest touchline
-  and load him; a few steps later he slides off the back and lies there while they walk on with
+  and load him; a few steps later the stretcher wobbles ("!"), tips back and he flies off the back
+  end head over heels (`Scene.FallTime`, an arc drawn from `Scene.SinceFall`), lands with a bounce,
+  a cloud of dust and a big "SDENG!" (THUD! / ¡PUMBA!), and lies there while they walk on with
   the empty stretcher. Then he gets up shaking his fist ("#@!"), the monkeys turn round ("!") and
   run for it, and he chases them off the pitch. Play waits for the whole gag and the camera
   watches it. Then a **substitute** comes on: on that team's bench (a dugout just outside the
@@ -354,7 +356,12 @@ Always on in matches (not in training):
   (never fewer than seven).
 * **Knocks**: any other foul leaves the victim hurt for 8-20 s of play: he runs at 82% speed and a
   small red cross on white shows beside his head until it wears off.
-* **Arrest**: at every sending-off an American police car (the black-and-white cruiser everyone
+* **Sending-off**: about half the reds (`Match.CriminalChance`) are a **criminal foul**: "FALLO
+  CRIMINALE!" flashes over the red card and the police come (below). The others just walk off
+  (`SceneKind.WalkOff`): he stomps to the nearer touchline, stopping every few steps to turn round
+  and wave both arms at the referee, a speech bubble of curses ("#@!", "@#$!") over his head.
+  Play waits only 1.8 s, then restarts while he is still on his way.
+* **Arrest**: at a criminal foul an American police car (the black-and-white cruiser everyone
   knows from the films: white doors and roof, a gold star on the door, a red and blue light bar,
   a push bar, no words) drives on from the nearest touchline and parks beside the player. Two
   monkey cops (navy uniform, peaked cap, badge, sunglasses) jump out, cuff him ("CLICK!"),
@@ -500,9 +507,9 @@ volta, il più importante interrompe quelli minori. È sempre attiva (non è pi�
 manifest dichiara `VIBRATE`); iPhone Safari non ha la Vibration API. `?haptics` apre un banco prova:
 un pulsante per momento con il pattern modificabile (salvato in `localStorage`, il gioco usa quello).
 
-With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'shot' | 'knock')`
+With `?debug` in the URL the browser console has `__calcio.debug('hole' | 'fire' | 'foul' | 'red' | 'sendoff' | 'shot' | 'knock')`
 to make a hole appear in front of your player, light the fireball, or trigger a foul with stretcher,
-a sending-off with arrest, or a shot into the top corner (to watch the net bulge), or a knock on your player (red cross, slower); and
+a sending-off with arrest, one where he walks off, or a shot into the top corner (to watch the net bulge), or a knock on your player (red cross, slower); and
 `'dog' | 'burst' | 'refko' | 'mower' | 'pigeons' | 'bar' | 'coach'` to start a mishap now; `'party[:jump|conga|plane|bow][:blue]'` ends the match with that celebration; `'flair:bicycle'`
 (also `diving`, `scissor`, `slide`, `firsttime`, `header`) has a team-mate put in the ball for that
 showpiece, already booked; `'added'` jumps to two seconds before the end of the half (to watch

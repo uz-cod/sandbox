@@ -123,7 +123,8 @@ public static class RenderLayout
     public const int LeagueTable = 176;      // 8 rows, best first, x (team, P, W, D, L, GF, GA, points)
     public const int LeagueRowStride = 8;
     public const int LeagueLast = 240;       // the last matchday: 4 x (home, away, goals, goals), -1 = none (ends at 255)
-    public const int LeagueMe = 256;         // the player's side (team id)
+    public const int LeagueMe = 256;
+    public const int CardCriminal = 257;   // 1: the red is a criminal foul (the police come)         // the player's side (team id)
     public const int PlayersStart = 264;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
@@ -154,6 +155,8 @@ public static class RenderLayout
     public const int FlagActor = 256;
     /// <summary>Chaser stages past the stretcher's: a substitute walking from the bench, warming up.</summary>
     public const int StageSubWalk = 4, StageWarmUp = 5;
+    /// <summary>Chaser stage: sent off without the police, stomping off (loaded = stopped to protest).</summary>
+    public const int StageWalkOff = 6;
     public const int ActorMonkey = 1, ActorStretcher = 2, ActorInjured = 3, ActorCop = 4, ActorArrested = 5, ActorChaser = 6, ActorVan = 7;
     /// <summary>
     /// Referee: flag = holding up a card (number = 1 yellow, 2 red), phase = <see cref="RefereeState"/>.

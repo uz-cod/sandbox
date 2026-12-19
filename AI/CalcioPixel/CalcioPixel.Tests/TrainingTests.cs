@@ -301,9 +301,10 @@ public class SceneTests
         var victim = m.Teams[1].Roster[9];
         victim.Pos = new Vector2(5f, 0f);
         offender.Pos = new Vector2(5f, 1.2f);
-        m.CommitFoul(offender, victim, fromBehind: false, CardKind.Red);
+        m.CommitFoul(offender, victim, fromBehind: false, CardKind.Red, criminal: true);
 
         Assert.DoesNotContain(offender, m.Teams[0].Players);
+        Assert.True(m.CardCriminal);
         var sc = Assert.Single(m.Scenes);
         Assert.Equal(SceneKind.Arrest, sc.Kind);
 
@@ -445,5 +446,48 @@ public class SceneTests
         g.Match!.ForceOpenPlay();
         g.Debug("red");
         Assert.Contains(g.Match.Scenes, s => s.Kind == SceneKind.Arrest);
+    }
+
+    [Fact]
+    public void A_plain_red_walks_off_and_play_restarts_while_he_is_still_on_his_way()
+    {
+        var m = Open();
+        var offender = m.Teams[0].Roster[6];
+        var victim = m.Teams[1].Roster[9];
+        victim.Pos = new Vector2(5f, 0f);
+        offender.Pos = new Vector2(5f, 1.2f);
+        m.CommitFoul(offender, victim, fromBehind: false, CardKind.Red, criminal: false);
+
+        Assert.False(m.CardCriminal);
+        Assert.DoesNotContain(offender, m.Teams[0].Players);
+        var sc = Assert.Single(m.Scenes);
+        Assert.Equal(SceneKind.WalkOff, sc.Kind);
+        var buf = new double[RenderLayout.Capacity];
+
+        bool restartedWithHimOn = false;
+        for (int i = 0; i < 60 * 30 && m.Scenes.Count > 0; i++)
+        {
+            m.Step(Buttons.None, Buttons.None);
+            if (m.Restart == RestartKind.None && m.Scenes.Count > 0) restartedWithHimOn = true;
+        }
+        Assert.Empty(m.Scenes);
+        Assert.True(restartedWithHimOn, "play should not wait for the whole walk");
+        Assert.True(MathF.Abs(offender.Pos.X) > Pitch.HalfWidth, $"{offender.Pos}");   // off the pitch, nearer touchline (right)
+        Assert.True(offender.Pos.X > 0f);
+    }
+
+    [Fact]
+    public void About_half_the_reds_are_criminal_fouls()
+    {
+        int criminal = 0, n = 200;
+        for (int s = 0; s < n; s++)
+        {
+            var m = new Match(600f, 0, s);
+            m.ForceOpenPlay();
+            m.CommitFoul(m.Teams[0].Roster[6], m.Teams[1].Roster[9], fromBehind: false, CardKind.Red);
+            if (m.CardCriminal) criminal++;
+            Assert.Equal(m.CardCriminal ? SceneKind.Arrest : SceneKind.WalkOff, Assert.Single(m.Scenes).Kind);
+        }
+        Assert.InRange(criminal, n * 0.35, n * 0.65);
     }
 }

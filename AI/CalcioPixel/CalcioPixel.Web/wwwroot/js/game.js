@@ -24,7 +24,7 @@ const L = {
   CupKitA: 111, CupKitB: 112, CupStatus: 113, CupLast: 114, CupDraw: 115, CupResults: 123, CupSides: 151,
   Forfeit: 166, LeaguePage: 167, LeagueDivision: 168, LeagueRound: 169, LeagueSeason: 170, LeagueOpponent: 171,
   LeagueLevel: 172, LeagueOutcome: 173, LeagueId: 174, LeaguePosition: 175, LeagueTable: 176, LeagueLast: 240,
-  LeagueMe: 256, PlayersStart: 264, Stride: 8,
+  LeagueMe: 256, CardCriminal: 257, PlayersStart: 264, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
 /** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
@@ -34,7 +34,7 @@ const ACTOR = { Monkey: 1, Stretcher: 2, Injured: 3, Cop: 4, Arrested: 5, Chaser
 const REF_STATE = { Normal: 0, Down: 1, Dizzy: 2, Pointing: 3 };
 const MOOD = { Calm: 0, Joy: 1, Rage: 2, Shout: 3, Jacket: 7 };   // Jacket: not a mood, a flung jacket (RenderLayout.CoachJacket)
 const ARREST = { VanIn: 0, CopsOut: 1, Cuffing: 2, Escort: 3, Boarding: 4, VanOut: 5 };   // Scene arrest phases
-const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3, SubWalk: 4, WarmUp: 5 };   // Scene.StretcherStage, then a substitute's
+const STAGE = { Carry: 0, Fallen: 1, GetUp: 2, Chase: 3, SubWalk: 4, WarmUp: 5, WalkOff: 6 };   // Scene.StretcherStage, then a substitute's
 const SFX = { Kick: 1, Whistle: 2, Goal: 4, Bounce: 8, Post: 16, Save: 32, LongWhistle: 64, Tackle: 128, Bang: 256, Flair: 512 };
 const BTN = { Up: 1, Down: 2, Left: 4, Right: 8, Fire: 16, Menu: 32, Pause: 64 };
 
@@ -461,6 +461,8 @@ const GLYPHS = {
   'Ñ': '111000110101101', '¡': '010000010010010',
   '#': '0101011111010101111101010',   // 5 px wide: glyph width = length / 5
   '@': '01101001101110000111',        // 4 px wide
+  '%': '101001010100101', '*': '000101010101000', '$': '011110010011110',
+  '&': '01001010010010110110',        // 4 px wide
 
 };
 
@@ -1540,11 +1542,24 @@ function drawActor(f, o, time) {
     }
     case ACTOR.Stretcher: {
       // Carried at hand height between the two monkeys, lengthwise towards the touchline (dir 0 or 4).
-      const side = dir === 4 ? -1 : 1, y0 = sy - 8;
+      const side = dir === 4 ? -1 : 1;
+      // Tilt (frame): 1 wobbling just before he falls, 2 the back end dropped as he slides off.
+      const wob = frameNo === 1 ? (Math.floor(time * 14) % 2 ? 1 : -1) : 0;
+      const y0 = sy - 8 + (frameNo === 1 && wob > 0 ? 1 : 0);
       ctx.fillStyle = 'rgba(0,0,0,0.25)';
       ctx.fillRect(sx - 5, sy, 13, 2);
+      if (frameNo === 2) {
+        // Back end (away from the touchline) down: drawn in three steps, like a slope.
+        for (let k = 0; k < 3; k++) {
+          const xs = side > 0 ? sx - 8 + k * 6 : sx + 3 - k * 6, dy = 2 - k;
+          rectPx(xs, y0 + dy, 6, 1, '#8a5a2b');
+          rectPx(xs, y0 + 4 + dy, 6, 1, '#8a5a2b');
+          rectPx(xs, y0 + 1 + dy, 6, 3, '#eeeeee');
+        }
+        break;
+      }
       rectPx(sx - 8, y0, 17, 1, '#8a5a2b');                  // poles, sticking out at both ends
-      rectPx(sx - 8, y0 + 4, 17, 1, '#8a5a2b');
+      rectPx(sx - 8, y0 + 4 + (wob < 0 ? 1 : 0), 17, 1, '#8a5a2b');
       rectPx(sx - 6, y0 + 1, 13, 3, '#eeeeee');               // canvas
       if (loaded) {
         // Lying along it, head at the front end: x offsets for side +1, mirrored for -1.
@@ -1556,7 +1571,8 @@ function drawActor(f, o, time) {
         r(-2, y0 + 1, 2, 3, kit.shorts);
         r(-5, y0 + 1, 3, 1, skin);
         r(-5, y0 + 3, 3, 1, skin);
-        if (Math.floor(time * 2) % 2) r(7, y0 - 3, 1, 2, '#ffffff');   // "ahi"
+        if (frameNo === 1) { r(-8, y0 - 6, 1, 3, '#ffffff'); r(-8, y0 - 2, 1, 1, '#ffffff'); }   // uh-oh: "!"
+        else if (Math.floor(time * 2) % 2) r(7, y0 - 3, 1, 2, '#ffffff');   // "ahi"
       } else {
         rectPx(sx, y0 + 1, 1, 3, '#e3262b');                  // red cross
         rectPx(sx - 1, y0 + 2, 3, 1, '#e3262b');
@@ -1564,7 +1580,35 @@ function drawActor(f, o, time) {
       break;
     }
     case ACTOR.Injured: {
-      drawPlayer(sx, sy, team, dir, 0, F.Down, number, 0, 0);
+      // Just come off the stretcher (frame = 1 + twentieths of a second since): flying, tumbling, BUMP.
+      if (frameNo > 0) {
+        const t = (frameNo - 1) / 20, kit = KITS[team];
+        if (t < 0.6) {
+          // An arc from stretcher height, up a little and down hard, turning over as he goes.
+          const u = t / 0.6, h = Math.round(8 + 10 * u - 18 * u * u);
+          ctx.fillStyle = 'rgba(0,0,0,0.3)';
+          ctx.fillRect(sx - 4, sy, 9, 2);
+          const spin = [0, 6, 4, 2, 0][Math.min(4, Math.floor(u * 5))];   // head over heels
+          drawLying(sx, sy - h, (dir + spin) % 8, 0, kit, skin, hair);
+          // Arms and legs everywhere.
+          if (Math.floor(t * 20) % 2) { rectPx(sx - 6, sy - h - 8, 1, 2, skin); rectPx(sx + 6, sy - h - 7, 1, 2, skin); }
+          break;
+        }
+        // Landed: a little bounce, a cloud of dust and the noise.
+        const since = t - 0.6, hop = since < 0.18 ? Math.round(Math.sin(since / 0.18 * Math.PI) * 3) : 0;
+        drawPlayer(sx, sy - hop, team, dir === 4 ? 4 : 0, 0, F.Down, number, 0, 0);
+        if (since < 0.5) {
+          const r = 2 + since * 18;
+          for (let k = 0; k < 8; k++) {
+            const a = k * Math.PI / 4;
+            rectPx(Math.round(sx + Math.cos(a) * r), Math.round(sy - 1 + Math.sin(a) * r * 0.4), 2, 1, k % 2 ? '#d9d2c0' : '#b8ae98');
+          }
+        }
+        if (since < 0.9) {
+          const word = T().thud, w = textWidth(word, 2);
+          text(word, Math.round(sx - w / 2), sy - 26 - Math.round(since * 6), since < 0.3 && Math.floor(since * 20) % 2 ? '#ffffff' : '#ffe14d', 2, '#000');
+        }
+      } else drawPlayer(sx, sy, team, dir, 0, F.Down, number, 0, 0);
       // Stars going round his head.
       for (let k = 0; k < 3; k++) {
         const a = time * 5 + k * 2.1;
@@ -1579,6 +1623,34 @@ function drawActor(f, o, time) {
         ctx.fillStyle = 'rgba(0,0,0,0.3)';
         ctx.fillRect(sx - 1, sy, 4, 1);
         drawStanding(sx, sy - up * 2, 0, up ? 1 : 3, up ? F.Celebrating : 0, KITS[team], skin, hair);
+        break;
+      }
+      if (stage === STAGE.WalkOff) {
+        // Sent off (no police): stomping off, and every few steps he turns round to protest.
+        shadow(sx, sy);
+        const flail = Math.floor(time * 8) % 2;
+        drawStanding(sx, sy, dir, loaded ? 0 : frameNo, 0, KITS[team], skin, hair);
+        if (loaded) {
+          // Both arms up and down: "but I got the ball!"
+          rectPx(sx - 3, sy - 12 - flail * 2, 1, 4, skin);
+          rectPx(sx + 3, sy - 14 + flail * 2, 1, 4, skin);
+          rectPx(sx - 4, sy - 13 - flail * 2, 2, 2, skin);
+          rectPx(sx + 3, sy - 15 + flail * 2, 2, 2, skin);
+        } else if (Math.floor(time * 1.5) % 2) {
+          // A dismissive wave over his shoulder.
+          const fx = dir >= 3 && dir <= 5 ? sx + 3 : sx - 3;
+          rectPx(fx, sy - 11 - flail, 1, 3, skin);
+        }
+        // The angry cloud: curses in a speech bubble, steaming red while he protests.
+        const words = ['#@!', '%&*!', '@#$!'][Math.floor(time * 2.5) % 3];
+        const w = textWidth(words, 1) + 6, bx = sx - (w >> 1), by = sy - 30;
+        rectPx(bx - 1, by - 1, w + 2, 11, '#000000');
+        rectPx(bx, by, w, 9, loaded && flail ? '#ffd2cc' : '#ffffff');
+        rectPx(sx - 1, by + 9, 3, 1, '#000000');
+        rectPx(sx, by + 10, 1, 2, '#000000');
+        rectPx(sx, by + 9, 1, 1, '#ffffff');
+        text(words, bx + 3, by + 2, '#e3262b', 1, null);
+        if (loaded && flail) { rectPx(sx - 5, sy - 18, 1, 1, '#ffffff'); rectPx(sx + 5, sy - 19, 1, 1, '#ffffff'); }   // steam
         break;
       }
       if (stage === STAGE.SubWalk) {
@@ -2329,6 +2401,8 @@ function drawHudCommon(f, time) {
     rectPx(x0 + 3, y0 + 1, 6, 9, '#000000');
     rectPx(x0 + 3, y0 + 1, 5, 8, card === 2 ? '#e3262b' : '#ffd400');
     text(label, x0 + 12, y0 + 3, '#ffffff', 1, null);
+    // Half the reds: a criminal foul, and the police are on their way.
+    if (card === 2 && f[L.CardCriminal]) textCentered(tx.criminal, y0 - 20, Math.floor(time * 6) % 2 ? '#ff3b30' : '#ffffff', 2);
   }
 
   const waiting = f[L.WaitingTaker];

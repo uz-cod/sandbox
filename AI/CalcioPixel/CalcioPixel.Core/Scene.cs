@@ -3,7 +3,7 @@ using static CalcioPixel.Core.Pitch;
 
 namespace CalcioPixel.Core;
 
-public enum SceneKind { Stretcher, Arrest }
+public enum SceneKind { Stretcher, Arrest, WalkOff }
 
 /// <summary>
 /// How the stretcher's trip off goes: a few steps carried, then he slides off the back, lies there
@@ -18,7 +18,11 @@ public enum StretcherStage { Carry, Fallen, GetUp, Chase }
 /// load the injured man and carry him a few steps; then he falls off, gets up and chases the
 /// monkeys off the pitch (his side still plays a man short).</item>
 /// <item><see cref="SceneKind.Arrest"/>: after a red card an American police car drives on, two cops
-/// jump out, handcuff the player sent off, bundle him into the back seat and it drives away.</item>
+/// jump out, handcuff the player sent off, bundle him into the back seat and it drives away
+/// (a "criminal foul": about half the reds).</item>
+/// <item><see cref="SceneKind.WalkOff"/>: the other reds. He stomps off to the nearer touchline, stopping
+/// to protest with his arms (and a cloud of curses); play waits only a moment, then restarts while
+/// he is still on his way.</item>
 /// </list>
 /// Pure choreography: positions only, no physics. The player is already off his team's list.
 /// </summary>
@@ -27,8 +31,12 @@ public sealed class Scene
     public const float MonkeySpeed = 9f, CarrySpeed = 6f, CopSpeed = 8f, MarchSpeed = 4.5f;
     public const float LoadTime = 1.0f, CuffTime = 1.3f;
     public const float CarryTime = 1.3f, FallenTime = 1.1f, GetUpTime = 0.8f;
+    /// <summary>The fall off the stretcher: the wobble before it, and the flight (he lands at the end).</summary>
+    public const float TipTime = 0.35f, FallTime = 0.6f;
     public const float FleeSpeed = 9.5f, ChaseSpeed = 8.5f;
     public const float VanSpeed = 14f, EscortSpeed = 4.5f, BoardTime = 1.1f;
+    /// <summary>Walk-off: his pace, and how long play waits before restarting without him.</summary>
+    public const float TrudgeSpeed = 3.2f, WalkOffWait = 1.8f;
     /// <summary>Arrest phases.</summary>
     public const int VanIn = 0, CopsOut = 1, Cuffing = 2, Escort = 3, Boarding = 4, VanOut = 5, ArrestDone = 6;
 
@@ -53,6 +61,11 @@ public sealed class Scene
             FacingV = -ToExit;
             A = C = V;
             B = Spot;
+        }
+        else if (kind == SceneKind.WalkOff)
+        {
+            A = C = B = Spot;
+            FacingB = ToExit;
         }
     }
 
@@ -90,14 +103,14 @@ public sealed class Scene
     public float WalkC;
     public StretcherStage Stage { get; private set; }
     public float StageTime { get; private set; }
-    public bool Done => Phase == (Kind == SceneKind.Arrest ? ArrestDone : 3);
+    public bool Done => Phase == (Kind switch { SceneKind.Arrest => ArrestDone, SceneKind.WalkOff => 1, _ => 3 });
     /// <summary>
     /// Both are big moments: play waits for the whole scene (the stretcher's fall and chase, the van
     /// driving away) and the camera watches it.
     /// </summary>
-    public bool Blocking => !Done;
+    public bool Blocking => Kind == SceneKind.WalkOff ? !Done && PhaseTime < WalkOffWait : !Done;
     /// <summary>Where the camera should look while the scene blocks play.</summary>
-    public Vector2 Focus => Kind == SceneKind.Arrest
+    public Vector2 Focus => Kind == SceneKind.WalkOff ? B : Kind == SceneKind.Arrest
         ? (Phase >= VanOut ? Vector2.Lerp(Park, V, 0.5f) : (Spot + (Phase == VanIn ? V : Park)) * 0.5f)
         : Phase switch
         {
@@ -106,7 +119,7 @@ public sealed class Scene
             _ => Stage != StretcherStage.Carry ? (B + C) * 0.5f : (A + B) * 0.5f,
         };
     /// <summary>The injured man is on the stretcher / the player is in handcuffs.</summary>
-    public bool Loaded => Kind == SceneKind.Arrest
+    public bool Loaded => Kind == SceneKind.WalkOff ? Gesturing : Kind == SceneKind.Arrest
         ? Phase > Cuffing || (Phase == Cuffing && PhaseTime > CuffTime * 0.5f)
         : (Phase >= 2 && Stage == StretcherStage.Carry) || (Phase == 1 && PhaseTime > LoadTime * 0.5f);
 
@@ -114,6 +127,7 @@ public sealed class Scene
     {
         PhaseTime += dt;
         if (Kind == SceneKind.Stretcher) StepStretcher(dt);
+        else if (Kind == SceneKind.WalkOff) StepWalkOff(dt);
         else StepArrest(dt);
     }
 
@@ -154,8 +168,10 @@ public sealed class Scene
                 if (ea && eb) { Next(); break; }
                 if (StageTime > _dropAt)
                 {
-                    // He slides off the back end and lands beside the rear monkey.
-                    C = B + new Vector2(0f, 0.7f);
+                    // The stretcher tips and he flies off the back end, tumbling, and lands well behind
+                    // the rear monkey.
+                    _fallFrom = C = (A + B) * 0.5f;
+                    _fallTo = B - ToExit * 1.8f + new Vector2(0f, 0.6f);
                     FacingC = ToExit;
                     Who.Pos = C;
                     NextStage();
@@ -163,10 +179,16 @@ public sealed class Scene
                 break;
             }
             case StretcherStage.Fallen:
+                if (StageTime < FallTime)
+                {
+                    C = Vector2.Lerp(_fallFrom, _fallTo, StageTime / FallTime);
+                    Who.Pos = C;
+                }
+                else C = _fallTo;
                 // The monkeys have not noticed: on they go with the empty stretcher.
                 Move(ref A, ref FacingA, ref WalkA, Exit + ToExit * Half, CarrySpeed, dt);
                 Move(ref B, ref FacingB, ref WalkB, Exit - ToExit * Half, CarrySpeed, dt);
-                if (StageTime > FallenTime) NextStage();
+                if (StageTime > FallTime + FallenTime) NextStage();
                 break;
             case StretcherStage.GetUp:
                 // Up he gets, shaking his fist; the monkeys stop and look back at him: uh-oh.
@@ -188,6 +210,35 @@ public sealed class Scene
     }
 
     private float _dropAt = -1f;
+    private Vector2 _fallFrom, _fallTo;
+
+    /// <summary>
+    /// Stretcher tilt for the drawing: 0 level, 1 wobbling (just before he falls), 2 tipped back
+    /// (as he slides off).
+    /// </summary>
+    public int Tilt => Kind != SceneKind.Stretcher || Phase != 2 ? 0
+        : Stage == StretcherStage.Carry ? (_dropAt >= 0f && StageTime > _dropAt - TipTime ? 1 : 0)
+        : Stage == StretcherStage.Fallen && StageTime < 0.25f ? 2 : 0;
+
+    /// <summary>Seconds since he came off the stretcher (the flight, the bump, lying there); -1 before.</summary>
+    public float SinceFall => Kind == SceneKind.Stretcher && Phase == 2 && Stage == StretcherStage.Fallen ? StageTime : -1f;
+
+    private void StepWalkOff(float dt)
+    {
+        // Straight for the nearer touchline, in no hurry and far from happy: every few steps he stops,
+        // turns back towards where it happened and waves his arms about.
+        if (Gesturing) FacingB = -ToExit;
+        else if (Move(ref B, ref FacingB, ref WalkB, Exit, TrudgeSpeed, dt)) Next();
+        Who.Pos = B;
+    }
+
+    /// <summary>Walk-off: one round of steps then protests, repeated.</summary>
+    public const float TrudgeSteps = 1.3f, ProtestTime = 1.0f;
+
+    /// <summary>Walk-off: he has stopped to protest (at once, then after every few steps).</summary>
+    public bool Gesturing => Kind == SceneKind.WalkOff && Phase == 0
+        && (PhaseTime % (TrudgeSteps + ProtestTime)) < ProtestTime
+        && MathF.Abs(B.X) < HalfWidth;   // past the touchline he just goes
 
     private void NextStage()
     {

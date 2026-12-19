@@ -230,11 +230,21 @@ public sealed partial class Match
         if (card == CardKind.Red) SendOff(p);
     }
 
-    private void SendOff(Player p)
+    /// <summary>The red card being shown is a "criminal foul": the police come for him.</summary>
+    public bool CardCriminal { get; private set; }
+
+    /// <summary>
+    /// Off he goes: about half the time it is a criminal foul and the police take him away,
+    /// otherwise he just walks off.
+    /// </summary>
+    private void SendOff(Player p, bool? criminal = null)
     {
         RemoveFromPlay(p);
-        _scenes.Add(new Scene(SceneKind.Arrest, p));
+        CardCriminal = criminal ?? _rng.NextSingle() < CriminalChance;
+        _scenes.Add(new Scene(CardCriminal ? SceneKind.Arrest : SceneKind.WalkOff, p));
     }
+
+    public const float CriminalChance = 0.5f;
 
     private void RemoveFromPlay(Player p)
     {
@@ -649,7 +659,7 @@ public sealed partial class Match
     /// A foul: free kick where it happened, or a penalty if it was in the offender's box. A tackle from
     /// behind is likely to be booked and can be a straight red; a second yellow is a red.
     /// </summary>
-    internal void CommitFoul(Player offender, Player victim, bool fromBehind, CardKind? forceCard = null)
+    internal void CommitFoul(Player offender, Player victim, bool fromBehind, CardKind? forceCard = null, bool? criminal = null)
     {
         Fouls++;
         victim.SetState(PlayerState.Down);
@@ -688,7 +698,7 @@ public sealed partial class Match
         Ball.Vel *= 0.3f;
         _restartTimer = -RestartDelay;
 
-        if (card == CardKind.Red) SendOff(offender);
+        if (card == CardKind.Red) SendOff(offender, criminal);
         // A nasty one (from behind and booked): he does not get up. Out on a stretcher, and his side
         // plays on a man short.
         // About one in three of those (forced from the debug page): roughly one stretcher a match.
@@ -2582,7 +2592,7 @@ public sealed partial class Match
     /// <summary>
     /// Developer shortcuts to see the oddities without waiting for them: "hole" opens a hole ahead of
     /// the player you control, "fire" sets the ball smoking, "foul" is a nasty foul on the nearest blue player (out
-    /// on a stretcher), "red" a straight red for the nearest red player (arrested).
+    /// on a stretcher), "red" a straight red for the nearest red player (arrested), "sendoff" one that just walks off.
     /// </summary>
     public void Debug(string command)
     {
@@ -2614,11 +2624,13 @@ public sealed partial class Match
                 break;
             case "foul":
             case "red":
+            case "sendoff":
                 if (Restart != RestartKind.None) return;
                 var victim = near(Teams[1]);
                 var offender = near(Teams[0]);
                 offender.Pos = victim.Pos + new Vector2(0f, victim.Team.AttacksUp ? 1.2f : -1.2f);
-                CommitFoul(offender, victim, fromBehind: command == "foul", command == "red" ? CardKind.Red : CardKind.Yellow);
+                CommitFoul(offender, victim, fromBehind: command == "foul", command == "foul" ? CardKind.Yellow : CardKind.Red,
+                    criminal: command == "red");
                 break;
             case "shot":
                 // A hard shot into the top corner from 14 m, keeper wrong-footed: to watch the net bulge.

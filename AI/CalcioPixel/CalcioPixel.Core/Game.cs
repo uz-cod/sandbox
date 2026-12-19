@@ -808,6 +808,7 @@ public sealed class Game
         buf[RenderLayout.TeamAAttacksUp] = m.Teams[0].AttacksUp ? 1 : 0;
         buf[RenderLayout.WaitingTaker] = Screen == GameScreen.Match ? m.HumanToTakeRestart : 0;
         buf[RenderLayout.Card] = (int)m.Card;
+        buf[RenderLayout.CardCriminal] = m.Card == CardKind.Red && m.CardCriminal ? 1 : 0;
         buf[RenderLayout.CardTeam] = m.CardPlayer?.Team.Id ?? 0;
         buf[RenderLayout.CardNumber] = m.CardPlayer?.Number ?? 0;
         buf[RenderLayout.Training] = m.Training ? 1 : 0;
@@ -891,11 +892,15 @@ public sealed class Game
             {
                 Actor(buf, ref i, ref n, sc, sc.A, sc.FacingA, sc.WalkA, RenderLayout.ActorMonkey);
                 Actor(buf, ref i, ref n, sc, sc.B, sc.FacingB, sc.WalkB, RenderLayout.ActorMonkey);
-                Actor(buf, ref i, ref n, sc, (sc.A + sc.B) * 0.5f + new Vector2(0f, 0.02f), sc.ToExit, 0f, RenderLayout.ActorStretcher, who.Team.Id, who.Number);
+                Actor(buf, ref i, ref n, sc, (sc.A + sc.B) * 0.5f + new Vector2(0f, 0.02f), sc.ToExit, 0f, RenderLayout.ActorStretcher, who.Team.Id, who.Number, frame: sc.Tilt);
                 if (sc.Phase < 2) { if (!sc.Loaded) Actor(buf, ref i, ref n, sc, sc.Spot, Vector2.UnitX, 0f, RenderLayout.ActorInjured, who.Team.Id, who.Number); }
-                else if (sc.Stage == StretcherStage.Fallen) Actor(buf, ref i, ref n, sc, sc.C, Vector2.UnitX, 0f, RenderLayout.ActorInjured, who.Team.Id, who.Number);
+                // In the air / just landed: frame = twentieths of a second since he came off (the drawing does the arc).
+                else if (sc.Stage == StretcherStage.Fallen) Actor(buf, ref i, ref n, sc, sc.C, sc.ToExit, 0f, RenderLayout.ActorInjured, who.Team.Id, who.Number,
+                    frame: (int)MathF.Min(40f, sc.SinceFall * 20f) + 1);
                 else if (sc.Stage != StretcherStage.Carry) Actor(buf, ref i, ref n, sc, sc.C, sc.FacingC, sc.WalkC, RenderLayout.ActorChaser, who.Team.Id, who.Number);
             }
+            else if (sc.Kind == SceneKind.WalkOff)
+                Actor(buf, ref i, ref n, sc, sc.B, sc.FacingB, sc.WalkB, RenderLayout.ActorChaser, who.Team.Id, who.Number, RenderLayout.StageWalkOff);
             else
             {
                 // The van is sorted by its front side (the side towards the camera); number = door open.
@@ -1010,17 +1015,17 @@ public sealed class Game
         n++;
     }
 
-    private static void Actor(Span<double> buf, ref int i, ref int n, Scene sc, Vector2 pos, Vector2 facing, float walk, int kind, int team = 0, int number = 0)
+    private static void Actor(Span<double> buf, ref int i, ref int n, Scene sc, Vector2 pos, Vector2 facing, float walk, int kind, int team = 0, int number = 0, int stage = -1, int frame = -1)
     {
         if (n >= RenderLayout.MaxSprites) return;
         buf[i + 0] = pos.X;
         buf[i + 1] = pos.Y;
         buf[i + 2] = team;
         buf[i + 3] = Vec.Dir8(facing);
-        buf[i + 4] = (int)(walk * 2.2f) & 3;
+        buf[i + 4] = frame >= 0 ? frame : (int)(walk * 2.2f) & 3;
         buf[i + 5] = RenderLayout.FlagActor;
         buf[i + 6] = number;
-        buf[i + 7] = kind + (sc.Loaded ? 16 : 0) + 32 * sc.Phase + 256 * (int)sc.Stage;
+        buf[i + 7] = kind + (sc.Loaded ? 16 : 0) + 32 * sc.Phase + 256 * (stage >= 0 ? stage : (int)sc.Stage);
         i += RenderLayout.PlayerStride;
         n++;
     }
