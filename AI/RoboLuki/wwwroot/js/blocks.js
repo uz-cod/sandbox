@@ -16,7 +16,14 @@ export const LIGHT_COLORS = {
 const num = (name, value) => ({ type: 'input_value', name, check: 'Number' });
 const shadowNum = (v) => ({ shadow: { type: 'math_number', fields: { NUM: v } } });
 /** Velocità che i motori reggono davvero: sotto ~70 ronzano senza partire. */
-export const SPEED_OPTIONS = [['piano (80)', '80'], ['normale (120)', '120'], ['veloce (180)', '180'], ['massima (255)', '255']];
+/** Velocità nel simulatore: cm al secondo per ogni unità di comando (0–255). 255 ≈ 64 cm/s. */
+export const SPEED_CM_PER_UNIT = 0.25;
+const cmS = (v) => Math.round(v * SPEED_CM_PER_UNIT);
+// Nel menu anche i cm/s (del simulatore: sulla macchinina vera vanno misurati), per fare i conti tempo = distanza ÷ velocità.
+export const SPEED_OPTIONS = [['piano', 80], ['normale', 120], ['veloce', 180], ['massima', 255]]
+  // Il numero tra parentesi in fondo: se tutte le voci finissero con «cm/s», Blockly toglierebbe la parola
+  // comune dal menu e la metterebbe dopo la freccetta («normale ≈ 30 ▾ cm/s»).
+  .map(([name, v]) => [`${name} ≈ ${cmS(v)} cm/s (${v})`, String(v)]);
 const shadowVel = (v = '120') => ({ shadow: { type: 'rl_vel', fields: { V: v } } });
 const shadowVelRuota = (v) => ({ shadow: { type: 'rl_vel_ruota', fields: { V: v } } });
 

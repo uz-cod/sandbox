@@ -1,9 +1,9 @@
 // Simulatore 2D visto dall'alto. Unità: centimetri, secondi. Angolo 0 = verso destra,
 // gira a sinistra = angolo che diminuisce (asse y verso il basso, come sullo schermo).
 
-import { LIGHT_COLORS } from './blocks.js';
+import { LIGHT_COLORS, SPEED_CM_PER_UNIT } from './blocks.js';
 
-export const SPEED_CM_PER_UNIT = 0.25;  // velocità 255 ≈ 64 cm/s
+export { SPEED_CM_PER_UNIT };   // definita in blocks.js (serve anche al menu delle velocità)
 const TRACK = 13;                       // distanza tra le ruote (cm)
 const BODY_L = 24, BODY_W = 16;         // ingombro della macchinina
 const CMD_COST_MS = 30;                 // tempo di un comando via Wi-Fi (come la macchina vera)

@@ -254,7 +254,7 @@ export function createLab(root, { visited, onVisit }) {
         path(s);
         out(`Velocità: <b>${st.speed}</b> su 255 · motore acceso il <b>${Math.round(duty * 100)}%</b> del tempo · tensione media circa <b>${comma(7.4 * duty)} V</b>`);
         d.querySelector('#lab-warn').innerHTML = st.speed > 0 && st.speed < 70
-          ? '<b>Attenzione:</b> sotto circa 70 il motore ronza ma non parte. Il ronzio è il PWM che fa vibrare il motore mille volte al secondo, ma la spinta non basta a vincere l’attrito degli ingranaggi. Per questo nei blocchi la velocità più bassa è «piano (80)», e se calcoli una velocità più bassa RoboLuki la alza alla minima.'
+          ? '<b>Attenzione:</b> sotto circa 70 il motore ronza ma non parte. Il ronzio è il PWM che fa vibrare il motore mille volte al secondo, ma la spinta non basta a vincere l’attrito degli ingranaggi. Per questo nei blocchi la velocità più bassa è «piano» (80), e se calcoli una velocità più bassa RoboLuki la alza alla minima.'
           : '';
         frame(`{"H":"2","N":4,"D1":${st.speed},"D2":${st.speed}}  → {2_ok}`);
       },

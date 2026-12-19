@@ -109,7 +109,8 @@ Note:
 - «gira di N gradi» è a tempo: N:3 a `taratura.turnSpeed` per `gradi × taratura.msPerDeg` (Taratura nella
   modalità Papà, con «Prova 360°"). A programma finito i motori si fermano sempre.
 - A ogni «Avvia» sulla macchinina vera: N:100 (tutto fermo, luce spenta) + N:5 testa a 90°, poi il programma.
-- Velocità: nei blocchi è un menu (piano 80, normale 120, veloce 180, massima 255; ruote anche 0) come valore
+- Velocità: nei blocchi è un menu (piano 80, normale 120, veloce 180, massima 255; ruote anche 0) con i cm/s del
+  simulatore nell'etichetta («normale ≈ 30 cm/s (120)»; `SPEED_CM_PER_UNIT` = 0,25 in blocks.js) come valore
   «ombra», sostituibile con numeri/variabili. Sulla macchinina vera i valori tra 1 e `taratura.minSpeed`
   (default 70) diventano `minSpeed`: sotto i motori ronzano senza partire (il firmware in N:3 azzera
   i motori ogni 10 ms per leggere il giroscopio, a bassa velocità gli impulsi non bastano).
