@@ -58,6 +58,22 @@ public static partial class GameHost
     [JSExport]
     internal static void CupTouch(int kind, int index) => TheGame.CupTouch(kind, index);
 
+    /// <summary>The cup and the league saved by the browser ("" for none).</summary>
+    [JSExport]
+    internal static void SetSaves(string cup, string league)
+    {
+        TheGame.SetCup(cup);
+        TheGame.SetLeague(league);
+    }
+
+    /// <summary>The cup to save, whenever RenderLayout.CupSaves changes.</summary>
+    [JSExport]
+    internal static string CupState() => TheGame.CupState();
+
+    /// <summary>The league to save, whenever RenderLayout.CupSaves changes.</summary>
+    [JSExport]
+    internal static string LeagueState() => TheGame.LeagueState();
+
     /// <summary>Developer shortcuts for the ?debug page: "hole", "fire", "foul", "red".</summary>
     [JSExport]
     internal static void Debug(string command) => TheGame.Debug(command);

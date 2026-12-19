@@ -41,4 +41,6 @@ public sealed record MatchOptions
     public TeamStyle? StyleB { get; init; }
     /// <summary>Cup: a draw after the second half goes straight to penalties (no extra time).</summary>
     public bool StraightToPenalties { get; init; }
+    /// <summary>League: a draw is a draw (no extra time, no penalties).</summary>
+    public bool Draws { get; init; }
 }

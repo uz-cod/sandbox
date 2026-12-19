@@ -22,7 +22,9 @@ const L = {
   CurvaTop: 96, CurvaCheer: 97, TeaserClip: 98, TeaserTime: 99, Haptics: 100, OptVibrate: 101, OptDifficulty: 102, Drill: 103,
   CupPage: 104, CupCursor: 105, CupPlayer: 106, CupRound: 107, CupAppeal: 108, CupSaves: 109, CupId: 110,
   CupKitA: 111, CupKitB: 112, CupStatus: 113, CupLast: 114, CupDraw: 115, CupResults: 123, CupSides: 151,
-  PlayersStart: 168, Stride: 8,
+  Forfeit: 166, LeaguePage: 167, LeagueDivision: 168, LeagueRound: 169, LeagueSeason: 170, LeagueOpponent: 171,
+  LeagueLevel: 172, LeagueOutcome: 173, LeagueId: 174, LeaguePosition: 175, LeagueTable: 176, LeagueLast: 240,
+  PlayersStart: 256, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
 /** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
@@ -93,6 +95,33 @@ const CUP_TEAMS = [
     kit: kitOf('#8a3cb0', '#5a2475', '#f4d03f', '#f4d03f', '#b8951f', '#8a3cb0', '#b77ad6'),
     away: kitOf('#f4d03f', '#b8951f', '#8a3cb0', '#8a3cb0', '#5a2475', '#f4d03f', '#fff07a') },
 ];
+// The league's other sides (League.cs ids 8-23): yours, the MEDIOCRI, the QUASI BRAVI. Away kit: the
+// trim colour as the shirt.
+const shadeOf = (c, k) => '#' + [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).map(v => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0')).join('');
+function sidePair(shirt, trim, shorts, away = trim) {
+  return {
+    kit: kitOf(shirt, shadeOf(shirt, 0.68), trim, shorts, shadeOf(shorts, 0.68), shirt, shadeOf(shirt, 1.3)),
+    away: kitOf(away, shadeOf(away, 0.68), shirt, shirt, shadeOf(shirt, 0.68), away, shadeOf(away, 1.3)),
+  };
+}
+CUP_TEAMS.push(
+  sidePair('#3fa9f5', '#f2d16b', '#f2d16b', '#f2d16b'),   // A.S. ULTIMA SPIAGGIA: sea and sand
+  sidePair('#6b4a2e', '#e0c08a', '#3a2818', '#e0c08a'),   // ATLETICO DIVANO: corduroy
+  sidePair('#2e7d4f', '#ffffff', '#ffffff'),              // REAL PANCHINA: the bench is green
+  sidePair('#f5a3c7', '#5a6ed8', '#5a6ed8', '#5a6ed8'),   // DINAMO PIGIAMA
+  sidePair('#2ab0a0', '#111111', '#111111', '#f0f0f0'),   // SPORTING RITARDO
+  sidePair('#7a1f3d', '#f0c0d0', '#ffffff'),              // UNIONE SUOCERE
+  sidePair('#333333', '#ff7a1a', '#333333', '#ff7a1a'),   // CALCIO GRIGLIATA: charcoal and embers
+  sidePair('#d9c7a0', '#6b4a2e', '#6b4a2e', '#6b4a2e'),   // ASD LOMBAGGINE: the colour of a back brace
+  sidePair('#c0392b', '#ffffff', '#ffffff'),              // FC PALO E TRAVERSA
+  sidePair('#22336b', '#c0c8d0', '#22336b', '#c0c8d0'),   // ATLETICO SECONDO POSTO: silver, never gold
+  sidePair('#a7b0b5', '#4a5258', '#4a5258', '#4a5258'),   // SCARPINI DI LATTA: tin
+  sidePair('#ff4fa3', '#ffffff', '#ffffff'),              // SPORTING SELFIE
+  sidePair('#141414', '#3fd0ff', '#141414', '#3fd0ff'),   // OLIMPIA GEL: glossy
+  sidePair('#e8be3c', '#111111', '#111111', '#111111'),   // UNIONE PROCURATORI: the money
+  sidePair('#3b5bdb', '#d62828', '#3b5bdb', '#f0f0f0'),   // FC TIKI TAKA
+  sidePair('#ffffff', '#e8be3c', '#ffffff', '#e8be3c'),   // A.C. PRIMEDONNE: all white, gold trim
+);
 /** A cup side in the current language: { name, short, code, kit, away }. */
 function cupTeam(i) {
   const [name, short, code] = T().cup.teams[i];
@@ -150,7 +179,7 @@ const FIRE_CODES = new Set(['Space', 'Enter', 'NumpadEnter', 'ShiftLeft', 'Shift
 let feedbackOpenedAt = -1e9, feedbackSeen = 0;
 const feedbackSelected = () => !!frame && frame[L.Screen] === 0 && frame[L.MenuPage] === 0 && frame[L.MenuIndex] === mainRows(frame) - 1;
 /** Main menu rows: 2 PLAYERS (item 2) is hidden unless C# says otherwise. */
-export const mainRows = f => (f[L.TwoPlayers] ? 7 : 6);
+export const mainRows = f => (f[L.TwoPlayers] ? 8 : 7);
 function openFeedback() {
   if (performance.now() - feedbackOpenedAt < 1000) return;
   // Without a user gesture the browser returns null (blocked): only a real opening counts.
@@ -857,6 +886,7 @@ function draw(f) {
 
   if (f[L.Screen] === 0) drawMenu(f, time);
   else if (f[L.Screen] === 2) drawCup(f, time);
+  else if (f[L.Screen] === 3) drawLeague(f, time);
   else drawHud(f, time);
 }
 
@@ -2304,7 +2334,7 @@ function drawHudCommon(f, time) {
     if (!touchEnabled()) textCentered(tx.pauseKeys, 150, '#cccccc', 1);
     if (!touchEnabled()) drawKeyTest(180);
     if (IN_APP) textCentered(tx.backToMenu, VH - 30, '#ffe14d', 1);
-    if (f[L.CupStatus] === 1) textCentered(tx.cupQuit, IN_APP ? VH - 42 : VH - 30, '#ff8a6b', 1);   // a cup match
+    if (f[L.Forfeit]) textCentered(tx.cupQuit, IN_APP ? VH - 42 : VH - 30, '#ff8a6b', 1);   // a cup or league match
 
   }
 
@@ -2378,15 +2408,13 @@ function drawMenu(f, time) {
 
   const yesNo = v => v ? tx.yes : tx.no, rows = tx.optionRows;
   // Main page in Game.MainItems order (item ids index tx.main; 8 = TOURNAMENT, 6 = HOW TO PLAY).
-  const items = page === 0 ? (f[L.TwoPlayers] ? [1, 8, 2, 0, 6, 4, 5] : [1, 8, 0, 6, 4, 5]).map(i => tx.main[i]) : page === 1 ? [
+  const items = page === 0 ? (f[L.TwoPlayers] ? [1, 9, 8, 2, 0, 6, 4, 5] : [1, 9, 8, 0, 6, 4, 5]).map(i => tx.main[i]) : page === 1 ? [
     `${rows[0]}: < ${tx.weather[f[L.OptWeather]]} >`,
-    `${rows[1]}: ${yesNo(f[L.OptLong])}`,
-    `${rows[2]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
-    `${rows[3]}: < ${f[L.Duration]} MIN >`,
-    `${rows[4]}: < ${tx.cpuLevels[f[L.OptDifficulty]]} >`,
-    `${rows[5]}: ${yesNo(f[L.OptVibrate])}`,
-    `${rows[6]}: < ${tx.langName} >`,
-    rows[7],
+    `${rows[1]}: < ${tx.mishaps[f[L.OptMishaps]]} >`,
+    `${rows[2]}: < ${f[L.Duration]} MIN >`,
+    `${rows[3]}: < ${tx.cpuLevels[f[L.OptDifficulty]]} >`,
+    `${rows[4]}: ${yesNo(f[L.OptVibrate])}`,
+    rows[5],
   ] : langNames;
   const sel = f[L.MenuIndex];
   items.forEach((s, i) => {
@@ -2430,35 +2458,41 @@ function drawMenu(f, time) {
 
 // ---------------------------------------------------------------- the cup (COPPA DELLE SCHIAPPE)
 // Four pages over the attract match: pick a side, the chalkboard with the draw, knocked out,
-// champions. C# owns the state (Cup.cs); here only the drawing, the taps and the roll of honour
-// (which is the browser's: dates and sides of the cups you won). The cup itself is never saved:
-// leave it and it is gone.
+// champions. C# owns the state (Cup.cs); here only the drawing, the taps, the save and the roll of
+// honour (which is the browser's: dates and sides of the cups and league titles you won). The league
+// (League.cs) is saved the same way.
 
 const CUP_PAGE = { Teams: 1, Bracket: 2, Out: 3, Champions: 4 };
-const CUP_SAVE_KEY = 'uzsoccer.cup', ALBO_KEY = 'uzsoccer.albo';
+const CUP_SAVE_KEY = 'uzsoccer.cup', LEAGUE_SAVE_KEY = 'uzsoccer.league', ALBO_KEY = 'uzsoccer.albo';
 const CHALK = '#e8ece4', CHALK_DIM = '#8fa596', YEL = '#ffe14d';
 let cupSaved = -1, cupHits = [];
 
-/** Forget the cup older versions saved (a cup is no longer resumed). */
+/** The cup and the league where they were left (a missing or bad save: none). */
 function restoreCup() {
-  try { localStorage.removeItem(CUP_SAVE_KEY); } catch { /* no storage */ }
+  try { host.SetSaves(localStorage.getItem(CUP_SAVE_KEY) || '', localStorage.getItem(LEAGUE_SAVE_KEY) || ''); } catch { /* no storage */ }
   cupSaved = -1;
 }
 
-/** After every match (and every choice) C# bumps CupSaves: a won cup goes in the roll of honour. */
+const todayText = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}`; };
+
+/** After every match (and every choice) C# bumps CupSaves: store the cup and the league, and a title won in the roll of honour. */
 function saveCup(f) {
   if (f[L.CupSaves] === cupSaved) return;
   const first = cupSaved < 0;
   cupSaved = f[L.CupSaves];
-  if (first) return;
+  if (first) return;   // nothing changed since the load
   try {
-    if (f[L.CupStatus] === 3) {   // won
-      const albo = readAlbo(), id = f[L.CupId];
-      if (!albo.some(e => e.id === id)) {
-        const d = new Date(), p = n => String(n).padStart(2, '0');
-        albo.unshift({ id, team: f[L.CupPlayer], date: `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}` });
-        localStorage.setItem(ALBO_KEY, JSON.stringify(albo.slice(0, 30)));
-      }
+    localStorage.setItem(CUP_SAVE_KEY, host.CupState());
+    localStorage.setItem(LEAGUE_SAVE_KEY, host.LeagueState());
+    const albo = readAlbo();
+    let id = 0, entry = null;
+    if (f[L.CupStatus] === 3) { id = f[L.CupId]; entry = { id, team: f[L.CupPlayer], date: todayText() }; }   // a cup won
+    else if (f[L.LeagueRound] >= 7 && f[L.LeaguePosition] === 1) {   // a league won (the division it was won in)
+      id = f[L.LeagueId]; entry = { id, team: 8, div: f[L.LeagueDivision], date: todayText() };
+    }
+    if (entry && !albo.some(e => e.id === id)) {
+      albo.unshift(entry);
+      localStorage.setItem(ALBO_KEY, JSON.stringify(albo.slice(0, 30)));
     }
   } catch { /* private mode: just not saved */ }
 }
@@ -2466,7 +2500,7 @@ function saveCup(f) {
 function readAlbo() {
   try {
     const a = JSON.parse(localStorage.getItem(ALBO_KEY) || '[]');
-    return Array.isArray(a) ? a.filter(e => e && Number.isInteger(e.team) && e.team >= 0 && e.team < 8 && typeof e.date === 'string') : [];
+    return Array.isArray(a) ? a.filter(e => e && Number.isInteger(e.team) && e.team >= 0 && e.team < CUP_TEAMS.length && typeof e.date === 'string') : [];
   } catch { return []; }
 }
 
@@ -2561,7 +2595,7 @@ function drawCupTeams(f, time) {
   textCentered(c.pick, 30, '#cfe8ff', 1, null);
   const gap = 6, cw = Math.min(108, Math.floor((VW - 16 - 3 * gap) / 4)), ch = 62;
   const x0 = Math.round((VW - (4 * cw + 3 * gap)) / 2), y0 = 42;
-  CUP_TEAMS.map((_, i) => cupTeam(i)).forEach((t, i) => {
+  CUP_TEAMS.slice(0, 8).map((_, i) => cupTeam(i)).forEach((t, i) => {
     const x = x0 + (i % 4) * (cw + gap), y = y0 + Math.floor(i / 4) * (ch + gap), on = i === sel;
     rectPx(x, y, cw, ch, on ? YEL : '#46546a');
     rectPx(x + (on ? 2 : 1), y + (on ? 2 : 1), cw - (on ? 4 : 2), ch - (on ? 4 : 2), on ? '#141d2e' : 'rgba(10,16,28,0.92)');
@@ -2614,7 +2648,7 @@ function drawCupBracket(f, time) {
     }
   };
   const L0 = 12, R0 = VW - 12;
-  const qfW = Math.max(...CUP_TEAMS.map((_, i) => textWidth(cupTeam(i).name))) + 26;   // name + score
+  const qfW = Math.max(...CUP_TEAMS.slice(0, 8).map((_, i) => textWidth(cupTeam(i).name))) + 26;   // name + score
   const sfX = L0 + qfW + 10, sfW = wide ? 58 : 34;
   for (let k = 0; k < 4; k++) {
     const right = k >= 2, x = right ? R0 : L0, y = 46 + (k % 2) * 46, s = cupSides(f, k);
@@ -2718,11 +2752,94 @@ function drawCupChampions(f, time) {
   rectPx(Math.round(VW / 2) - 150, 128, 300, 18 + Math.max(1, albo.length) * 11, 'rgba(0,0,0,0.55)');
   textCentered(c.albo, 133, YEL, 1, null);
   albo.forEach((e, i) => {
-    const s = `${e.date}  ${cupTeam(e.team).name} ${pickLine(c.alboAsides, e.id, e.team)}`;
+    const s = Number.isInteger(e.div)
+      ? `${e.date}  ${tx.league.albo(tx.league.divisions[e.div] ?? '')}`
+      : `${e.date}  ${cupTeam(e.team).name} ${pickLine(c.alboAsides, e.id, e.team)}`;
     textCentered(s, 146 + i * 11, i === 0 ? '#dce6f0' : '#8b98a9', 1, null);
   });
   cupButton(c.newCup, VW / 2, 206, 140, 20, 1, true, 'green', 1);
   drawCupKeys(c.keysChampions);
+}
+
+// ---------------------------------------------------------------- the league (CAMPIONATO)
+// Two pages over the attract match: the table with the next match, and the end of the season. C# owns
+// the state (League.cs); the save goes with the cup's (saveCup).
+
+const LEAGUE_PAGE = { Table: 1, End: 2 };
+
+function leagueRow(f, r) {
+  const o = L.LeagueTable + r * 8;
+  return { team: f[o], p: f[o + 1], w: f[o + 2], d: f[o + 3], l: f[o + 4], gf: f[o + 5], ga: f[o + 6], pts: f[o + 7] };
+}
+
+/** The table, best first: place, shirt, name, played, goal difference, points. Zones: up green, down red. */
+function drawLeagueTable(f, y0, dy) {
+  const lg = T().league, div = f[L.LeagueDivision], wide = VW >= 480;
+  const x0 = Math.max(12, Math.round(VW / 2) - 170), x1 = VW - x0;
+  const colX = [x1 - 86, x1 - 52, x1 - 14];   // right edges of P, GD, PTS
+  lg.cols.forEach((c, i) => text(c, colX[i] - textWidth(c), y0 - 11, CHALK_DIM, 1, null));
+  for (let r = 0; r < 8; r++) {
+    const row = leagueRow(f, r), y = y0 + r * dy, me = row.team === 8;
+    const up = div < 2 && r < 2, down = div > 0 && r >= 6;
+    rectPx(x0 - 4, y - 2, x1 - x0 + 8, dy - 1, me ? 'rgba(255,225,77,0.16)' : r % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.07)');
+    if (up || down) rectPx(x0 - 4, y - 2, 3, dy - 1, up ? '#5ed37a' : '#ff5a50');
+    const t = cupTeam(row.team), col = me ? YEL : '#dce6f0';
+    text(String(r + 1), x0 + 2, y, CHALK_DIM, 1, null);
+    drawShirtIcon(x0 + 14, y - 1, t.kit, 1);
+    text(wide ? t.name : t.short, x0 + 28, y, col, 1, null);
+    const gd = row.gf - row.ga, vals = [String(row.p), (gd > 0 ? '+' : '') + gd, String(row.pts)];
+    vals.forEach((v, i) => text(v, colX[i] - textWidth(v), y, i === 2 ? col : '#aab4c2', 1, null));
+  }
+}
+
+/** The last matchday, two results a line (three-letter codes). */
+function drawLeagueLast(f, y) {
+  if (f[L.LeagueLast] < 0) return;
+  const lg = T().league;
+  textCentered(lg.last, y, CHALK_DIM, 1, null);
+  for (let k = 0; k < 4; k++) {
+    const o = L.LeagueLast + 4 * k, a = f[o], b = f[o + 1];
+    const s = `${cupTeam(a).code} ${f[o + 2]}-${f[o + 3]} ${cupTeam(b).code}`;
+    const x = Math.round(VW / 2) + (k % 2 ? 12 : -12 - textWidth(s));
+    text(s, x, y + 11 + Math.floor(k / 2) * 10, a === 8 || b === 8 ? YEL : '#c8cdd7', 1, null);
+  }
+}
+
+function drawLeague(f, time) {
+  cupHits = [];
+  const lg = T().league, tx = T();
+  rectPx(0, 0, VW, VH, 'rgba(5,10,20,0.8)');
+  const div = f[L.LeagueDivision];
+  textCentered(lg.divisions[div], 8, YEL, 2, '#b3261e');
+  if (f[L.LeaguePage] === LEAGUE_PAGE.Table) {
+    textCentered(`${lg.season(f[L.LeagueSeason])}  -  ${lg.matchday(f[L.LeagueRound] + 1)}`, 26, '#cfe8ff', 1, null);
+    drawLeagueTable(f, 50, 12);
+    drawLeagueLast(f, 150);
+    const opp = f[L.LeagueOpponent];
+    if (opp >= 0) {
+      rectPx(0, 180, VW, 18, 'rgba(0,0,0,0.6)');
+      const vs = `${lg.next}: ${cupTeam(8).short} - ${cupTeam(opp).short}  (CPU: ${tx.cpuLevels[f[L.LeagueLevel]]})`;
+      textCentered(vs, 187, YEL, 1, null);
+      cupButton(lg.play, VW / 2, 204, 100, 22, 1, true);
+    }
+    textCentered(lg.rule, 234, '#8b98a9', 1, null);
+    textCentered(lg.forfeit, 244, '#8b98a9', 1, null);
+    drawCupKeys(lg.keys);
+  } else {
+    const out = f[L.LeagueOutcome], pos = f[L.LeaguePosition], good = out === 1 || out === 2;
+    textCentered(lg.season(f[L.LeagueSeason]), 26, '#cfe8ff', 1, null);
+    const big = lg.outcome[out] ?? '';
+    textCentered(big, 38, good ? (Math.floor(time * 4) % 2 ? YEL : '#ffffff') : out === 4 ? '#ff5a50' : '#dce6f0', 3, '#000');
+    textCentered(lg.place(pos), 62, '#ffffff', 1, null);
+    const line = div === 0 && pos === 8 ? lg.spoon : pickLine(lg.lines[out] ?? [''], f[L.LeagueId]);
+    textCentered(line, 74, '#cfe8ff', 1, null);
+    drawLeagueTable(f, 98, 11);
+    const nextDiv = Math.max(0, Math.min(2, div + (out === 2 ? 1 : out === 4 ? -1 : 0)));
+    textCentered(lg.nextIn(lg.divisions[nextDiv]), 190, YEL, 1, null);
+    cupButton(lg.nextSeason, VW / 2, 204, 160, 22, 1, true, 'green', 1);
+    drawCupKeys(lg.keysEnd);
+  }
+  drawCupCorner();
 }
 
 // The game's emblem, as in the icon: a big pixel ball with UZ on it, bouncing.

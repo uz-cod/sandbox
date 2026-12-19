@@ -57,7 +57,7 @@ public sealed partial class Match
     // ------------------------------------------------------------------ extra time
 
     /// <summary>The half that just ended was drawn and is decided by more football (or penalties).</summary>
-    private bool NeedsDecider => !Training && Teams[0].Score == Teams[1].Score;
+    private bool NeedsDecider => !Training && !Options.Draws && Teams[0].Score == Teams[1].Score;
 
     /// <summary>The break between halves: who kicks off each one.</summary>
     private Team KickOffTeamForHalf(int half) => half % 2 == 1 ? _firstKickOff : _firstKickOff.Opponent;

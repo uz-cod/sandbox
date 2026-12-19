@@ -54,11 +54,15 @@ copies are removed, because Pages compresses by itself.
 
 On the first visit the game opens a language page (ITALIANO / ENGLISH / ESPAÑOL) with the cursor
 on the browser's language; the texts change as you move the cursor, and fire (or a second tap)
-chooses. The language can be changed later under OPTIONS.
+chooses. That is the only place the language is chosen: it is no longer an option (to change it,
+clear the site's data).
 
-The language and the options (weather, endless pitch, mishaps, match length, CPU level, vibration) are saved in
+The language and the options (weather, mishaps, match length, CPU level, vibration) are saved in
 the browser's `localStorage` (`uzsoccer.settings`) and restored on the next visit
-(`GameHost.SetLanguage` / `GameHost.SetOptions`). The tournament keeps only `uzsoccer.albo` (the roll of honour): a cup in progress is never saved. Nothing leaves the device.
+(`GameHost.SetLanguage` / `GameHost.SetOptions`). The league and the cup are saved too, after every
+match and every choice (`uzsoccer.league`, `uzsoccer.cup`: one line each, `League.Serialize` /
+`Cup.Serialize`, restored by `GameHost.SetSaves`; a bad or old save is ignored), with the roll of
+honour in `uzsoccer.albo`. Nothing leaves the device.
 
 C# only knows the language index (`RenderLayout.Language`); all texts live in
 `wwwroot/js/i18n.js`, one table per language. The 3x5 pixel font has no accents, so texts are
@@ -219,10 +223,10 @@ the player is on the ground). With `?debug` in the URL the page exposes the last
 
 ## Modes and options
 
-The main menu has six rows: **TOURNAMENT**, **QUICK MATCH**, **TRAINING**, **HOW TO PLAY**,
-**OPTIONS** and **TELL US WHAT YOU THINK** (`Game.MainItems`). The options page has weather, endless
-pitch, mishaps, **MATCH LENGTH** (2, 3, 4, 6, 10 minutes; 3 by default), **CPU LEVEL**, vibration and
-language. **2 PLAYERS** is hidden for now: the code is all there, and
+The main menu has seven rows: **QUICK MATCH**, **LEAGUE**, **TOURNAMENT**, **TRAINING**, **HOW TO PLAY**,
+**OPTIONS** and **TELL US WHAT YOU THINK** (`Game.MainItems`). The options page has weather,
+mishaps, **MATCH LENGTH** (2, 3, 4, 6, 10 minutes; 3 by default), **CPU LEVEL** and vibration
+(the endless pitch and the language rows are gone: fewer menus). **2 PLAYERS** is hidden for now: the code is all there, and
 `Game.TwoPlayersEnabled = true` brings the row back (with its line in the keyboard help) (arrows + fire, or touch; in the options left/right changes
 the value, Esc goes back). Options apply to matches and to training.
 
@@ -259,7 +263,7 @@ the finger's release; from a gamepad the browser may block it. The questions are
     and leaves ground passes alone; the arrow top left shows where it blows.
   (Snow was removed: white on white, nothing could be seen.)
   CPU passes take the pitch's friction into account.
-* **Endless pitch**: 525 m, five times a real pitch, like in the cartoons. Everything else is the
+* **Endless pitch** (no longer in the options; the code stays, `MatchOptions.LongPitch`): 525 m, five times a real pitch, like in the cartoons. Everything else is the
   same as a normal match: same grass stripes, same boxes, same radar (to scale, scrolling with the
   camera), same kick-off line-up. The teams stay a 105 m block moving with the ball: only the
   distance to goal changes.
@@ -362,7 +366,31 @@ Always on in matches (not in training):
   aeroplanes, or a row bowing to the fans (in a Mexican-wave ripple). The camera goes to watch and the
   FULL TIME panel moves out of the way. The advertising boards carry made-up logos (`?noads` for plain strips).
 
-**Torneo: COPPA DELLE SCHIAPPE.** Prima riga del menu. Otto squadre di fantasia, eliminazione diretta
+**Campionato.** Seconda riga del menu, pensato per giocare una partita da 3 minuti e chiudere:
+due tocchi dal menu al calcio d'inizio, nessuna rosa da gestire. Tre divisioni da otto (LEGA DELLE
+SCHIAPPE, DEI MEDIOCRI, DEI QUASI BRAVI), girone di sola andata da 7 giornate (`League.Fixture`, metodo
+del cerchio). Si gioca sempre con A.S. ULTIMA SPIAGGIA, partendo dal fondo. Una sola schermata: la
+classifica (zone promozione/retrocessione), l'ultima giornata e PROSSIMA con il livello della CPU,
+poi GIOCA. Le altre tre partite della giornata sono inventate in base alla forza delle squadre
+(`League.Strength`, `League.Simulate`). Il pareggio resta pareggio (`MatchOptions.Draws`: niente
+supplementari né rigori). A fine stagione salgono le prime 2 e scendono le ultime 2 della divisione
+sopra (le stagioni delle altre divisioni sono inventate per intero), con la pagina PROMOSSI! /
+SALVI / RETROCESSI / CAMPIONI! e il cucchiaio di legno all'ultimo delle schiappe; NUOVA STAGIONE
+riparte. La CPU non segue il LIVELLO CPU ma la forza dell'avversario (`League.DifficultyOf`): in basso
+quasi tutti FACILE o NORMALE, in alto DIFFICILE e MEGA DIFFICILE. Un titolo vinto va nell'albo d'oro.
+Si salva dopo ogni partita; MENU lascia il campionato dov'è.
+
+Uscire a metà di una partita di campionato o di coppa la perde **0-3 a tavolino**
+(`Game.ForfeitGoals`): il primo ESC / indietro mette in pausa e lo dice.
+
+Le 24 squadre: le otto della coppa (id 0-7), A.S. ULTIMA SPIAGGIA (8), sette MEDIOCRI (9-15: ATLETICO
+DIVANO, REAL PANCHINA, DINAMO PIGIAMA, SPORTING RITARDO, UNIONE SUOCERE, CALCIO GRIGLIATA, ASD
+LOMBAGGINE) e otto QUASI BRAVI (16-23: FC PALO E TRAVERSA, ATLETICO SECONDO POSTO, SCARPINI DI LATTA,
+SPORTING SELFIE, OLIMPIA GEL, UNIONE PROCURATORI, FC TIKI TAKA, A.C. PRIMEDONNE). I nomi sono tradotti
+(la battuta è nel nome: SOFA SO GOOD FC, TIN BOOTS FC, CF DIVOS...); carattere in `League.Style`,
+maglie in `game.js`.
+
+**Torneo: COPPA DELLE SCHIAPPE.** Terza riga del menu. Otto squadre di fantasia, eliminazione diretta
 (quarti, semifinali, finale), partite della durata scelta nelle opzioni (3 minuti di default) e un
 pareggio va subito ai rigori (`MatchOptions.StraightToPenalties`, niente supplementari). Due tocchi
 dal menu al calcio d'inizio: scegli la squadra (griglia 4×2 con maglia, carattere e riga ironica),
@@ -372,9 +400,8 @@ rispetto al LIVELLO CPU: quarti un gradino sotto, semifinale al livello, finale 
 (`Cup.DifficultyFor`). Persa una partita: ELIMINATI, con il **RICORSO AL TAR** che la fa rigiocare
 subito, una volta sola per torneo; TORNA AL MENU chiude il torneo. Finale vinta: festa in curva,
 poi CAMPIONI DEL QUARTIERE! con la coppa e l'albo d'oro (data e squadra, salvato dal browser).
-Niente salvataggio: chi abbandona riparte da capo. MENU dalla lavagna, o uscire a metà di una
-partita di coppa (in pausa lo dice: USCENDO ABBANDONI LA COPPA), chiude il torneo e TORNEO ne
-inizia uno nuovo, con il cursore sulla squadra dell'ultima volta. Resta solo l'albo d'oro.
+La coppa si salva dopo ogni partita: MENU dalla lavagna la lascia dov'è e TORNEO la riprende (anche
+dopo giorni). Uscire a metà di una partita la perde 0-3 (resta il ricorso al TAR).
 
 Le squadre (`Cup.Styles` in C#, nomi, maglie e battute in `game.js` / `i18n.js`) hanno carattere
 fatto con quello che il motore ha già: tratti, le leve del livello CPU come moltiplicatori, un
@@ -451,8 +478,9 @@ riprendeva sempre in dribbling e la CPU non portava mai uomini in area.
 
 **OPZIONI al tocco.** Un tocco su una riga la seleziona soltanto; un tocco sulla riga selezionata la
 cambia (metà sinistra indietro, destra avanti). INDIETRO va subito. Prima ogni tocco cambiava la riga
-sotto il dito: le righe sono vicine e un dito che finiva su LINGUA (subito sopra INDIETRO) portava
-l'italiano allo spagnolo senza che nessuno se ne accorgesse.
+sotto il dito: le righe sono vicine e un dito che finiva su LINGUA (allora subito sopra INDIETRO)
+portava l'italiano allo spagnolo senza che nessuno se ne accorgesse. Ora la lingua non è più tra le
+opzioni.
 
 **Vibrazione (haptics).** Il match alza flag `Haptic` (`Haptics.cs`) dal punto di vista del lato umano:
 gol fatto, gol subito, palo/traversa, parata del proprio portiere, contrasto vinto, colpo d'autore,
