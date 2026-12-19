@@ -49,7 +49,7 @@ public class LeagueTests
         }
         Assert.True(l.SeasonOver);
         Assert.Equal(-1, l.Opponent);
-        Assert.Equal(21, l.Table[League.PlayerTeam].Points);
+        Assert.Equal(21, l.Table[l.Me].Points);
         Assert.Equal(1, l.Position);
         Assert.Equal(SeasonOutcome.Promoted, l.Outcome);
 
@@ -109,7 +109,7 @@ public class LeagueTests
         Assert.Null(League.Parse(null));
         Assert.Null(League.Parse(""));
         Assert.Null(League.Parse("L1|garbage"));
-        Assert.Null(League.Parse(save.Replace("L1|", "L0|")));
+        Assert.Null(League.Parse(save.Replace("L2|", "L0|")));
         Assert.Null(League.Parse(save.Replace($"|{back.Round}|", "|5|")));   // the table does not match the matchday
     }
 
@@ -143,7 +143,11 @@ public class LeagueTests
         var g = new Game();
         g.MenuTouch(Game.MainRow(9), 1);   // LEAGUE
         Assert.Equal(GameScreen.League, g.Screen);
+        Assert.Equal(LeaguePage.Teams, g.LeaguePage);   // the first time: pick a side
+        Assert.Null(g.League);
+        g.CupTouch(1, 0);                  // PLAY: the cursor starts on ULTIMA SPIAGGIA
         Assert.Equal(LeaguePage.Table, g.LeaguePage);
+        Assert.Equal(League.PlayerTeam, g.League!.Me);
         var l = g.League!;
         int opp = l.Opponent;
         g.CupTouch(1, 0);                  // PLAY
@@ -170,7 +174,7 @@ public class LeagueTests
         Run(g, 0.05f, Buttons.Fire);
         Assert.Equal(GameScreen.League, g.Screen);
         Assert.Equal(1, l.Round);
-        Assert.Equal(1, l.Table[League.PlayerTeam].Drawn);
+        Assert.Equal(1, l.Table[l.Me].Drawn);
 
         // MENU keeps it; LEAGUE goes back to it.
         g.CupTouch(3, 0);
@@ -184,7 +188,8 @@ public class LeagueTests
     {
         var g = new Game();
         g.MenuTouch(Game.MainRow(9), 1);
-        g.CupTouch(1, 0);
+        g.CupTouch(1, 0);         // ULTIMA SPIAGGIA
+        g.CupTouch(1, 0);         // PLAY
         Assert.False(g.Back());   // pause
         Assert.True(g.Paused);
         Assert.False(g.Back());   // walk off
@@ -207,6 +212,67 @@ public class LeagueTests
         Assert.Equal(LeaguePage.Table, g.LeaguePage);
         Assert.Equal(2, g.League!.Season);
         Assert.Equal(1, g.League.Division);
+    }
+
+    [Fact]
+    public void A_side_of_the_bottom_division_can_be_picked_and_kept_and_a_new_league_picked_again()
+    {
+        var g = new Game();
+        g.MenuTouch(Game.MainRow(9), 1);
+        int pensioners = Array.IndexOf(League.Choices, 2);
+        g.CupTouch(0, pensioners);          // a tap on VIRTUS PENSIONATI's card
+        Assert.Equal(pensioners, g.LeagueCursor);
+        g.CupTouch(1, 0);                   // PLAY
+        var l = g.League!;
+        Assert.Equal(2, l.Me);
+        Assert.Contains(2, l.Divisions[0]);
+        Assert.Contains(League.PlayerTeam, l.Divisions[0]);   // ULTIMA SPIAGGIA plays on, as an opponent
+        Assert.NotEqual(2, l.Opponent);
+
+        // The match is theirs: their kit, their character.
+        g.CupTouch(1, 0);
+        Assert.Same(League.Style(2), g.Match!.Options.StyleA);
+        var buf = new double[RenderLayout.Capacity];
+        g.WriteRender(buf);
+        Assert.Equal(1 + 2, buf[RenderLayout.CupKitA]);
+        Assert.Equal(2, buf[RenderLayout.LeagueMe]);
+
+        // Saved and back.
+        var back = League.Parse(l.Serialize())!;
+        Assert.Equal(2, back.Me);
+
+        // End of the season: NEW LEAGUE (the second button, or down + fire) goes back to the sides.
+        var rng = new Random(9);
+        var done = League.New(rng, 3);
+        while (!done.SeasonOver) done.Record(1, 1, rng);
+        var g2 = new Game();
+        g2.SetLeague(done.Serialize());
+        g2.MenuTouch(Game.MainRow(9), 1);
+        Assert.Equal(LeaguePage.End, g2.LeaguePage);
+        Run(g2, 0.05f, Buttons.Down);
+        Assert.Equal(1, g2.LeagueCursor);
+        Run(g2, 0.1f);
+        Run(g2, 0.05f, Buttons.Fire);
+        Assert.Equal(LeaguePage.Teams, g2.LeaguePage);
+        Assert.Equal(Array.IndexOf(League.Choices, 3), g2.LeagueCursor);   // on the side you had
+        g2.CupTouch(0, 0);
+        g2.CupTouch(1, 0);
+        Assert.Equal(League.PlayerTeam, g2.League!.Me);
+        Assert.Equal(1, g2.League.Season);
+    }
+
+    [Fact]
+    public void An_old_save_without_the_pick_plays_ultima_spiaggia()
+    {
+        var rng = new Random(10);
+        var l = League.New(rng);
+        l.Record(1, 0, rng);
+        var v2 = l.Serialize();
+        var v1 = "L1" + v2[2..v2.LastIndexOf('|')];
+        var old = League.Parse(v1)!;
+        Assert.Equal(League.PlayerTeam, old.Me);
+        Assert.Equal(1, old.Round);
+        Assert.Null(League.Parse(v2[..v2.LastIndexOf('|')] + "|23"));   // not a side you can pick
     }
 
     private static void Run(Game g, float seconds, Buttons b = Buttons.None)

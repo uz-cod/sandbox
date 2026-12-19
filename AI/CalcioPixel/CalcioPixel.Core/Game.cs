@@ -8,8 +8,8 @@ public enum GameScreen { Menu, Match, Cup, League }
 /// <summary>The cup's own pages (COPPA DELLE SCHIAPPE): pick a side, the chalkboard, knocked out, champions.</summary>
 public enum CupPage { None, Teams, Bracket, Out, Champions }
 
-/// <summary>The league's pages (CAMPIONATO): the table with the next match, the end of the season.</summary>
-public enum LeaguePage { None, Table, End }
+/// <summary>The league's pages (CAMPIONATO): the table with the next match, the end of the season, pick a side (a new league).</summary>
+public enum LeaguePage { None, Table, End, Teams }
 
 /// <summary>
 /// Top level: menu, the fixed-timestep loop around <see cref="Match"/>, and the camera.
@@ -85,6 +85,8 @@ public sealed class Game
     /// <summary>The league (CAMPIONATO), restored from the browser's save; null until first opened.</summary>
     public League? League { get; private set; }
     public LeaguePage LeaguePage { get; private set; }
+    /// <summary>Card under the cursor on the league's pick-a-side page (index into <see cref="League.Choices"/>).</summary>
+    public int LeagueCursor { get; private set; }
     /// <summary>The match on screen is the player's league match.</summary>
     public bool LeagueMatch { get; private set; }
     /// <summary>Goals given away by walking off a cup or league match: lost 0-3, as in real football.</summary>
@@ -407,7 +409,9 @@ public sealed class Game
     {
         if (Screen == GameScreen.League)   // the league's page uses the same taps: 1 the big button, 3 MENU
         {
-            if (kind == 3) LeaveLeague(); else LeagueAction(kind);
+            if (kind == 3) LeaveLeague();
+            else if (kind == 0) { if (LeaguePage == LeaguePage.Teams && index >= 0 && index < League.Choices.Length) LeagueCursor = index; }
+            else LeagueAction(kind);
             return;
         }
         if (Screen != GameScreen.Cup) return;
@@ -485,14 +489,18 @@ public sealed class Game
     /// <summary>LEAGUE: the table and the next match (a new league the first time), or the end of the season.</summary>
     private void OpenLeague()
     {
-        if (League == null)
-        {
-            League = League.New(_cupRng);
-            CupSaves++;
-        }
         Screen = GameScreen.League;
         ExitAsk = 0f;
+        if (League == null) { OpenLeagueTeams(); return; }
         LeaguePage = League.SeasonOver ? LeaguePage.End : LeaguePage.Table;
+        LeagueCursor = 0;
+    }
+
+    /// <summary>A new league: pick a side of the bottom division (the cursor starts on ULTIMA SPIAGGIA, or the last one).</summary>
+    private void OpenLeagueTeams()
+    {
+        LeaguePage = LeaguePage.Teams;
+        LeagueCursor = Math.Max(0, Array.IndexOf(League.Choices, League?.Me ?? League.PlayerTeam));
     }
 
     /// <summary>Back to the main menu; the league is saved where it is.</summary>
@@ -506,29 +514,53 @@ public sealed class Game
     private void TickLeague()
     {
         if (_menuPad.Pressed(Buttons.Menu)) { LeaveLeague(); return; }
-        if (_menuPad.Pressed(Buttons.Fire)) LeagueAction(1);
+        if (LeaguePage == LeaguePage.Teams)
+        {
+            // Two rows of four cards, as in the cup.
+            int dx = _menuPad.Pressed(Buttons.Left) ? -1 : _menuPad.Pressed(Buttons.Right) ? 1 : 0;
+            if (dx != 0) LeagueCursor = LeagueCursor / 4 * 4 + (LeagueCursor % 4 + dx + 4) % 4;
+            if (_menuPad.Pressed(Buttons.Up) || _menuPad.Pressed(Buttons.Down)) LeagueCursor = (LeagueCursor + 4) % League.Choices.Length;
+        }
+        else if (LeaguePage == LeaguePage.End && (_menuPad.Pressed(Buttons.Up) || _menuPad.Pressed(Buttons.Down)))
+            LeagueCursor = 1 - LeagueCursor;   // NEXT SEASON / NEW LEAGUE
+        if (_menuPad.Pressed(Buttons.Fire)) LeagueAction(LeaguePage == LeaguePage.End && LeagueCursor == 1 ? 2 : 1);
     }
 
-    /// <summary>The big button: PLAY on the table, NEXT SEASON at the end of one.</summary>
+    /// <summary>
+    /// The big button (1): PLAY on the table, NEXT SEASON at the end of one, PLAY on the pick-a-side page
+    /// (the league starts). The second button (2), at the end of a season: NEW LEAGUE (pick a side again).
+    /// </summary>
     private void LeagueAction(int button)
     {
-        if (League is not { } league || button != 1) return;
+        if (LeaguePage == LeaguePage.Teams)
+        {
+            if (button != 1) return;
+            League = League.New(_cupRng, League.Choices[LeagueCursor]);
+            CupSaves++;
+            LeaguePage = LeaguePage.Table;
+            return;
+        }
+        if (League is not { } league) return;
+        if (button == 2 && LeaguePage == LeaguePage.End) { OpenLeagueTeams(); return; }
+        if (button != 1) return;
         if (LeaguePage == LeaguePage.Table) PlayLeagueMatch();
         else if (LeaguePage == LeaguePage.End)
         {
             league.NextSeason(_cupRng);
             CupSaves++;
             LeaguePage = LeaguePage.Table;
+            LeagueCursor = 0;
         }
     }
 
-    /// <summary>The player's next league match: A.S. ULTIMA SPIAGGIA in red, the opponent at its own CPU level; a draw stays a draw.</summary>
+    /// <summary>The player's next league match: their side in red, the opponent at its own CPU level; a draw stays a draw.</summary>
     public void PlayLeagueMatch(int seed = 0)
     {
         if (League is not { SeasonOver: false } league || league.Opponent < 0) return;
         var rng = seed == 0 ? Random.Shared : new Random(seed);
+        var us = League.Style(league.Me);
         var them = League.Style(league.Opponent);
-        var weather = them.Home
+        var weather = us.Home ?? them.Home
             ?? (OptWeather == Weather.Random ? (Weather)(1 + rng.Next(Enum.GetValues<Weather>().Length - 1)) : OptWeather);
         Begin(1, seed, training: false, new MatchOptions
         {
@@ -536,7 +568,7 @@ public sealed class Game
             Mishaps = OptMishaps,
             Traits = true,
             Difficulty = League.DifficultyOf(league.Opponent),
-            StyleA = League.Style(League.PlayerTeam),
+            StyleA = us,
             StyleB = them,
             Draws = true,
         });
@@ -931,7 +963,9 @@ public sealed class Game
         buf[RenderLayout.LeaguePage] = Screen == GameScreen.League ? (int)LeaguePage : 0;
         buf[RenderLayout.LeagueOpponent] = -1;
         for (int k = 0; k < 16; k++) buf[RenderLayout.LeagueLast + k] = -1;
+        if (Screen == GameScreen.League && LeaguePage is LeaguePage.Teams or LeaguePage.End) buf[RenderLayout.CupCursor] = LeagueCursor;   // the cards share the cup's taps
         if (League is not { } l) return;
+        buf[RenderLayout.LeagueMe] = l.Me;
         buf[RenderLayout.LeagueDivision] = l.Division;
         buf[RenderLayout.LeagueRound] = l.Round;
         buf[RenderLayout.LeagueSeason] = l.Season;
@@ -956,7 +990,7 @@ public sealed class Game
         }
         if (Screen == GameScreen.Match && LeagueMatch)
         {
-            buf[RenderLayout.CupKitA] = 1 + League.PlayerTeam;
+            buf[RenderLayout.CupKitA] = 1 + l.Me;
             buf[RenderLayout.CupKitB] = 1 + l.Opponent;
         }
     }

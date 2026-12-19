@@ -24,7 +24,7 @@ const L = {
   CupKitA: 111, CupKitB: 112, CupStatus: 113, CupLast: 114, CupDraw: 115, CupResults: 123, CupSides: 151,
   Forfeit: 166, LeaguePage: 167, LeagueDivision: 168, LeagueRound: 169, LeagueSeason: 170, LeagueOpponent: 171,
   LeagueLevel: 172, LeagueOutcome: 173, LeagueId: 174, LeaguePosition: 175, LeagueTable: 176, LeagueLast: 240,
-  PlayersStart: 256, Stride: 8,
+  LeagueMe: 256, PlayersStart: 264, Stride: 8,
 };
 const F = { Keeper: 1, Sliding: 2, Down: 4, Diving: 8, HasBall: 16, Celebrating: 32, Cone: 64, InHole: 128, Actor: 256, Flair: 512, Cuffed: 1024, Hurt: 2048 };
 /** Showpiece finishes (FlairKind in Flair.cs); a player doing one has F.Flair, kind and stage in the marker slot. */
@@ -2511,7 +2511,7 @@ function saveCup(f) {
     let id = 0, entry = null;
     if (f[L.CupStatus] === 3) { id = f[L.CupId]; entry = { id, team: f[L.CupPlayer], date: todayText() }; }   // a cup won
     else if (f[L.LeagueRound] >= 7 && f[L.LeaguePosition] === 1) {   // a league won (the division it was won in)
-      id = f[L.LeagueId]; entry = { id, team: 8, div: f[L.LeagueDivision], date: todayText() };
+      id = f[L.LeagueId]; entry = { id, team: f[L.LeagueMe], div: f[L.LeagueDivision], date: todayText() };
     }
     if (entry && !albo.some(e => e.id === id)) {
       albo.unshift(entry);
@@ -2788,7 +2788,8 @@ function drawCupChampions(f, time) {
 // Two pages over the attract match: the table with the next match, and the end of the season. C# owns
 // the state (League.cs); the save goes with the cup's (saveCup).
 
-const LEAGUE_PAGE = { Table: 1, End: 2 };
+const LEAGUE_PAGE = { Table: 1, End: 2, Teams: 3 };
+const LEAGUE_CHOICES = [8, 0, 1, 2, 3, 4, 5, 6];   // League.Choices
 
 function leagueRow(f, r) {
   const o = L.LeagueTable + r * 8;
@@ -2802,7 +2803,7 @@ function drawLeagueTable(f, y0, dy) {
   const colX = [x1 - 86, x1 - 52, x1 - 14];   // right edges of P, GD, PTS
   lg.cols.forEach((c, i) => text(c, colX[i] - textWidth(c), y0 - 11, CHALK_DIM, 1, null));
   for (let r = 0; r < 8; r++) {
-    const row = leagueRow(f, r), y = y0 + r * dy, me = row.team === 8;
+    const row = leagueRow(f, r), y = y0 + r * dy, me = row.team === f[L.LeagueMe];
     const up = div < 2 && r < 2, down = div > 0 && r >= 6;
     rectPx(x0 - 4, y - 2, x1 - x0 + 8, dy - 1, me ? 'rgba(255,225,77,0.16)' : r % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.07)');
     if (up || down) rectPx(x0 - 4, y - 2, 3, dy - 1, up ? '#5ed37a' : '#ff5a50');
@@ -2824,13 +2825,43 @@ function drawLeagueLast(f, y) {
     const o = L.LeagueLast + 4 * k, a = f[o], b = f[o + 1];
     const s = `${cupTeam(a).code} ${f[o + 2]}-${f[o + 3]} ${cupTeam(b).code}`;
     const x = Math.round(VW / 2) + (k % 2 ? 12 : -12 - textWidth(s));
-    text(s, x, y + 11 + Math.floor(k / 2) * 10, a === 8 || b === 8 ? YEL : '#c8cdd7', 1, null);
+    text(s, x, y + 11 + Math.floor(k / 2) * 10, a === f[L.LeagueMe] || b === f[L.LeagueMe] ? YEL : '#c8cdd7', 1, null);
   }
+}
+
+// Pick a side (a new league): the bottom division's eight, as cards like the cup's.
+function drawLeagueTeams(f, time) {
+  const tx = T(), c = tx.cup, lg = tx.league, sel = f[L.CupCursor];
+  rectPx(0, 0, VW, VH, 'rgba(5,10,20,0.72)');
+  textCentered(lg.title, 8, YEL, 3, '#b3261e');
+  textCentered(`${c.pick} - ${lg.divisions[0]}`, 30, '#cfe8ff', 1, null);
+  const gap = 6, cw = Math.min(108, Math.floor((VW - 16 - 3 * gap) / 4)), ch = 62;
+  const x0 = Math.round((VW - (4 * cw + 3 * gap)) / 2), y0 = 42;
+  const trait = id => (id === 8 ? lg.mineTrait : c.traits[id]);
+  LEAGUE_CHOICES.forEach((id, i) => {
+    const t = cupTeam(id), x = x0 + (i % 4) * (cw + gap), y = y0 + Math.floor(i / 4) * (ch + gap), on = i === sel;
+    rectPx(x, y, cw, ch, on ? YEL : '#46546a');
+    rectPx(x + (on ? 2 : 1), y + (on ? 2 : 1), cw - (on ? 4 : 2), ch - (on ? 4 : 2), on ? '#141d2e' : 'rgba(10,16,28,0.92)');
+    const bob = on ? Math.round(Math.abs(Math.sin(time * 5))) * -2 : 0;
+    drawShirtIcon(x + Math.round(cw / 2) - 9, y + 8 + bob, t.kit);
+    const words = t.name.split(' '), l1 = words[0], l2 = words.slice(1).join(' ');
+    text(l1, x + Math.round((cw - textWidth(l1)) / 2), y + 32, on ? '#ffffff' : '#8b98a9', 1, null);
+    text(l2, x + Math.round((cw - textWidth(l2)) / 2), y + 41, on ? YEL : '#c8cdd7', 1, null);
+    text(trait(id), x + Math.round((cw - textWidth(trait(id))) / 2), y + 52, on ? '#9fe0ae' : '#5f6f84', 1, null);
+    cupHits.push({ x, y, w: cw, h: ch, kind: 0, index: i });
+  });
+  const id = LEAGUE_CHOICES[sel] ?? 8;
+  rectPx(0, 180, VW, 18, 'rgba(0,0,0,0.6)');
+  textCentered(id === 8 ? lg.mineDesc : c.desc[id], 187, YEL, 1, null);
+  cupButton(lg.play, VW / 2, 206, 100, 22, 1, true);
+  textCentered(lg.pickNote, 236, '#8b98a9', 1, null);
+  drawCupKeys(c.keysTeams);
 }
 
 function drawLeague(f, time) {
   cupHits = [];
   const lg = T().league, tx = T();
+  if (f[L.LeaguePage] === LEAGUE_PAGE.Teams) { drawLeagueTeams(f, time); drawCupCorner(); return; }
   rectPx(0, 0, VW, VH, 'rgba(5,10,20,0.8)');
   const div = f[L.LeagueDivision];
   textCentered(lg.divisions[div], 8, YEL, 2, '#b3261e');
@@ -2841,7 +2872,7 @@ function drawLeague(f, time) {
     const opp = f[L.LeagueOpponent];
     if (opp >= 0) {
       rectPx(0, 180, VW, 18, 'rgba(0,0,0,0.6)');
-      const vs = `${lg.next}: ${cupTeam(8).short} - ${cupTeam(opp).short}  (CPU: ${tx.cpuLevels[f[L.LeagueLevel]]})`;
+      const vs = `${lg.next}: ${cupTeam(f[L.LeagueMe]).short} - ${cupTeam(opp).short}  (CPU: ${tx.cpuLevels[f[L.LeagueLevel]]})`;
       textCentered(vs, 187, YEL, 1, null);
       cupButton(lg.play, VW / 2, 204, 100, 22, 1, true);
     }
@@ -2859,7 +2890,9 @@ function drawLeague(f, time) {
     drawLeagueTable(f, 98, 11);
     const nextDiv = Math.max(0, Math.min(2, div + (out === 2 ? 1 : out === 4 ? -1 : 0)));
     textCentered(lg.nextIn(lg.divisions[nextDiv]), 190, YEL, 1, null);
-    cupButton(lg.nextSeason, VW / 2, 204, 160, 22, 1, true, 'green', 1);
+    const sel = f[L.CupCursor];
+    cupButton(lg.nextSeason, VW / 2, 202, 160, 22, 1, sel === 0, 'green', 1);
+    cupButton(lg.newLeague, VW / 2, 230, 160, 16, 2, sel === 1, 'plain', 1);
     drawCupKeys(lg.keysEnd);
   }
   drawCupCorner();

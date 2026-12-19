@@ -375,14 +375,18 @@ Always on in matches (not in training):
 **Campionato.** Seconda riga del menu, pensato per giocare una partita da 3 minuti e chiudere:
 due tocchi dal menu al calcio d'inizio, nessuna rosa da gestire. Tre divisioni da otto (LEGA DELLE
 SCHIAPPE, DEI MEDIOCRI, DEI QUASI BRAVI), girone di sola andata da 7 giornate (`League.Fixture`, metodo
-del cerchio). Si gioca sempre con A.S. ULTIMA SPIAGGIA, partendo dal fondo. Una sola schermata: la
+del cerchio). La prima volta si sceglie la squadra fra le otto della LEGA DELLE SCHIAPPE (A.S. ULTIMA
+SPIAGGIA, la squadra di casa senza difetti né pregi, o una delle sette della coppa con il suo
+carattere; `League.Choices`, `League.Me`, griglia 4×2 come in coppa) e la si tiene per tutte le
+stagioni; si parte sempre dal fondo. Poi una sola schermata: la
 classifica (zone promozione/retrocessione), l'ultima giornata e PROSSIMA con il livello della CPU,
 poi GIOCA. Le altre tre partite della giornata sono inventate in base alla forza delle squadre
 (`League.Strength`, `League.Simulate`). Il pareggio resta pareggio (`MatchOptions.Draws`: niente
 supplementari né rigori). A fine stagione salgono le prime 2 e scendono le ultime 2 della divisione
 sopra (le stagioni delle altre divisioni sono inventate per intero), con la pagina PROMOSSI! /
 SALVI / RETROCESSI / CAMPIONI! e il cucchiaio di legno all'ultimo delle schiappe; NUOVA STAGIONE
-riparte. La CPU non segue il LIVELLO CPU ma la forza dell'avversario (`League.DifficultyOf`): in basso
+riparte, NUOVO CAMPIONATO torna alla scelta della squadra e ricomincia da zero (stagione 1). Il
+salvataggio è `L2|...|me`; un vecchio `L1` (senza scelta) si carica come ULTIMA SPIAGGIA. La CPU non segue il LIVELLO CPU ma la forza dell'avversario (`League.DifficultyOf`): in basso
 quasi tutti FACILE o NORMALE, in alto DIFFICILE e MEGA DIFFICILE. Un titolo vinto va nell'albo d'oro.
 Si salva dopo ogni partita; MENU lascia il campionato dov'è.
 

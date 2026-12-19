@@ -111,7 +111,7 @@ public static class RenderLayout
     public const int CupSides = 151;     // 7 matches x (side A, side B), -1 = not known yet (ends at 165)
     public const int Forfeit = 166;      // 1 in a cup or league match: walking off loses it 0-3 (the pause says so)
     // The league (CAMPIONATO). Team ids as in League (0-7 the cup's sides, 8 the player's, 9-23 the rest).
-    public const int LeaguePage = 167;   // LeaguePage enum: 0 none, 1 table, 2 end of the season
+    public const int LeaguePage = 167;   // LeaguePage enum: 0 none, 1 table, 2 end of the season, 3 pick a side
     public const int LeagueDivision = 168;   // 0 SCHIAPPE, 1 MEDIOCRI, 2 QUASI BRAVI
     public const int LeagueRound = 169;      // matchday to play next (0-6), 7 = season over
     public const int LeagueSeason = 170;
@@ -123,7 +123,8 @@ public static class RenderLayout
     public const int LeagueTable = 176;      // 8 rows, best first, x (team, P, W, D, L, GF, GA, points)
     public const int LeagueRowStride = 8;
     public const int LeagueLast = 240;       // the last matchday: 4 x (home, away, goals, goals), -1 = none (ends at 255)
-    public const int PlayersStart = 256;
+    public const int LeagueMe = 256;         // the player's side (team id)
+    public const int PlayersStart = 264;
     public const int PlayerStride = 8;  // x, y, team, dir8, animFrame, flags, number, marker (0 none, 1 P1, 2 P2)
 
     public const int MaxSprites = 56;   // 22 players + cones, scene actors, referee, coaches, pigeons...

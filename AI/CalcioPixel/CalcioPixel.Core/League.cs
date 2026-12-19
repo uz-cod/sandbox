@@ -19,7 +19,8 @@ public enum SeasonOutcome { None, Champions, Promoted, Stayed, Relegated }
 
 /// <summary>
 /// CAMPIONATO: three divisions of eight (0 LEGA DELLE SCHIAPPE, 1 MEDIOCRI, 2 QUASI BRAVI), one round
-/// robin of seven matchdays a season. The player always plays A.S. ULTIMA SPIAGGIA; the other matches
+/// robin of seven matchdays a season. The player picks a side of the bottom division once, at the start
+/// (<see cref="Choices"/>: A.S. ULTIMA SPIAGGIA or one of the cup's), and keeps it; the other matches
 /// of a matchday are made up on the spot from the sides' strength. At the end the top two of a
 /// division go up and the bottom two of the one above come down (the other divisions' seasons are
 /// made up whole). Saved after every match (see <see cref="Serialize"/>): one slot, nothing to manage.
@@ -29,7 +30,13 @@ public enum SeasonOutcome { None, Champions, Promoted, Stayed, Relegated }
 public sealed class League
 {
     public const int DivisionCount = 3, Size = 8, Rounds = Size - 1, TeamCount = DivisionCount * Size;
+    /// <summary>A.S. ULTIMA SPIAGGIA, the side made for the league (and the one every old save plays).</summary>
     public const int PlayerTeam = 8;
+    /// <summary>The sides the player can pick, in card order: the bottom division at the start.</summary>
+    public static readonly int[] Choices = [PlayerTeam, 0, 1, 2, 3, 4, 5, 6];
+
+    /// <summary>The player's side (one of <see cref="Choices"/>).</summary>
+    public int Me { get; private set; } = PlayerTeam;
     /// <summary>Sides that go up (and come down) between two divisions.</summary>
     public const int Movers = 2;
 
@@ -98,15 +105,15 @@ public sealed class League
     {
         get
         {
-            for (int d = 0; d < DivisionCount; d++) if (Array.IndexOf(Divisions[d], PlayerTeam) >= 0) return d;
+            for (int d = 0; d < DivisionCount; d++) if (Array.IndexOf(Divisions[d], Me) >= 0) return d;
             return 0;
         }
     }
 
     /// <summary>A new league: the player and seven cup sides at the bottom, CUGINI and the MEDIOCRI above, the QUASI BRAVI on top.</summary>
-    public static League New(Random rng)
+    public static League New(Random rng, int me = PlayerTeam)
     {
-        var l = new League { Id = rng.Next(1, int.MaxValue) };
+        var l = new League { Id = rng.Next(1, int.MaxValue), Me = Array.IndexOf(Choices, me) >= 0 ? me : PlayerTeam };
         int[] bottom = [PlayerTeam, 0, 1, 2, 3, 4, 5, 6], middle = [7, 9, 10, 11, 12, 13, 14, 15], top = [16, 17, 18, 19, 20, 21, 22, 23];
         bottom.CopyTo(l.Divisions[0], 0);
         middle.CopyTo(l.Divisions[1], 0);
@@ -138,7 +145,7 @@ public sealed class League
         {
             if (SeasonOver) return -1;
             foreach (var (a, b) in Fixture(Divisions[Division], Round))
-                if (a == PlayerTeam || b == PlayerTeam) return a == PlayerTeam ? b : a;
+                if (a == Me || b == Me) return a == Me ? b : a;
             return -1;
         }
     }
@@ -153,7 +160,7 @@ public sealed class League
             .Select(x => x.t).ToArray();
 
     /// <summary>The player's place in the table, 1-8.</summary>
-    public int Position => Array.IndexOf(Standings(), PlayerTeam) + 1;
+    public int Position => Array.IndexOf(Standings(), Me) + 1;
 
     /// <summary>
     /// The player's match is over (goals from the player's side): it goes in the table with the other
@@ -165,8 +172,8 @@ public sealed class League
         var day = new List<LeagueResult>();
         foreach (var (a, b) in Fixture(Divisions[Division], Round))
         {
-            var r = a == PlayerTeam ? new LeagueResult(a, b, goalsFor, goalsAgainst)
-                  : b == PlayerTeam ? new LeagueResult(a, b, goalsAgainst, goalsFor)
+            var r = a == Me ? new LeagueResult(a, b, goalsFor, goalsAgainst)
+                  : b == Me ? new LeagueResult(a, b, goalsAgainst, goalsFor)
                   : Simulate(a, b, rng);
             Add(Table, r);
             day.Add(r);
@@ -252,11 +259,12 @@ public sealed class League
 
     // ------------------------------------------------------------------ save
 
-    private const string Version = "L1";
+    private const string Version = "L2";
 
     /// <summary>
     /// One line for localStorage: version|id|season|round|outcome|divisions (d0;d1;d2, ids by commas)|
-    /// table (24 rows of P,W,D,L,GF,GA by semicolons)|last matchday (A,B,GA,GB by semicolons).
+    /// table (24 rows of P,W,D,L,GF,GA by semicolons)|last matchday (A,B,GA,GB by semicolons)|the
+    /// player's side. "L1" saves (before the pick) have no last field: they play ULTIMA SPIAGGIA.
     /// </summary>
     public string Serialize()
     {
@@ -265,7 +273,8 @@ public sealed class League
           .Append((int)Outcome).Append('|')
           .Append(string.Join(';', Divisions.Select(d => string.Join(',', d)))).Append('|')
           .Append(string.Join(';', Table.Select(r => $"{r.Played},{r.Won},{r.Drawn},{r.Lost},{r.GoalsFor},{r.GoalsAgainst}"))).Append('|')
-          .Append(string.Join(';', Last.Select(r => $"{r.A},{r.B},{r.GoalsA},{r.GoalsB}")));
+          .Append(string.Join(';', Last.Select(r => $"{r.A},{r.B},{r.GoalsA},{r.GoalsB}"))).Append('|')
+          .Append(Me);
         return sb.ToString();
     }
 
@@ -276,9 +285,11 @@ public sealed class League
         try
         {
             var f = s.Split('|');
-            if (f.Length != 8 || f[0] != Version) return null;
+            bool v1 = f.Length == 8 && f[0] == "L1";
+            if (!v1 && (f.Length != 9 || f[0] != Version)) return null;
             int I(string x) => int.Parse(x, CultureInfo.InvariantCulture);
-            var l = new League { Id = I(f[1]), Season = I(f[2]), Round = I(f[3]), Outcome = (SeasonOutcome)I(f[4]) };
+            var l = new League { Id = I(f[1]), Season = I(f[2]), Round = I(f[3]), Outcome = (SeasonOutcome)I(f[4]), Me = v1 ? PlayerTeam : I(f[8]) };
+            if (Array.IndexOf(Choices, l.Me) < 0) return null;
             if (l.Season < 1 || l.Round < 0 || l.Round > Rounds || !Enum.IsDefined(l.Outcome)) return null;
             var divs = f[5].Split(';');
             if (divs.Length != DivisionCount) return null;
