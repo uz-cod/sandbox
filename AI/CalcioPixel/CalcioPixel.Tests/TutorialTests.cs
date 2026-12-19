@@ -106,4 +106,43 @@ public class TutorialTests
         Assert.Equal(start, tut.Match.Ball.Pos);
         Assert.Equal(0, tut.Step);
     }
+
+    [Fact]
+    public void The_banana_shot_starts_away_from_goal_and_bends_into_the_net()
+    {
+        var tut = new Tutorial();
+        while (tut.Current != Tutorial.Lesson.Curl) tut.Next();
+        float startX = tut.Match.Ball.Pos.X, maxX = startX;
+        int goals = tut.Match.Teams[0].Score;
+        float goalLine = tut.Match.Teams[0].OppGoal.Y;
+        float crossX = float.NaN;
+        while (tut.Current == Tutorial.Lesson.Curl)
+        {
+            tut.Tick(Match.Dt);
+            var b = tut.Match.Ball;
+            if (b.Owner == null) maxX = MathF.Max(maxX, b.Pos.X);
+            if (float.IsNaN(crossX) && MathF.Abs(b.Pos.Y) >= MathF.Abs(goalLine)) crossX = b.Pos.X;
+        }
+        Assert.True(maxX > startX + 0.8f, $"it should first swing out (max x {maxX:F1} from {startX:F1})");
+        Assert.True(crossX < 0f, $"and bend back in to the far half of the goal (crossed at x {crossX:F1})");
+        Assert.True(tut.Match.Teams[0].Score > goals || MathF.Abs(crossX) < Pitch.GoalHalfWidth);
+    }
+
+    [Fact]
+    public void The_long_ball_flies_high_and_far_to_the_man_up_the_pitch()
+    {
+        var tut = new Tutorial();
+        while (tut.Current != Tutorial.Lesson.LongBall) tut.Next();
+        var start = tut.Match.Ball.Pos;
+        float top = 0f, far = 0f;
+        while (tut.Current == Tutorial.Lesson.LongBall)
+        {
+            tut.Tick(Match.Dt);
+            var b = tut.Match.Ball;
+            top = MathF.Max(top, b.Z);
+            if (b.Owner == null && b.Airborne) far = MathF.Max(far, Vector2.Distance(start, b.Pos));
+        }
+        Assert.True(top > 3f, $"apex {top:F1} m");
+        Assert.True(far > 30f, $"in the air for {far:F1} m");
+    }
 }

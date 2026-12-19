@@ -237,7 +237,11 @@ the finger's release; from a gamepad the browser may block it. The questions are
 
 * **How to play** (a TRAINING tab): a quick guided demo, about a minute and a half, in the menu language.
   Each scene stands still for 1.2 s (`Tutorial.Lead`) so the caption can be read, then plays, and
-  stays on long enough to see how it ends. Eight short scenes
+  stays on long enough to see how it ends. The players not in a scene stand still by the touchline.
+  The banana shot (TIRO A GIRO / A BANANA) is exaggerated on purpose: twice the spin a player can
+  put on (`Tutorial.BananaSpin`), starting well wide of the near post and bending into the far half
+  of the goal (the starting direction is found by flying copies of the ball). That scene and the
+  long ball leave a dotted trail behind the ball (`drawBallTrail` in `game.js`). Eight short scenes
   played by the real engine with scripted inputs: moving, passing, shooting, curling the ball,
   the long ball from the back, a showpiece finish (the flashing ring), the slide tackle and a
   penalty. Each scene shows its title and the keys or gestures for the device in use (keyboard and

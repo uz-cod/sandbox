@@ -36,6 +36,11 @@ public sealed partial class Tutorial
     private float _up;            // +1 / -1: the y direction of the goal we attack
     private bool _struck;         // the scripted press of this scene has happened
     private Player? _target;
+    /// <summary>Players not in the scene: they stand where they were put, out of the way, for the whole scene.</summary>
+    private readonly List<(Player P, Vector2 At)> _extras = new();
+    private int _kickId;
+    private Vector2? _targetAt;          // the ball's kick count when the scripted strike went in (curl: bend it once)
+    private bool _bent;
 
     public Tutorial() => Begin(0);
 
@@ -52,12 +57,18 @@ public sealed partial class Tutorial
         Time = 0f;
         _struck = false;
         _target = null;
+        _bent = false;
+        _extras.Clear();
+        _targetAt = null;
         if (Current == Lesson.Surprises) { StartClip(0); return; }
         Match = new Match(1e6f, 1, 11 + step, new MatchOptions { Weather = Weather.Sunny });
         Match.ForceOpenPlay();
         Match.ClearMessage();
         _up = MathF.Sign(Us.OppGoal.Y);
         Setup(Current);
+        // Whoever Setup left where ClearPitch put them is an extra: they stay there (in the first
+        // version they all ran back into position and hid the long ball in a crowd).
+        _extras.RemoveAll(e => e.P.Pos != e.At || e.P == Match.Ball.Owner || e.P == _target || e.P == Us.Human!.Controlled);
         Match.PrimeInput(Buttons.None, Buttons.None);
     }
 
@@ -93,6 +104,7 @@ public sealed partial class Tutorial
             if (p.IsKeeper) continue;
             float side = (i++ % 2 == 0) ? -1f : 1f;
             p.Pos = new Vector2(side * (HalfWidth - 1f), Us.OppGoal.Y * -0.1f + i * 0.5f);
+            _extras.Add((p, p.Pos));
         }
         Match.Teams[1].Keeper.Pos = new Vector2(0f, Us.OppGoal.Y - _up * 1f);
     }
@@ -123,7 +135,7 @@ public sealed partial class Tutorial
                 Give(me);
                 break;
             case Lesson.Curl:
-                me.Pos = At(12f, 18f);
+                me.Pos = At(CurlFromX, CurlFromGoal);
                 me.Facing = new Vector2(0f, _up);
                 Give(me);
                 break;
@@ -134,6 +146,7 @@ public sealed partial class Tutorial
                 me.Facing = new Vector2(0f, _up);
                 Give(me);
                 _target = mate;
+                _targetAt = mate.Pos;
                 break;
             case Lesson.Showpiece:
                 me = Us.Players[8];
@@ -171,6 +184,18 @@ public sealed partial class Tutorial
         if (Time < Lead) return;   // the scene holds still while the caption is read
         var b = Script();
         Match.Step(b, Buttons.None);
+        // The long ball's man waits up the pitch for it (on his own he would come short and spoil it).
+        if (Current == Lesson.LongBall && _target != null && _targetAt is { } wait && Match.Ball.Owner is { } owner && owner != _target)
+        {
+            _target.Pos = wait;
+            _target.Vel = Vector2.Zero;
+        }
+        foreach (var (p, at) in _extras)
+        {
+            p.Pos = at;
+            p.Vel = Vector2.Zero;
+        }
+        if (Current == Lesson.Curl && _struck && !_bent && Match.Ball.Owner == null && Match.Ball.KickId != _kickId) Bend();
         Match.Events &= ~Sfx.Whistle;   // no whistles on every scene change
         if (Time >= StepDuration) Next();
     }
@@ -201,12 +226,15 @@ public sealed partial class Tutorial
                 if (t > 0.8f && !_struck)
                 {
                     _struck = true;
-                    // Aimed outside the far post, bending back in.
-                    Match.QueueSwipe(0, new Vector2(-0.55f, _up), 0.75f, -_up * 0.9f);
+                    _kickId = Match.Ball.KickId;
+                    // A curved swipe; the bend is then exaggerated (see Bend) so nobody can miss it.
+                    Match.QueueSwipe(0, new Vector2(-0.3f, _up), 0.7f, -_up * 1f);
                 }
                 return Buttons.None;
             case Lesson.LongBall:
-                if (t > 0.8f && t < 1.4f) return Buttons.Fire | Forward;
+                // A long press (a hard strike from the back = a long ball), then the man who gets it runs at goal.
+                if (t > 0.8f && t < 1.8f) return Buttons.Fire | Forward;
+                if (_target != null && Match.Ball.Owner == _target) return Forward;
                 return Buttons.None;
             case Lesson.Showpiece:
                 if (t > 1.2f && t < 1.28f) return Buttons.Fire | Buttons.Left;   // the cross
@@ -230,5 +258,54 @@ public sealed partial class Tutorial
                 return Buttons.None;
         }
         return Buttons.None;
+    }
+
+    // ------------------------------------------------------------------ the banana shot
+
+    /// <summary>Where the banana shot is struck from: wide on the right, outside the box.</summary>
+    private const float CurlFromX = 17f, CurlFromGoal = 22f;
+    /// <summary>
+    /// Spin of the tour's banana shot, rad/s: twice what a player can put on (<see cref="Ball.MaxSpin"/>),
+    /// so the curve reads at a glance on a small screen.
+    /// </summary>
+    public const float BananaSpin = 2.4f;
+    private const float BananaSpeed = 23f, BananaLift = 5f;
+
+    /// <summary>
+    /// The scripted swipe has just been struck: the ball goes off well wide of the near post with a lot
+    /// of spin and bends back into the far half of the goal. The starting direction is found by flying
+    /// copies of the ball, so it ends in the net whatever the side of the pitch.
+    /// </summary>
+    private void Bend()
+    {
+        _bent = true;
+        var ball = Match.Ball;
+        float goalY = Us.OppGoal.Y, aimX = -2.2f * MathF.Sign(CurlFromX);
+        float bestErr = float.MaxValue;
+        Vector2 bestVel = ball.Vel;
+        float bestSpin = ball.Spin;
+        foreach (float spin in new[] { BananaSpin, -BananaSpin })
+            for (float a = -1.4f; a <= 1.4f; a += 0.01f)
+            {
+                var dir = new Vector2(MathF.Sin(a), _up * MathF.Cos(a));
+                var probe = new Ball { Pos = ball.Pos, Vel = dir * BananaSpeed, Vz = BananaLift, Z = MathF.Max(ball.Z, 0.01f), Spin = spin };
+                for (int k = 0; k < 400 && (probe.Pos.Y - goalY) * _up < 0f; k++) probe.Integrate(Match.Dt);
+                if ((probe.Pos.Y - goalY) * _up < 0f || probe.Z > 2.2f) continue;
+                // On target, and the more it starts away from the goal (the bigger the banana), the better.
+                float err = MathF.Abs(probe.Pos.X - aimX) - 0.5f * MathF.Abs(a);
+                if (MathF.Abs(probe.Pos.X - aimX) < 1.2f && err < bestErr)
+                {
+                    bestErr = err;
+                    bestVel = dir * BananaSpeed;
+                    bestSpin = spin;
+                }
+            }
+        ball.Vel = bestVel;
+        ball.Vz = BananaLift;
+        ball.Spin = bestSpin;
+        // Wrong-footed at the near post: it is a demo of the bend, not of the save.
+        var keeper = Match.Teams[1].Keeper;
+        keeper.Pos = new Vector2(2.6f * MathF.Sign(CurlFromX), goalY - _up * 1f);
+        keeper.FrozenTimer = 1.6f;
     }
 }

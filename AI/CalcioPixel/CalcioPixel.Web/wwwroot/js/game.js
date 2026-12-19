@@ -866,6 +866,7 @@ function draw(f) {
   if (f[L.Screen] === 1 || n > 0) sprites.push({ kind: 1, y: ballY + 0.01 });
   sprites.sort((a, b) => a.y - b.y);
   drawFlairEffects(f, false);
+  drawBallTrail(f);
 
   for (const s of sprites) {
     if (s.kind === 1) { if (f[L.BallZ] > -0.5) drawBall(f[L.BallX], ballY, f[L.BallZ], time, false, f[L.FireState]); }
@@ -1744,6 +1745,26 @@ function drawFire(sx, top, state, time, x, y) {
       for (let k = 0; k < h; k++) rectPx(fx, top - 1 - k, 1, 1, cols[Math.min(3, Math.floor(k / h * 4))]);
     }
   }
+}
+
+// HOW TO PLAY, banana shot and long ball: a dotted trail behind the ball, so the curve (and the arc
+// of the long ball, its shadow on the grass) reads at a glance.
+const TRAIL_STEPS = new Set([4, 5]);   // TutorialStep = lesson + 1: Curl, LongBall
+let trail = [], trailStep = 0;
+function drawBallTrail(f) {
+  const step = f[L.TutorialStep];
+  if (!TRAIL_STEPS.has(step)) { trail = []; trailStep = 0; return; }
+  if (step !== trailStep) { trail = []; trailStep = step; }
+  const x = f[L.BallX], y = f[L.BallY], z = f[L.BallZ], last = trail.at(-1);
+  if (!last || Math.hypot(x - last.x, y - last.y) > 0.6) trail.push({ x, y, z });
+  if (last && Math.hypot(x - last.x, y - last.y) > 8) trail = [{ x, y, z }];   // a jump (kick-off): start again
+  if (trail.length > 160) trail.shift();
+  trail.forEach((p, i) => {
+    if (i % 2) return;
+    const sx = SX(p.x), sy = SY(p.y);
+    if (p.z > 0.3) rectPx(sx + Math.round(p.z * S * 0.35), sy, 1, 1, 'rgba(0,0,0,0.35)');   // the shadow under the arc
+    rectPx(sx - 1, sy - Math.round(p.z * S) - 1, 2, 2, step === 4 ? '#ffe14d' : '#ffffff');
+  });
 }
 
 function drawBall(x, y, z, time, orange = false, fire = 0) {
