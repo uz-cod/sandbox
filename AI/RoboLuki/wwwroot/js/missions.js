@@ -87,7 +87,7 @@ export const MISSIONS = [
     goals: ['Usa il blocco «ripeti … volte»', 'Torna vicino alla partenza (meno di 15 cm)', 'Percorri almeno 1 metro in tutto'],
     limitS: 40,
     requires: ['controls_repeat_ext'],
-    scenarios: () => [makeScene({ w: 280, h: 240, start: { x: 70, y: 180, deg: 0 } })],
+    scenarios: () => [makeScene({ w: 340, h: 340, start: { x: 85, y: 170, deg: 0 } })],   // a metà altezza: c'è posto per i quadrati a destra e a sinistra
     check(results, used) {
       const r = results[0], w = r.world, s = w.scene.start;
       const back = Math.hypot(w.x - s.x, w.y - s.y);
@@ -101,7 +101,7 @@ export const MISSIONS = [
         notes: [`Percorsi ${fmt(w.traveled)} cm, arrivato a ${fmt(back)} cm dalla partenza.`],
       };
     },
-    hints: ['Dentro «ripeti 4 volte»: «vai avanti per 1 secondi» e «gira a sinistra di 90 gradi».'],
+    hints: ['Dentro «ripeti 4 volte»: «vai avanti per 1 secondi» e «gira a destra di 90 gradi» (o a sinistra: va bene uguale).', 'Il quadrato ha 4 angoli da 90°: 4 × 90° = 360°, un giro completo. Così torni a guardare da dove sei partito.'],
   },
   {
     id: 'm04', title: 'Guardati intorno', concept: 'Servo e angoli', skill: 'attuatori', scheda: 'servo',

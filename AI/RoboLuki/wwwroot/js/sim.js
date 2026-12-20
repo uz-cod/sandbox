@@ -167,14 +167,19 @@ export class SimWorld {
   setWheels(l, r) {
     this.cmdL = l; this.cmdR = r;
     this.vl = l * SPEED_CM_PER_UNIT; this.vr = r * SPEED_CM_PER_UNIT;
+    this.turnLeft = null;
   }
+  /** «gira di N gradi»: la rotazione si ferma esattamente all'angolo chiesto (anche a metà di un passo). */
+  setTurnTarget(rad) { this.turnLeft = Math.abs(rad); }
   setServo(a) { this.servo = Math.max(0, Math.min(180, a)); this.servoLog.push({ t: this.t, angle: this.servo }); }
   setLed(name, rgb) { this.led = rgb ? { name, rgb } : null; this.ledLog.push({ t: this.t, name: rgb ? name : 'spenta' }); }
 
   // Fisica ----------------------------------------------------------
   step(dtMs) {
-    const dt = dtMs / 1000;
+    let dt = dtMs / 1000;
     const v = (this.vl + this.vr) / 2, w = (this.vl - this.vr) / TRACK;
+    let reached = false;
+    if (this.turnLeft != null && w !== 0 && Math.abs(w * dt) >= this.turnLeft) { dt = this.turnLeft / Math.abs(w); reached = true; }
     const nth = this.th + w * dt;
     const nx = this.x + Math.cos(nth) * v * dt, ny = this.y + Math.sin(nth) * v * dt;
     const hit = this.#collides(nx, ny, nth);
@@ -186,6 +191,8 @@ export class SimWorld {
       this.traveled += Math.hypot(nx - this.x, ny - this.y);
       this.rotAbs += Math.abs(nth - this.th);
       this.x = nx; this.y = ny; this.th = nth;
+      if (this.turnLeft != null) this.turnLeft = Math.max(0, this.turnLeft - Math.abs(w * dt));
+      if (reached) { this.setWheels(0, 0); this.turnLeft = 0; }
       const last = this.trail[this.trail.length - 1];
       if (Math.hypot(last[0] - nx, last[1] - ny) > 1.5) this.trail.push([nx, ny]);
     }
@@ -270,10 +277,14 @@ export class SimRobot {
   async stop(signal) { await this.#cmd(signal); this.world.setWheels(0, 0); }
   async turn(dir, degrees, signal) {
     const v = clamp255(this.calib.turnSpeed ?? 150);
+    const rad = Math.abs(Number(degrees) || 0) * Math.PI / 180;
     await this.move(dir, v, signal);
+    // Come un giro col giroscopio: il mondo ferma le ruote esattamente all'angolo chiesto.
+    // (A tempo, con passi di 10 ms, ogni «gira di 90» faceva 92-93° e il quadrato non si chiudeva.)
+    this.world.setTurnTarget(rad);
     const omega = (2 * v * SPEED_CM_PER_UNIT) / TRACK; // rad/s
-    // Lo stop arriva dopo CMD_COST_MS: si anticipa, così «gira di 90» fa 90 gradi.
-    await this.sleep(Math.max(0, (Math.abs(Number(degrees) || 0) * Math.PI / 180) / omega * 1000 - CMD_COST_MS), signal);
+    const limit = this.world.t + rad / omega * 1000 + 500;   // contro un muro non gira: non aspettare per sempre
+    while (this.world.turnLeft > 0 && this.world.t < limit) await this.sleep(STEP_MS, signal);
     await this.stop(signal);
   }
   async head(angle, signal) { await this.#cmd(signal); this.world.setServo(Math.round((Number(angle) || 0) / 10) * 10); }

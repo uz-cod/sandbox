@@ -123,7 +123,7 @@ export class RealRobot {
   }
   async turn(dir, degrees, signal) {
     await this.move(dir, this.calib.turnSpeed ?? 150, { raw: true });
-    await this.sleep(Math.abs(Number(degrees) || 0) * (this.calib.msPerDeg ?? 6), signal);
+    await this.sleep(Math.abs(Number(degrees) || 0) * (this.calib.msPerDeg ?? 3), signal);
     await this.stop();
   }
   async head(angle) {

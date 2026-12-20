@@ -106,8 +106,12 @@ Note:
 - N:104 è nel PDF ma non nel firmware. Linea se 250 ≤ v ≤ 850; > 950 su tutti = sollevata.
 - **N:5, N:7, N:8 cambiano `Functional_Mode`** e interrompono il moto: `RealRobot` rimanda l'ultimo comando
   di moto. N:21, N:22, N:23 non cambiano modalità.
-- «gira di N gradi» è a tempo: N:3 a `taratura.turnSpeed` per `gradi × taratura.msPerDeg` (Taratura nelle
-  Impostazioni, con «Prova 360°"). A programma finito i motori si fermano sempre.
+- «gira di N gradi» sulla macchinina vera è a tempo: N:3 a `taratura.turnSpeed` per `gradi × taratura.msPerDeg`
+  (default 3: con 6, il valore fino alla 0.1.10, la macchinina vera faceva 180° invece di 90°; i profili rimasti a 6/150
+  passano a 3 all'avvio). Taratura guidata nelle Impostazioni: «Prova 360°/90°», poi «quanto ha girato davvero?» →
+  ms/grado corretti in proporzione. Nel simulatore invece la curva è esatta (come col giroscopio): `SimWorld.setTurnTarget`
+  ferma la rotazione all'angolo giusto anche a metà di un passo da 10 ms (prima ogni 90° diventava 92-93° e il quadrato
+  della missione 3 non si chiudeva). A programma finito i motori si fermano sempre.
 - A ogni «Avvia» sulla macchinina vera: N:100 (tutto fermo, luce spenta) + N:5 testa a 90°, poi il programma.
 - Velocità: nei blocchi è un menu (piano 80, normale 120, veloce 180, massima 255; ruote anche 0) con i cm/s del
   simulatore nell'etichetta («normale ≈ 30 cm/s (120)»; `SPEED_CM_PER_UNIT` = 0,25 in blocks.js) come valore

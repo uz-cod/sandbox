@@ -30,7 +30,7 @@ const api = {
   async info() { return (await fetch('/api/info')).json(); },
 };
 
-const DEFAULT_PROFILE = { nome: '', taratura: { msPerDeg: 6, turnSpeed: 150, minSpeed: 70, swapLR: false }, sbloccate: [] };
+const DEFAULT_PROFILE = { nome: '', taratura: { msPerDeg: 3, turnSpeed: 150, minSpeed: 70, swapLR: false }, sbloccate: [] };
 const state = {
   profile: structuredClone(DEFAULT_PROFILE),
   progress: { completate: {}, lavoro: {}, tentativi: {}, scoperti: [] },
@@ -806,7 +806,8 @@ async function openImpostazioni() {
       <label class="field">Velocità minima di partenza (0–200)<input id="pp-min" type="number" min="0" max="200" value="${t.minSpeed ?? 70}"></label>
       <label class="field" style="flex-direction:row;align-items:center;gap:8px;margin-top:22px"><input id="pp-swap" type="checkbox" ${t.swapLR ? 'checked' : ''}>Scambia sinistra/destra (ruote)</label>
     </div>
-    <div class="row"><button class="btn line" id="pp-test">Prova: gira di 360°</button><span class="small muted">Con la macchinina collegata: se gira meno di un giro aumenta i millisecondi, se gira di più diminuiscili.</span></div>
+    <div class="row"><button class="btn line" id="pp-test">Prova: gira di 360°</button><button class="btn line" id="pp-test90">Prova: gira di 90°</button><span class="small muted">Con la macchinina collegata, sul pavimento dove giocate (sul tappeto gira meno).</span></div>
+    <div class="row" id="pp-giro" hidden><span class="small"><b>Quanto ha girato davvero?</b></span><span id="pp-giro-btns"></span><span class="small muted" id="pp-giro-out"></span></div>
     <div class="row"><button class="btn line" id="pp-slow">Prova: avanti alla velocità minima per 2 s</button><span class="small muted">Se ronza ma non parte, aumenta la velocità minima; se parte bene, puoi provare a diminuirla. I programmi non andranno mai più piano di così.</span></div>
     <h2>Camera</h2>
     <div class="row"><button class="btn line" id="pp-cam">Prova la camera</button><span class="small muted">Con la macchinina collegata: mostra cosa risponde a ogni indirizzo (finisce anche nel log).</span></div>
@@ -819,16 +820,29 @@ async function openImpostazioni() {
       <button class="linklike" id="pp-upd-check" type="button">Controlla adesso</button></p>
     <div class="row"><button class="btn blue" id="pp-save">Salva e chiudi</button></div>`);
   const read = () => ({
-    msPerDeg: Math.max(1, Number($('#pp-ms').value) || 6),
+    msPerDeg: Math.max(1, Number($('#pp-ms').value) || 3),
     turnSpeed: Math.max(60, Math.min(255, Number($('#pp-ts').value) || 150)),
     minSpeed: Math.max(0, Math.min(200, Number($('#pp-min').value) || 0)),
     swapLR: $('#pp-swap').checked,
   });
-  $('#pp-test').onclick = async () => {
-    if (!bridge.connected) { $('#pp-test').textContent = 'Macchinina non collegata'; return; }
+  // Taratura guidata: dopo la prova si dice quanto ha girato e i ms/grado si correggono in proporzione
+  // (la rotazione è a tempo: gradi fatti ∝ millisecondi).
+  const tryTurn = async (btn, asked, choices) => {
+    if (!bridge.connected) { btn.textContent = 'Macchinina non collegata'; return; }
     const r = new RealRobot(bridge, read());
-    await r.turn('destra', 360);
+    await r.turn('destra', asked);
+    $('#pp-giro').hidden = false; $('#pp-giro-out').textContent = '';
+    $('#pp-giro-btns').innerHTML = choices.map(([label, deg]) => `<button class="btn line" type="button" data-deg="${deg}">${label}</button>`).join(' ');
+    $('#pp-giro-btns').querySelectorAll('button').forEach(b => b.onclick = () => {
+      const done = Number(b.dataset.deg), old = read().msPerDeg;
+      if (done === asked) { $('#pp-giro-out').textContent = 'Perfetto, la taratura va bene.'; return; }
+      const nu = Math.max(1, Math.min(40, Math.round(old * asked / done * 10) / 10));
+      $('#pp-ms').value = nu;
+      $('#pp-giro-out').textContent = `Millisecondi per grado: ${old} → ${nu}. Riprova la prova per controllare, poi «Salva e chiudi».`;
+    });
   };
+  $('#pp-test').onclick = () => tryTurn($('#pp-test'), 360, [['mezzo giro', 180], ['¾ di giro', 270], ['un giro giusto', 360], ['un giro e ¼', 450], ['un giro e mezzo', 540], ['due giri', 720]]);
+  $('#pp-test90').onclick = () => tryTurn($('#pp-test90'), 90, [['45°', 45], ['60°', 60], ['90° giusto', 90], ['120°', 120], ['135°', 135], ['180°', 180]]);
   $('#pp-slow').onclick = async () => {
     if (!bridge.connected) { $('#pp-slow').textContent = 'Macchinina non collegata'; return; }
     const r = new RealRobot(bridge, read());
@@ -903,6 +917,9 @@ window.addEventListener('resize', () => Blockly.svgResize(workspace));
   const [profile, progress] = await Promise.all([api.doc('profilo'), api.doc('missioni')]);
   if (profile) state.profile = { ...structuredClone(DEFAULT_PROFILE), ...profile, taratura: { ...DEFAULT_PROFILE.taratura, ...profile.taratura } };
   delete state.profile.pin;   // il PIN delle versioni ≤ 0.1.9 non serve più: sparisce al prossimo salvataggio
+  // Fino alla 0.1.10 il valore di partenza era 6 ms/grado: sulla macchinina vera faceva mezzo giro invece di 90°.
+  // Chi non l'aveva mai cambiato (6 a velocità 150) passa al nuovo valore di partenza.
+  if (state.profile.taratura.msPerDeg === 6 && state.profile.taratura.turnSpeed === 150) state.profile.taratura.msPerDeg = 3;
   if (progress) state.progress = { completate: {}, lavoro: {}, tentativi: {}, scoperti: [], ...progress };
   await pollInfo();
   setInterval(pollInfo, 120000);
