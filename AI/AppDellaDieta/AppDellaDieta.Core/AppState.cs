@@ -20,6 +20,12 @@ public sealed class AppState
     public List<string> RecentDishes { get; set; } = [];
     /// <summary>"When the model says X, it was Y": model label to the label the user chose instead.</summary>
     public Dictionary<string, string> DishCorrections { get; set; } = [];
+    /// <summary>Broken streaks whose repair mission the user turned down ("ricomincio da 1").</summary>
+    public List<DateOnly> DeclinedRepairs { get; set; } = [];
+    /// <summary>Streak notifications already sent (keys like "risk:2026-12-20"), newest last.</summary>
+    public List<string> SentNudges { get; set; } = [];
+    /// <summary>The morning streak news was dismissed up to this day.</summary>
+    public DateOnly? StreakNewsSeen { get; set; }
     public List<CheckIn> CheckIns { get; set; } = [];
     public DateTime? SnoozedUntil { get; set; }
     /// <summary>Last prompt slot a browser notification was sent for, so each is sent once.</summary>
@@ -34,6 +40,10 @@ public sealed class AppState
 
     public DailyTarget? TargetFor(DateOnly date) =>
         Plan is null ? null : Nutrition.TargetFor(Profile, Plan, date, CurrentWeight(date));
+
+    /// <summary>The streak ("slancio"), replayed from the diary; strictness follows the coach's tone.</summary>
+    public StreakSummary? StreakOn(DateOnly today) => Plan is null ? null : Momentum.Compute(
+        Plan, Meals, d => TargetFor(d)!.Kcal, StreakRules.For(Reminders.Tone), Nutrition.MinSafeKcal(Profile.Sex), today, DeclinedRepairs);
 
     public List<MealEntry> MealsOn(DateOnly date) => Meals.Where(m => m.Date == date).ToList();
 

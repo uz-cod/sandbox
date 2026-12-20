@@ -10,11 +10,29 @@ Pubblicata su GitHub Pages: https://uz-cod.github.io/sandbox/app-della-dieta/
 
 | Scheda | Cosa fa |
 |---|---|
-| **Oggi** | Anello delle calorie, macro, giudizio del "coach" sulla giornata, andamento del peso, giorni ligi di fila, foto, recap |
+| **Oggi** | Slancio 🔥, anello delle calorie, macro, giudizio del "coach" sulla giornata, andamento del peso, foto, recap |
 | **Diario** | Pasti del giorno (colazione, spuntino, pranzo, merenda, cena, fuori pasto); ricerca tra ~70 alimenti italiani (anche panettone, pandoro, torrone, cotechino, zampone…), alimenti personalizzati, foto |
 | **Peso** | Curva del peso (mattino / sera) rispetto al percorso previsto, registrazione e storico |
 | **Impostazioni** | Utente, piano, controlli, extra della sera, peso in home, pesate, orari, notifiche, export/import, abbandono |
 
+- **Slancio 🔥** (come su Duolingo): i giorni di fila "in riga", calcolati dall'app dal diario, non autodichiarati.
+  - Un giorno è in riga se le calorie stanno entro l'obiettivo più un margine e se nel diario c'è almeno metà
+    dell'obiettivo (un diario vuoto non è un giorno buono). Il giorno si chiude a mezzanotte; correggendo il diario
+    di un giorno passato, lo slancio si ricalcola (nulla viene salvato: si rigioca tutto dal primo giorno del piano).
+  - **Congelamenti 🧊**: si parte con 1, se ne guadagna 1 ogni 7 giorni in riga; coprono da soli uno sgarro o un
+    diario vuoto: lo slancio resta vivo ma non sale.
+  - **Severità** = tono del coach, senza impostazioni nuove: Gentile +15% e max 3 congelamenti, Deciso +10% e 2,
+    Implacabile +5% e 1.
+  - **Missione recupero 🩹**: se lo slancio si spegne, il giorno dopo restando sotto il 90% dell'obiettivo (mai sotto il
+    minimo sicuro) torna com'era. Si può rifiutare ("ricomincio da 1").
+  - Traguardi 3, 7, 14, 30, 50, 100 (la fiamma diventa blu), record personale.
+  - In home: card con fiamma, numero, congelamenti, settimana e "puoi ancora mangiare X kcal" con obiettivo e limite;
+    al mattino una notizia su ieri (congelamento usato, slancio spento, traguardo). Toccando la card: pagina con
+    calendario del mese (fascia arancio continua sui giorni di slancio), traguardi e cronologia.
+  - "Sei stato ligio?" resta, ma il verdetto lo calcola l'app ("In riga: 1.520 su 1.786 kcal") e si aggiorna mentre
+    aggiungi gli extra; la risposta registrata è quella del diario.
+  - Notifiche (se attive): diario vuoto alle 17, limite vicino o superato la sera, missione a rischio, notizie del
+    mattino. Al massimo 2 al giorno, mai di notte, mai se va tutto bene.
 - **Login fittizia**: al primo avvio chiede solo il nome, salvato in localStorage. "Esci" dimentica il nome, i dati restano.
 - **Foto del piatto**: riconoscimento sul dispositivo, senza backend, con due modelli ONNX nel browser
   (onnxruntime-web, WebAssembly):

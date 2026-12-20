@@ -98,24 +98,6 @@ public static class Coach
             "Pesata serale: sali sulla bilancia prima di dormire.",
             "Non andare a letto senza esserti pesato.");
 
-    /// <summary>
-    /// Consecutive past days of the plan, ending yesterday, that were "ligi": something logged,
-    /// within 5% of the target, and no confessed slip.
-    /// </summary>
-    public static int Streak(DietPlan plan, IReadOnlyCollection<MealEntry> meals, IReadOnlyCollection<CheckIn> checkIns,
-        Func<DateOnly, double> targetKcal, DateOnly today)
-    {
-        var streak = 0;
-        for (var d = today.AddDays(-1); d >= plan.StartDate; d = d.AddDays(-1))
-        {
-            var dayMeals = meals.Where(m => m.Date == d).ToList();
-            var broke = checkIns.Any(c => DateOnly.FromDateTime(c.At) == d && c.Adherence == Adherence.Broke);
-            if (dayMeals.Count == 0 || broke || NutritionTotals.Sum(dayMeals).Kcal > targetKcal(d) * 1.05) break;
-            streak++;
-        }
-        return streak;
-    }
-
     private static double DayFraction(ReminderSettings s, DateOnly day, DateTime now)
     {
         var today = DateOnly.FromDateTime(now);

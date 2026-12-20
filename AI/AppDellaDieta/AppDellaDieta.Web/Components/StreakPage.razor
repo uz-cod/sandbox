@@ -1,0 +1,159 @@
+@inherits StoreComponent
+@* The streak page: hero, milestones, month calendar with the streak band, history; or the repair mission. *@
+@{
+    var s = Summary;
+    var tone = State.Reminders.Tone;
+    var byDay = s.Days.ToDictionary(x => x.Date);
+    bool InBand(DateOnly d) => byDay.TryGetValue(d, out var x)
+        && (x.Status is DayStatus.InLine or DayStatus.Frozen or DayStatus.Repaired || (x.Status == DayStatus.Today && s.Current > 0));
+    var first = new DateOnly(month.Year, month.Month, 1);
+    var lead = ((int)first.DayOfWeek + 6) % 7;
+    var daysInMonth = DateTime.DaysInMonth(month.Year, month.Month);
+    var planFirst = new DateOnly(State.Plan!.StartDate.Year, State.Plan.StartDate.Month, 1);
+    var lost = s.Mission is not null;
+}
+
+<div class="streak-page @(lost ? "lost" : "")">
+    <button class="back" @onclick="OnClose">‹ Oggi</button>
+
+    <div class="hero">
+        <Flame Kind="Flame.For(s)" Size="112" />
+        @if (lost)
+        {
+            <div class="streak-num gone">@s.Mission!.LostStreak</div>
+            <div class="hero-sub">lo slancio si è spento 💨</div>
+        }
+        else
+        {
+            <div class="streak-num">@s.Current<small>@(s.Current == 1 ? "giorno di slancio" : "giorni di slancio")</small></div>
+        }
+        <div class="chips">
+            <span class="chip fire">🏆 Record: @s.Best</span>
+            <span class="chip ice">🧊 @s.Freezes @(s.Freezes == 1 ? "congelamento" : "congelamenti") (max @s.Rules.MaxFreezes)</span>
+            @if (s.ClosedDays > 0) { <span class="chip">✓ @s.InLineDays su @s.ClosedDays giorni</span> }
+        </div>
+    </div>
+
+    @if (s.Mission is { } m)
+    {
+        var yesterday = s.Days.FirstOrDefault(x => x.Date == m.BrokenDay);
+        <section class="card center">
+            <b>@(yesterday?.Kcal >= yesterday?.TargetKcal * StreakRules.MinLoggedShare ? $"Ieri: {Fmt.Kcal(yesterday!.Kcal)} kcal su {Fmt.Kcal(yesterday.TargetKcal)}" : "Ieri il diario è rimasto quasi vuoto")</b>
+            <div class="muted">e nessun congelamento rimasto</div>
+            <p class="quote coach-quote">“@StreakCoach.LostQuote(tone, m.LostStreak)”</p>
+        </section>
+        <section class="card mission">
+            <div class="mission-head"><h2>🩹 Missione recupero</h2><span class="timer">⏳ scade a mezzanotte</span></div>
+            <p>Oggi resta sotto <b>@Fmt.Kcal(m.LimitKcal) kcal</b> (il 90% del tuo obiettivo) e riaccendo lo slancio a <b>@m.LostStreak giorni</b> come se niente fosse.</p>
+            <div class="today-bar mission-bar">
+                <b>@(m.Failing ? "Missione fallita: domani si riparte da 1" : $"Finora: {Fmt.Kcal(m.KcalSoFar)} kcal")</b>
+                <div class="meter"><i style="width:@Math.Clamp(m.KcalSoFar / m.LimitKcal * 100, 0, 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture)%"></i></div>
+                <div class="legend"><span>oggi</span><span>limite missione @Fmt.Kcal(m.LimitKcal)</span></div>
+            </div>
+            <p class="hint">Mai sotto il minimo sicuro (@Fmt.Kcal(Nutrition.MinSafeKcal(State.Profile.Sex)) kcal): la missione non è un digiuno. E deve esserci almeno metà obiettivo nel diario.</p>
+        </section>
+        <button class="primary fire wide" @onclick="OnClose">Accetto la missione 🔥</button>
+        <button class="link" @onclick="DeclineAsync">No, ricomincio da 1</button>
+    }
+
+    <div class="milestones">
+        @{ var reached = StreakSummary.Milestones.Count(x => x <= s.Best); }
+        <div class="ms-line"><div style="width:@(Math.Min(100, reached * 100 / (StreakSummary.Milestones.Count - 1)))%"></div></div>
+        @foreach (var x in StreakSummary.Milestones)
+        {
+            <div class="ms @(x <= s.Best ? "done" : x == s.NextMilestone ? "next" : "") @(x == StreakSummary.BlueFlame ? "blue" : "")">
+                <i>@(x == StreakSummary.BlueFlame && x > s.Best ? "💙" : x.ToString())</i>@(x == StreakSummary.BlueFlame ? "fiamma blu" : x.ToString())
+            </div>
+        }
+    </div>
+
+    <section class="card cal-card">
+        <div class="cal-head">
+            <h2>@MonthName(month.Month) @(month.Year != Store.Today.Year ? month.Year.ToString() : "")</h2>
+            <div>
+                <button class="icon small" disabled="@(first <= planFirst)" @onclick="() => month = month.AddMonths(-1)" aria-label="Mese precedente">‹</button>
+                <button class="icon small" disabled="@(first.AddMonths(1) > Store.Today)" @onclick="() => month = month.AddMonths(1)" aria-label="Mese successivo">›</button>
+            </div>
+        </div>
+        <div class="cal">
+            @foreach (var w in new[] { "L", "M", "M", "G", "V", "S", "D" }) { <div class="wd">@w</div> }
+            @for (var i = 0; i < lead; i++) { <div></div> }
+            @for (var dayNum = 1; dayNum <= daysInMonth; dayNum++)
+            {
+                var date = first.AddDays(dayNum - 1);
+                var col = (lead + dayNum - 1) % 7;
+                var band = InBand(date);
+                var status = byDay.TryGetValue(date, out var cell) ? cell.Status : (DayStatus?)null;
+                var tip = Labels.LongDate(date) + (cell is null ? "" : ": " + Fmt.Kcal(cell.Kcal) + " / " + Fmt.Kcal(cell.TargetKcal) + " kcal");
+                var cls = $"d {StreakCard.DotClass(status)} {(band && !InBand(date.AddDays(-1)) ? "first" : "")} {(band && !InBand(date.AddDays(1)) ? "last" : "")} {(col == 0 ? "rowstart" : "")} {(col == 6 ? "rowend" : "")}";
+                <div class="@cls" title="@tip">
+                    @if (band) { <span class="band"></span> }
+                    <span class="c">@(status == DayStatus.Frozen ? "❄" : status == DayStatus.Repaired ? "✚" : dayNum.ToString())</span>
+                </div>
+            }
+        </div>
+        <div class="cal-legend">
+            <span><i class="dot ok"></i>in riga</span><span><i class="dot ice"></i>congelato</span><span><i class="dot fix"></i>recuperato</span><span><i class="dot ko"></i>oltre</span><span><i class="dot empty"></i>non registrato</span>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Cronologia</h2>
+        <ul class="timeline">
+            @if (s.Today is { } t)
+            {
+                <li><span class="ic fire">🔥</span><div><span class="when">Oggi, in corso</span>@Fmt.Kcal(t.Kcal) / @Fmt.Kcal(t.TargetKcal) kcal. Margine fino a @Fmt.Kcal(t.LimitKcal).</div></li>
+            }
+            @foreach (var e in s.Events.AsEnumerable().Reverse().Take(shown))
+            {
+                var (ic, css, text) = Describe(e);
+                <li><span class="ic @css">@ic</span><div><span class="when">@Labels.DayMonth(e.Date)@(e.Kind is StreakEventKind.FreezeUsed or StreakEventKind.Broken ? $" · {Fmt.Kcal(e.Kcal)} / {Fmt.Kcal(e.TargetKcal)} kcal" : "")</span>@text</div></li>
+            }
+            @if (s.Events.Count == 0 && s.Today is null) { <li class="muted">Ancora niente: lo slancio parte dal primo giorno del piano.</li> }
+        </ul>
+        @if (s.Events.Count > shown) { <button class="link small" @onclick="() => shown += 10">Mostra altro</button> }
+        <div class="rule">
+            Severità: segue il tono del coach (<b>@Labels.Of(tone)</b>) · margine +@((s.Rules.Margin * 100).ToString("0"))% ·
+            max @s.Rules.MaxFreezes @(s.Rules.MaxFreezes == 1 ? "congelamento" : "congelamenti") · +1 ogni @StreakRules.EarnEvery giorni in riga
+            @if (s.DaysToNextFreeze is { } n) { <span>(il prossimo tra @n)</span> }.
+            Un giorno conta se nel diario c'è almeno metà dell'obiettivo.
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public StreakSummary Summary { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private DateOnly month;
+    private int shown = 10;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        month = new DateOnly(Store.Today.Year, Store.Today.Month, 1);
+    }
+
+    private async Task DeclineAsync()
+    {
+        State.DeclinedRepairs.Add(Summary.Mission!.BrokenDay);
+        await Store.SaveAsync();
+        await OnClose.InvokeAsync();
+    }
+
+    private static (string Icon, string Css, string Text) Describe(StreakEvent e) => e.Kind switch
+    {
+        StreakEventKind.FreezeUsed => ("❄", "ice", (e.Reason == DayStatus.Unlogged ? "Diario quasi vuoto" : "Sgarro") + $": congelamento usato, slancio salvo. Ne restano {e.Value}."),
+        StreakEventKind.FreezeEarned => ("🧊", "ice", $"Altri {StreakRules.EarnEvery} giorni in riga: +1 congelamento (ora {e.Value})."),
+        StreakEventKind.Milestone => (e.Value >= StreakSummary.BlueFlame ? "💙" : "🏅", "fire", $"Traguardo: {e.Value} giorni di slancio!"),
+        StreakEventKind.Record => ("🏆", "fire", $"Nuovo record personale: {e.Value} giorni."),
+        StreakEventKind.Broken => ("💨", "out", (e.Reason == DayStatus.Unlogged ? "Diario quasi vuoto" : "Oltre il limite") + $" senza congelamenti: slancio di {e.Value} giorni spento."),
+        _ => ("🩹", "fix", $"Missione recupero compiuta: slancio di {e.Value} giorni riacceso."),
+    };
+
+    private static string MonthName(int m) => m switch
+    {
+        1 => "Gennaio", 2 => "Febbraio", 3 => "Marzo", 4 => "Aprile", 5 => "Maggio", 6 => "Giugno",
+        7 => "Luglio", 8 => "Agosto", 9 => "Settembre", 10 => "Ottobre", 11 => "Novembre", _ => "Dicembre",
+    };
+}

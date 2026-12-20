@@ -39,6 +39,8 @@
         }
     </div>
     <p class="hint quote">“@Coach.CheckInQuestion(s.Tone, Store.Now, false)”</p>
+    @{ var rules = StreakRules.For(s.Tone); }
+    <p class="hint">🔥 Slancio: margine +@((rules.Margin * 100).ToString("0"))% sull'obiettivo, al massimo @rules.MaxFreezes @(rules.MaxFreezes == 1 ? "congelamento" : "congelamenti").</p>
 </section>
 
 <section class="card">

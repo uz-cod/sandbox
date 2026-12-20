@@ -1,0 +1,35 @@
+@* The streak flame: orange while alive, blue from 100 days, grey with smoke when it went out. *@
+@{
+    var id = "fl" + uid;
+    var (bottom, top, core1, core2) = Kind switch
+    {
+        FlameKind.Out => ("#a9b5af", "#d5ddd9", "#eef1f0", "#eef1f0"),
+        FlameKind.Blue => ("#3b5bff", "#8fd3ff", "#b9e6ff", "#ffffff"),
+        _ => ("#ff3d2e", "#ffc23d", "#ffd23d", "#fff3b0"),
+    };
+}
+<svg class="flame @Kind.ToString().ToLowerInvariant()" viewBox="0 0 64 64" width="@Size" height="@Size" aria-hidden="true">
+    <defs>
+        <linearGradient id="@(id)a" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="@bottom" /><stop offset="1" stop-color="@top" /></linearGradient>
+        <linearGradient id="@(id)b" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="@core1" /><stop offset="1" stop-color="@core2" /></linearGradient>
+    </defs>
+    <path fill="url(#@(id)a)" d="M33 3c3 9 15 15 15 33 0 10-7 18-16 18s-16-8-16-18c0-8 4-13 8-17 0 5 2 9 6 10-3-9-1-19 3-26z" />
+    <path fill="url(#@(id)b)" d="M32 30c3 5 8 8 8 15 0 5-4 8-8 8s-8-3-8-8c0-4 2-6 4-8 0 3 1 4 3 5-1-4 0-8 1-12z" />
+    @if (Kind == FlameKind.Out)
+    {
+        <path d="M22 2c2 4 1 7-1 9M30 0c1 3 0 6-2 8M40 3c1 3 0 5-2 7" stroke="#b9c4bf" stroke-width="2" fill="none" stroke-linecap="round" />
+    }
+</svg>
+
+@code {
+    public enum FlameKind { Lit, Blue, Out }
+
+    private static int counter;
+    private readonly int uid = Interlocked.Increment(ref counter);
+
+    [Parameter] public FlameKind Kind { get; set; }
+    [Parameter] public int Size { get; set; } = 56;
+
+    public static FlameKind For(StreakSummary s) =>
+        s.Current == 0 ? FlameKind.Out : s.Current >= StreakSummary.BlueFlame ? FlameKind.Blue : FlameKind.Lit;
+}

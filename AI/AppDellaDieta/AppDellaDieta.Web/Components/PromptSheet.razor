@@ -49,14 +49,44 @@
         }
         else
         {
-            <p class="muted">Finora: @Fmt.Kcal(assessment.ConsumedKcal) di @Fmt.Kcal(assessment.TargetKcal) kcal, @meals.Count @(meals.Count == 1 ? "alimento registrato" : "alimenti registrati").</p>
+            <p class="muted">Tranquillo, i conti li ho già fatti io: @meals.Count @(meals.Count == 1 ? "alimento registrato" : "alimenti registrati").</p>
         }
-        <div class="answers">
-            <button class="answer good" @onclick="() => AnswerAsync(Adherence.Strict)">😇<span>Ligio</span></button>
-            <button class="answer meh" @onclick="() => AnswerAsync(Adherence.Partial)">😐<span>Così così</span></button>
-            <button class="answer bad" @onclick="() => AnswerAsync(Adherence.Broke)">😈<span>Ho sgarrato</span></button>
-        </div>
-        <input class="note" @bind="note" placeholder="Cos'hai mangiato? (facoltativo)" maxlength="140" />
+        @if (!isEvening && showExtras)
+        {
+            <div class="extras">
+                @foreach (var x in State.Extras)
+                {
+                    var n = extraCounts.GetValueOrDefault(x);
+                    <button class="extra @(n > 0 ? "on" : "")" @onclick="() => extraCounts[x] = n + 1" title="@x.Portion, ~@Fmt.Kcal(x.Kcal) kcal">
+                        <span class="extra-emoji">@x.Emoji</span><span>@x.Name</span>
+                        @if (n > 0) { <span class="badge">@n</span> }
+                    </button>
+                }
+            </div>
+        }
+        @if (State.StreakOn(today) is { Today: not null } streak)
+        {
+            var live = WithExtras(streak);
+            var (good, title, detail) = StreakCoach.Verdict(live);
+            <div class="verdict @(good ? "good" : "bad")">
+                <span class="verdict-icon">@(good ? "✅" : live.Today!.SoFar == DayStatus.Unlogged ? "📓" : "⚠️")</span>
+                <div><b>@title</b><small>@detail</small></div>
+            </div>
+            <button class="primary wide" @onclick="() => AnswerAsync(AdherenceOf(live))">@(extraCounts.Count > 0 ? "Aggiungi e chiudi" : "Sì, è tutto lì")</button>
+            @if (!isEvening && !showExtras)
+            {
+                <button class="ghost wide" @onclick="() => showExtras = true">Ho mangiato altro…</button>
+            }
+            <p class="hint">Lo slancio lo calcolo io dal diario: la risposta non cambia il conteggio. Se aggiungi qualcosa, il verdetto si aggiorna subito.</p>
+        }
+        else
+        {
+            <div class="answers">
+                <button class="answer good" @onclick="() => AnswerAsync(Adherence.Strict)">😇<span>Ligio</span></button>
+                <button class="answer meh" @onclick="() => AnswerAsync(Adherence.Partial)">😐<span>Così così</span></button>
+                <button class="answer bad" @onclick="() => AnswerAsync(Adherence.Broke)">😈<span>Ho sgarrato</span></button>
+            </div>
+        }
     }
     else
     {
@@ -75,7 +105,7 @@
     [Parameter, EditorRequired] public List<DuePrompt> Prompts { get; set; } = [];
     [Parameter] public EventCallback OnClose { get; set; }
 
-    private string note = "";
+    private bool showExtras;
     private double? kg;
 
     private readonly Dictionary<QuickExtra, int> extraCounts = [];
@@ -94,12 +124,32 @@
         foreach (var (extra, count) in extraCounts)
             State.Meals.Add(extra.ToEntry(Store.Today, count));
         extraCounts.Clear();
-        State.CheckIns.Add(new CheckIn { At = Store.Now, Adherence = a, Note = note.Trim() });
+        State.CheckIns.Add(new CheckIn { At = Store.Now, Adherence = a });
         State.SnoozedUntil = null;
+        showExtras = false;
         await Store.SaveAsync();
-        note = "";
         await NextAsync();
     }
+
+    /// <summary>The streak as it would be with the extras ticked so far, so the verdict moves while you tap.</summary>
+    private StreakSummary WithExtras(StreakSummary s)
+    {
+        var extra = ExtrasKcal;
+        if (extra == 0) return s;
+        return s with
+        {
+            Today = s.Today! with { Kcal = s.Today.Kcal + extra },
+            Mission = s.Mission is { } m ? m with { KcalSoFar = m.KcalSoFar + extra } : null,
+        };
+    }
+
+    /// <summary>The answer recorded for the check-in is the diary's verdict, not a self-assessment.</summary>
+    private static Adherence AdherenceOf(StreakSummary s) => s.Mission is { Failing: true } ? Adherence.Broke : s.Today!.SoFar switch
+    {
+        DayStatus.Over => Adherence.Broke,
+        DayStatus.Unlogged => Adherence.Partial,
+        _ => Adherence.Strict,
+    };
 
     private async Task WeighAsync()
     {

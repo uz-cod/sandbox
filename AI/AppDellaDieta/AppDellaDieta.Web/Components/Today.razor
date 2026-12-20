@@ -9,7 +9,8 @@
     var target = State.TargetFor(today)!;
     var s = State.Reminders;
     var verdict = Coach.Assess(totals, meals.Count, target, today, now, s, State.LastAnswerOn(today));
-    var streak = Coach.Streak(plan, State.Meals, State.CheckIns, d => State.TargetFor(d)!.Kcal, today);
+    var streak = State.StreakOn(today)!;
+    var news = State.StreakNewsSeen >= today ? null : StreakCoach.News(streak, today.AddDays(-1), s.Tone);
     var weight = State.CurrentWeight(today);
     var done = plan.StartWeightKg - weight;
     var goal = plan.StartWeightKg - plan.TargetWeightKg;
@@ -19,8 +20,28 @@
     var nextCheck = Reminders.NextCheckIn(s, now);
 }
 
+@if (showStreak)
+{
+    <StreakPage Summary="streak" OnClose="() => showStreak = false" />
+    return;
+}
+
 <h1 class="greeting">@Greeting(now)@(string.IsNullOrWhiteSpace(State.Profile.Name) ? "" : ", " + State.Profile.Name)</h1>
 <p class="date-line">@Labels.LongDate(today)</p>
+
+@if (news is { } n)
+{
+    <section class="card streak-news">
+        <span class="news-emoji">@n.Emoji</span>
+        <div><b>@n.Title</b><p>@n.Body</p></div>
+        <button class="icon del" @onclick="DismissNewsAsync" aria-label="Chiudi">✕</button>
+    </section>
+}
+
+@if (plan.Contains(today) || streak.ClosedDays > 0)
+{
+    <StreakCard Summary="streak" Today="today" OnOpen="() => showStreak = true" />
+}
 
 @if (today < plan.StartDate)
 {
@@ -86,10 +107,10 @@ else if (today > plan.EndDate)
         </b>
         <span class="tile-sub">dall'inizio</span>
     </div>
-    <div class="tile">
-        <span class="tile-label">Giorni ligi</span>
-        <b>@(streak > 0 ? $"🔥 {streak}" : "—")</b>
-        <span class="tile-sub">@(streak > 0 ? "di fila" : "inizia oggi")</span>
+    <div class="tile" @onclick="() => showStreak = true">
+        <span class="tile-label">Prossimo traguardo</span>
+        <b>@(streak.NextMilestone is { } next ? $"🏅 {next} giorni" : "💙 fiamma blu")</b>
+        <span class="tile-sub">@(streak.NextMilestone is { } nm ? $"ne mancano {nm - streak.Current}" : "oltre i 100 giorni")</span>
     </div>
 </div>
 
@@ -108,6 +129,14 @@ else if (today > plan.EndDate)
     [Parameter] public EventCallback OnAddFood { get; set; }
     [Parameter] public EventCallback OnCheckIn { get; set; }
     [Parameter] public EventCallback OnPhoto { get; set; }
+
+    private bool showStreak;
+
+    private async Task DismissNewsAsync()
+    {
+        State.StreakNewsSeen = Store.Today;
+        await Store.SaveAsync();
+    }
 
     private static string Greeting(DateTime now) => now.Hour switch
     {

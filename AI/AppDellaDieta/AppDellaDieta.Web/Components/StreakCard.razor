@@ -1,0 +1,85 @@
+@* Home: the streak at a glance. Tap to open the streak page. *@
+@{
+    var s = Summary;
+    var d = s.Today;
+    var week = s.Days.Where(x => x.Date > Today.AddDays(-7) && x.Date <= Today).ToDictionary(x => x.Date);
+}
+<section class="card streak @(s.Current == 0 ? "is-out" : "")" @onclick="OnOpen" role="button" aria-label="Apri lo slancio">
+    <span class="chev">›</span>
+    <div class="streak-head">
+        <Flame Kind="Flame.For(s)" Size="56" />
+        <div>
+            <div class="streak-num">@s.Current<small>@(s.Current == 1 ? "giorno" : "giorni")</small></div>
+            <div class="streak-sub">
+                @if (s.Mission is not null) { <span>slancio spento · 🩹 missione recupero</span> }
+                else if (s.Current == 0) { <span>di slancio · chiudi oggi in riga per accenderlo</span> }
+                else if (s.IsRecord && s.Best >= 3) { <span>di slancio · 🏆 record</span> }
+                else { <span>di slancio · record @s.Best</span> }
+            </div>
+        </div>
+        <div class="freezes" title="Congelamenti">🧊<b>@s.Freezes</b>di @s.Rules.MaxFreezes</div>
+    </div>
+    <div class="week">
+        @for (var i = 6; i >= 0; i--)
+        {
+            var date = Today.AddDays(-i);
+            var status = week.TryGetValue(date, out var day) ? day.Status : (DayStatus?)null;
+            <div>
+                <span>@WeekLetter(date)</span>
+                <div class="dot @DotClass(status)">@DotText(status)</div>
+            </div>
+        }
+    </div>
+    @if (s.Mission is { } m)
+    {
+        <div class="today-bar mission-bar">
+            <b>@(m.Failing ? "Missione fallita: domani si riparte" : $"Missione: resta sotto {Fmt.Kcal(m.LimitKcal)} kcal")</b>
+            <div class="meter"><i style="width:@Pct(m.KcalSoFar, m.LimitKcal)%"></i></div>
+            <div class="legend"><span>@Fmt.Kcal(m.KcalSoFar) kcal</span><span>riaccendi @m.LostStreak giorni</span></div>
+        </div>
+    }
+    else if (d is not null)
+    {
+        var limitAt = Pct(d.LimitKcal, d.LimitKcal * 1.1);
+        <div class="today-bar @(d.IsOver ? "over" : "")">
+            <b>
+                @if (d.IsOver) { <span>Oggi oltre il limite di @Fmt.Kcal(-d.LeftToLimit) kcal</span> }
+                else if (d.LeftToTarget >= 0) { <span>Oggi: puoi ancora mangiare @Fmt.Kcal(d.LeftToTarget) kcal</span> }
+                else { <span>Oggi: sei nel margine, ancora @Fmt.Kcal(d.LeftToLimit) kcal</span> }
+            </b>
+            <div class="meter">
+                <i style="width:@Pct(d.Kcal, d.LimitKcal * 1.1)%"></i>
+                <u style="left:@Pct(d.TargetKcal, d.LimitKcal * 1.1)%"></u>
+                <s style="left:@limitAt%"></s>
+            </div>
+            <div class="legend"><span>@Fmt.Kcal(d.Kcal) kcal</span><span>obiettivo @Fmt.Kcal(d.TargetKcal) · limite @Fmt.Kcal(d.LimitKcal)</span></div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public StreakSummary Summary { get; set; } = default!;
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public EventCallback OnOpen { get; set; }
+
+    private static string Pct(double v, double max) =>
+        (max <= 0 ? 0 : Math.Clamp(v / max * 100, 0, 100)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string WeekLetter(DateOnly d) => d.DayOfWeek switch
+    {
+        DayOfWeek.Monday => "L", DayOfWeek.Tuesday => "M", DayOfWeek.Wednesday => "M", DayOfWeek.Thursday => "G",
+        DayOfWeek.Friday => "V", DayOfWeek.Saturday => "S", _ => "D",
+    };
+
+    internal static string DotClass(DayStatus? s) => s switch
+    {
+        DayStatus.InLine => "ok", DayStatus.Frozen => "ice", DayStatus.Repaired => "fix", DayStatus.Over => "ko",
+        DayStatus.Unlogged => "empty", DayStatus.Today => "today", _ => "none",
+    };
+
+    internal static string DotText(DayStatus? s) => s switch
+    {
+        DayStatus.InLine => "✓", DayStatus.Frozen => "❄", DayStatus.Repaired => "✚", DayStatus.Over => "✗",
+        DayStatus.Unlogged => "–", DayStatus.Today => "?", _ => "",
+    };
+}

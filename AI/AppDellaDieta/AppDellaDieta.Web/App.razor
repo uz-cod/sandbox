@@ -103,6 +103,7 @@ else
     private async Task CheckPromptsAsync()
     {
         if (State.Plan is null || manualCheckIn) return;
+        await NudgeAsync();
         var due = Reminders.Due(State.Reminders, State.Plan, State.CheckIns, State.Weights, Store.Now, State.SnoozedUntil).ToList();
         if (due.Count == 0) { prompts = []; StateHasChanged(); return; }
 
@@ -119,6 +120,20 @@ else
         }
         prompts = due;
         StateHasChanged();
+    }
+
+    /// <summary>Streak notifications: at most two a day, each once, only with browser notifications on.</summary>
+    private async Task NudgeAsync()
+    {
+        if (!State.Reminders.BrowserNotifications || !State.Plan!.IsActive || State.StreakOn(Store.Today) is not { } streak) return;
+        var day = Store.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        if (State.SentNudges.Count(k => k.EndsWith(day)) >= StreakCoach.MaxNudgesPerDay) return;
+        var nudge = StreakCoach.Nudges(streak, State.Reminders, State.Reminders.Tone, Store.Now).FirstOrDefault(n => !State.SentNudges.Contains(n.Key));
+        if (nudge is null) return;
+        await Store.NotifyAsync(nudge.Title, nudge.Body);
+        State.SentNudges.Add(nudge.Key);
+        if (State.SentNudges.Count > 20) State.SentNudges.RemoveRange(0, State.SentNudges.Count - 20);
+        await Store.SaveAsync();
     }
 
     private void OpenCheckIn()

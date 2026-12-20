@@ -34,17 +34,4 @@ public class CoachTests
             .Select(t => Coach.CheckInQuestion(t, Day.ToDateTime(new(13, 0)), false));
         Assert.DoesNotContain(Coach.CheckInQuestion(tone, Day.ToDateTime(new(13, 0)), false), others);
     }
-
-    [Fact]
-    public void Streak_counts_ligi_days_back_from_yesterday()
-    {
-        var plan = TestData.Plan();
-        MealEntry Meal(int day, double kcal) => new() { Date = plan.StartDate.AddDays(day), Grams = 100, KcalPer100 = kcal };
-        var meals = new List<MealEntry> { Meal(0, 2500), Meal(1, 1800), Meal(2, 1900), Meal(3, 2050), Meal(4, 99999) };
-        var today = plan.StartDate.AddDays(4);
-        Assert.Equal(3, Coach.Streak(plan, meals, [], _ => 2000, today));
-
-        var slip = new CheckIn { At = plan.StartDate.AddDays(3).ToDateTime(new(20, 0)), Adherence = Adherence.Broke };
-        Assert.Equal(0, Coach.Streak(plan, meals, [slip], _ => 2000, today));
-    }
 }

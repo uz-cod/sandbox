@@ -71,5 +71,8 @@ public static class Labels
     /// <summary>"mercoledì 10 dicembre" without ICU data (the web app runs with invariant globalization).</summary>
     public static string LongDate(DateOnly d) => $"{Days[(int)d.DayOfWeek]} {d.Day} {Months[d.Month - 1]}";
 
+    /// <summary>"16 dic".</summary>
+    public static string DayMonth(DateOnly d) => $"{d.Day} {Months[d.Month - 1][..3]}";
+
     public static string ShortDate(DateOnly d) => $"{d.Day:00}/{d.Month:00}/{d.Year}";
 }
